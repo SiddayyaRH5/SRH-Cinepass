@@ -237,4 +237,41 @@ export const runAutomation = () =>
     method: "POST",
   });
 
+// RECOMMENDATIONS
+export const getRecommendationHome = () =>
+  apiFetch("/api/recommendations/home");
+
+export const getForYouRecommendations = (limit = 12) =>
+  apiFetch(`/api/recommendations/for-you?limit=${limit}`);
+
+export const getSimilarRecommendations = (movieId, limit = 12) =>
+  apiFetch(`/api/recommendations/similar/${movieId}?limit=${limit}`);
+
+export const getTrendingRecommendations = (limit = 12) =>
+  apiFetch(`/api/recommendations/trending?limit=${limit}`);
+
+export const getRecommendationOptions = () =>
+  apiFetch("/api/recommendations/genres");
+
+export const getRecommendationPreferences = () =>
+  apiFetch("/api/recommendations/preferences");
+
+export const updateRecommendationPreferences = (payload) =>
+  apiFetch("/api/recommendations/preferences", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+export const recordMovieInteraction = (payload) =>
+  apiFetch("/api/recommendations/interactions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const getMovieInteractionState = (movieId) =>
+  apiFetch(`/api/recommendations/interactions/${movieId}`);
+
+export const getWatchlist = () =>
+  apiFetch("/api/recommendations/watchlist");
+
 export { API_BASE };

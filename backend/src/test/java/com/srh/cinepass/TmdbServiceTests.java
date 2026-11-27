@@ -63,7 +63,7 @@ class TmdbServiceTests {
         server.respond(UPCOMING, """
                 {"page":1,"total_pages":1,"total_results":1,"results":[
                   {"id":202,"title":"Upcoming Indian","overview":"",
-                   "poster_path":null,"backdrop_path":null,
+                   "poster_path":"/u.jpg","backdrop_path":null,
                    "original_language":"en","vote_average":0}]}
                 """);
 
@@ -83,10 +83,10 @@ class TmdbServiceTests {
         assertThat(first.originalLanguage()).isEqualTo("hi");
         assertThat(first.posterPath()).isEqualTo("/p.jpg");
 
-        // A null poster path must not turn into the literal string "null".
+        // A null backdrop path must not turn into the literal string "null".
         TmdbMovieCandidate second = result.candidates().get(1);
 
-        assertThat(second.posterPath()).isEmpty();
+        assertThat(second.posterPath()).isEqualTo("/u.jpg");
         assertThat(second.backdropPath()).isEmpty();
 
         // The Indian region is requested for both lists.
@@ -121,13 +121,13 @@ class TmdbServiceTests {
 
         server.respond(NOW_PLAYING, """
                 {"page":1,"total_pages":1,"results":[
-                  {"id":101,"title":"Indian Movie","overview":"","poster_path":null,
+                  {"id":101,"title":"Indian Movie","overview":"","poster_path":"/p.jpg",
                    "backdrop_path":null,"original_language":"hi","vote_average":7.5}]}
                 """);
 
         server.respond(UPCOMING, """
                 {"page":1,"total_pages":1,"results":[
-                  {"id":101,"title":"Indian Movie","overview":"","poster_path":null,
+                  {"id":101,"title":"Indian Movie","overview":"","poster_path":"/p.jpg",
                    "backdrop_path":null,"original_language":"hi","vote_average":7.5}]}
                 """);
 
@@ -138,15 +138,17 @@ class TmdbServiceTests {
     }
 
     @Test
-    void skipsCandidatesWithoutAUsableIdentifierOrTitle() {
+    void skipsCandidatesWithoutAUsableIdentifierTitleOrPoster() {
 
         server.respond(NOW_PLAYING, """
                 {"page":1,"total_pages":1,"results":[
-                  {"id":0,"title":"No id","overview":"","poster_path":null,
+                  {"id":0,"title":"No id","overview":"","poster_path":"/a.jpg",
                    "backdrop_path":null,"original_language":"en","vote_average":0},
-                  {"id":55,"title":"  ","overview":"","poster_path":null,
+                  {"id":55,"title":"  ","overview":"","poster_path":"/b.jpg",
                    "backdrop_path":null,"original_language":"en","vote_average":0},
-                  {"id":77,"title":"Real Movie","overview":"","poster_path":null,
+                  {"id":66,"title":"No poster","overview":"","poster_path":null,
+                   "backdrop_path":null,"original_language":"en","vote_average":0},
+                  {"id":77,"title":"Real Movie","overview":"","poster_path":"/c.jpg",
                    "backdrop_path":null,"original_language":"en","vote_average":0}]}
                 """);
 
@@ -370,7 +372,7 @@ class TmdbServiceTests {
 
         server.respond(NOW_PLAYING, """
                 {"page":1,"total_pages":1,"results":[
-                  {"id":110,"title":"Cached","overview":"","poster_path":null,
+                  {"id":110,"title":"Cached","overview":"","poster_path":"/cached.jpg",
                    "backdrop_path":null,"original_language":"en","vote_average":0}]}
                 """);
 

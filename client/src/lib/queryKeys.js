@@ -39,4 +39,24 @@ export const queryKeys = {
     automationRuns: () => ["admin", "automation-runs"],
     automationConfig: () => ["admin", "automation-config"],
   },
+  recommendations: {
+    home: (userId) => ["recommendations", "home", userId ?? "anonymous"],
+    forYou: (userId) => ["recommendations", "for-you", userId ?? "anonymous"],
+    similar: (userId, movieId) => [
+      "recommendations",
+      "similar",
+      userId ?? "anonymous",
+      movieId,
+    ],
+    trending: () => ["recommendations", "trending"],
+    options: () => ["recommendations", "options"],
+    preferences: (userId) => ["recommendations", "preferences", userId ?? "anonymous"],
+    interaction: (userId, movieId) => [
+      "recommendations",
+      "interaction",
+      userId ?? "anonymous",
+      movieId,
+    ],
+    watchlist: (userId) => ["recommendations", "watchlist", userId ?? "anonymous"],
+  },
 };

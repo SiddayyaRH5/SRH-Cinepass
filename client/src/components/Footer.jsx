@@ -25,7 +25,7 @@ export default function Footer() {
               <Link className="hover:text-white" to="/">Home</Link>
               <Link className="hover:text-white" to="/movies">Movies</Link>
               <Link className="hover:text-white" to="/theaters">Theatres</Link>
-              <Link className="hover:text-white" to="/favorite">Favorites</Link>
+              <Link className="hover:text-white" to="/favorite">Watchlist</Link>
               <Link className="hover:text-white" to="/My-Bookings">My Bookings</Link>
             </div>
           </div>

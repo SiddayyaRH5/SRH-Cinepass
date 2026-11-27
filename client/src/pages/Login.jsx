@@ -183,10 +183,10 @@ export default function Login() {
               </Link>
 
               <Link
-                to="/favorites"
+                to="/favorite"
                 className="text-sm text-white/65 transition hover:text-white"
               >
-                Favorites
+                Watchlist
               </Link>
 
             </div>

@@ -40,7 +40,7 @@ class DailyAutomationFailureTests extends TicketTestSupport {
     void aFailingCatalogueSyncStillGeneratesTheShows() {
 
         Movie movie = createTmdbMovie("Current Movie", 9101L,
-                LocalDate.of(2026, 11, 1));
+                LocalDate.of(2026, 11, 10));
 
         createAdminTheatre("Automation Theatre", 30);
 

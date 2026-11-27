@@ -1,9 +1,11 @@
 import React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
+  Bookmark,
+  BookmarkCheck,
   CalendarDays,
   Clock3,
   Globe,
@@ -12,21 +14,27 @@ import {
   Play,
   RefreshCw,
   Star,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 import {
   getMovie,
-  getMovies,
   getMovieCities,
+  getMovieInteractionState,
   getMovieShowDates,
   getMovieShowTimes,
   getMovieTheatres,
+  getSimilarRecommendations,
+  recordMovieInteraction,
 } from "../lib/api";
 import Loading from "../components/Loading";
+import RecommendationCarousel from "../components/RecommendationCarousel";
 import { useLocationContext } from "../lib/LocationContext";
+import { useAuth } from "../context/AuthContext";
+import { queryKeys } from "../lib/queryKeys";
 import { formatDate, formatDuration, formatFullDate, formatLanguage, formatTime, money } from "../lib/formatters";
-
-const MOVIE_DETAILS_QUERY_KEY = ["movies", "detail"];
 
 // ---------------------------------------------------------------------------
 // Small presentational helpers. Kept local so the booking panel stays readable
@@ -110,6 +118,38 @@ function SelectChip({ active, onClick, children }) {
   );
 }
 
+function ReactionButton({
+  active,
+  onClick,
+  disabled,
+  icon: Icon,
+  label,
+  activeLabel,
+  ariaLabel,
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      aria-label={ariaLabel}
+      className={`
+        flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition
+        ${
+          active
+            ? "border-cyan-300/50 bg-cyan-300/15 text-cyan-100"
+            : "border-white/10 bg-white/[.04] text-white/65 hover:border-cyan-300/30 hover:text-white"
+        }
+        disabled:cursor-wait disabled:opacity-60
+      `}
+    >
+      <Icon size={14} className="shrink-0" />
+      {active ? activeLabel : label}
+    </button>
+  );
+}
+
 /**
  * Shown instead of the booking flow when a movie has been retired from the
  * active catalogue. The movie page itself still works, so an old bookmark or
@@ -137,6 +177,8 @@ export default function MovieDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { selectedLocation } = useLocationContext();
+  const { user, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: movie, isLoading: movieLoading, isError: movieError, refetch: refetchMovie } = useQuery({
     queryKey: ["movies", "detail", id],
@@ -148,11 +190,8 @@ export default function MovieDetails() {
     enabled: !!id,
   });
 
-  const [archived, setArchived] = React.useState(false);
   const [showAllCast, setShowAllCast] = React.useState(false);
   const [playingTrailer, setPlayingTrailer] = React.useState(false);
-  const [recommendations, setRecommendations] = React.useState([]);
-  const [recsLoading, setRecsLoading] = React.useState(false);
 
   const [cities, setCities] = React.useState([]);
   const [citiesLoading, setCitiesLoading] = React.useState(true);
@@ -179,72 +218,105 @@ export default function MovieDetails() {
 
   const movieLoaded = movieLoading === false;
 
-  React.useEffect(() => {
-    if (!movie) return;
-    setArchived(movie?.status === "ARCHIVED");
-  }, [movie]);
+  // Derived directly from the loaded movie so discovery effects can never
+  // start against a retired title while a separate state update is pending.
+  const archived = movie?.status === "ARCHIVED";
 
-    React.useEffect(() => {
-      let active = true;
-      setRecsLoading(true);
+  // Similar movies come from the backend scoring engine, which only returns
+  // active, poster-backed catalogue titles and explains every match.
+  const { data: similarMovies = [], isLoading: recsLoading } = useQuery({
+    queryKey: queryKeys.recommendations.similar(user?.id, id),
+    queryFn: () => getSimilarRecommendations(id),
+    enabled: Boolean(id) && Boolean(movie) && !archived,
+    staleTime: 1000 * 60 * 5,
+  });
 
-    getMovies()
-      .then((data) => {
-        if (!active) return;
+  // The signed-in customer's own like/dislike/watchlist state. The query key
+  // includes the user id so an account switch can never reuse another
+  // customer's state.
+  const interactionKey = queryKeys.recommendations.interaction(user?.id, id);
 
-        const list = Array.isArray(data) ? data : [];
-        const currentId = movie.id;
-        const currentGenres = new Set(
-          (movie.genre || "")
-            .split(",")
-            .map((g) => g.trim().toLowerCase())
-            .filter(Boolean)
-        );
-        const currentLang = (movie.language || movie.original_language || "")
-          .toLowerCase();
+  const { data: interaction, isLoading: interactionLoading } = useQuery({
+    queryKey: interactionKey,
+    queryFn: () => getMovieInteractionState(id),
+    enabled: isAuthenticated && Boolean(id) && !archived,
+    staleTime: 1000 * 30,
+  });
 
-        const scored = list
-          .filter((m) => m.id !== currentId)
-          .map((m) => {
-            const genres = (m.genre || "")
-              .split(",")
-              .map((g) => g.trim().toLowerCase())
-              .filter(Boolean);
-            const genreOverlap = genres.filter((g) =>
-              currentGenres.has(g)
-            ).length;
-            const langMatch =
-              (m.language || m.original_language || "").toLowerCase() ===
-              currentLang
-                ? 2
-                : 0;
-            const score = genreOverlap + langMatch;
-            return { movie: m, score };
-          })
-          .filter((s) => s.score > 0)
-          .sort((a, b) => {
-            if (b.score !== a.score) return b.score - a.score;
-            return (
-              Number(b.movie.rating || b.movie.vote_average || 0) -
-              Number(a.movie.rating || a.movie.vote_average || 0)
-            );
-          })
-          .slice(0, 12)
-          .map((s) => s.movie);
+  const interactionMutation = useMutation({
+    mutationFn: (payload) => recordMovieInteraction(payload),
+    onSuccess: (state) => {
+      queryClient.setQueryData(interactionKey, state);
 
-        setRecommendations(scored);
-      })
-      .catch(() => {
-        if (active) setRecommendations([]);
-      })
-      .finally(() => {
-        if (active) setRecsLoading(false);
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.recommendations.home(user?.id),
       });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.recommendations.forYou(user?.id),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.recommendations.watchlist(user?.id),
+      });
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Unable to update this movie.");
+    },
+  });
 
-    return () => {
-      active = false;
-    };
-  }, [movieLoaded, movie]);
+  const viewTracked = React.useRef(null);
+
+  React.useEffect(() => {
+    // Track each (customer, movie) pair once. The key also changes when the
+    // route id or the signed-in account changes, so both a detail-page
+    // navigation and an account switch are recorded correctly.
+    const trackingKey = user?.id ? `${user.id}:${id}` : null;
+
+    if (
+      !isAuthenticated ||
+      !trackingKey ||
+      !movie ||
+      archived ||
+      viewTracked.current === trackingKey
+    ) {
+      return;
+    }
+
+    viewTracked.current = trackingKey;
+
+    // View tracking is best-effort. A failed request must never block the
+    // detail page or the booking flow.
+    recordMovieInteraction({
+      movieId: Number(id),
+      type: "VIEW",
+      active: true,
+    })
+      .then(() => {
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recommendations.home(user?.id),
+        });
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.recommendations.forYou(user?.id),
+        });
+      })
+      .catch(() => {});
+  }, [archived, id, isAuthenticated, movie, queryClient, user?.id]);
+
+  const toggleInteraction = (type) => {
+    if (!interaction) return;
+
+    const active =
+      type === "LIKE"
+        ? interaction?.liked
+        : type === "DISLIKE"
+          ? interaction?.disliked
+          : interaction?.inWatchlist;
+
+    interactionMutation.mutate({
+      movieId: Number(id),
+      type,
+      active: !active,
+    });
+  };
 
   // Cities that currently have bookable shows for this movie.
   React.useEffect(() => {
@@ -304,7 +376,7 @@ export default function MovieDetails() {
   React.useEffect(() => {
     let active = true;
 
-    if (!selectedCityId) {
+    if (archived || !selectedCityId) {
       setTheatres([]);
       setSelectedTheatreId(null);
       setTheatresError("");
@@ -342,11 +414,11 @@ export default function MovieDetails() {
     return () => {
       active = false;
     };
-  }, [id, selectedCityId, refetchMovie]);
+  }, [id, selectedCityId, refetchMovie, archived]);
   React.useEffect(() => {
     let active = true;
 
-    if (!selectedTheatreId) {
+    if (archived || !selectedTheatreId) {
       setDates([]);
       setSelectedDate(null);
       setDatesError("");
@@ -384,13 +456,13 @@ export default function MovieDetails() {
     return () => {
       active = false;
     };
-  }, [id, selectedTheatreId, refetchMovie]);
+  }, [id, selectedTheatreId, refetchMovie, archived]);
 
   // Showtimes for the selected date.
   React.useEffect(() => {
     let active = true;
 
-    if (!selectedTheatreId || !selectedDate) {
+    if (archived || !selectedTheatreId || !selectedDate) {
       setShowtimes([]);
       setShowtimesError("");
       setShowtimesLoading(false);
@@ -419,7 +491,7 @@ export default function MovieDetails() {
     return () => {
       active = false;
     };
-  }, [id, selectedTheatreId, selectedDate, refetchMovie]);
+  }, [id, selectedTheatreId, selectedDate, refetchMovie, archived]);
 
   if (movieLoading) {
     return (
@@ -734,6 +806,82 @@ export default function MovieDetails() {
                 )}
               </div>
 
+              {!archived && (
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  {isAuthenticated ? (
+                    <>
+                      <ReactionButton
+                        active={Boolean(interaction?.liked)}
+                        onClick={() => toggleInteraction("LIKE")}
+                        disabled={
+                          interactionMutation.isPending || interactionLoading
+                        }
+                        icon={ThumbsUp}
+                        label="Like"
+                        activeLabel="Liked"
+                        ariaLabel={
+                          interaction?.liked
+                            ? `Remove like from ${movie.title}`
+                            : `Like ${movie.title}`
+                        }
+                      />
+
+                      <ReactionButton
+                        active={Boolean(interaction?.disliked)}
+                        onClick={() => toggleInteraction("DISLIKE")}
+                        disabled={
+                          interactionMutation.isPending || interactionLoading
+                        }
+                        icon={ThumbsDown}
+                        label="Dislike"
+                        activeLabel="Disliked"
+                        ariaLabel={
+                          interaction?.disliked
+                            ? `Remove dislike from ${movie.title}`
+                            : `Dislike ${movie.title}`
+                        }
+                      />
+
+                      <ReactionButton
+                        active={Boolean(interaction?.inWatchlist)}
+                        onClick={() => toggleInteraction("WATCHLIST")}
+                        disabled={
+                          interactionMutation.isPending || interactionLoading
+                        }
+                        icon={
+                          interaction?.inWatchlist
+                            ? BookmarkCheck
+                            : Bookmark
+                        }
+                        label="Add to watchlist"
+                        activeLabel="In watchlist"
+                        ariaLabel={
+                          interaction?.inWatchlist
+                            ? `Remove ${movie.title} from watchlist`
+                            : `Add ${movie.title} to watchlist`
+                        }
+                      />
+
+                      {interaction?.viewCount > 0 && (
+                        <span className="text-[11px] text-white/30">
+                          Viewed {interaction.viewCount}{" "}
+                          {interaction.viewCount === 1
+                            ? "time"
+                            : "times"}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <Link
+                      to="/login"
+                      className="flex items-center gap-1.5 rounded-full border border-cyan-300/25 bg-cyan-300/[.06] px-3 py-1.5 text-xs text-cyan-100 transition hover:bg-cyan-300/10"
+                    >
+                      Sign in to like, save and personalise
+                    </Link>
+                  )}
+                </div>
+              )}
+
             </div>
           </div>
         </div>
@@ -899,110 +1047,18 @@ export default function MovieDetails() {
           RECOMMENDATIONS
       ===================================================== */}
 
-      <section className="mx-auto max-w-[1440px] px-5 pt-4 pb-10 sm:px-8">
-        <div className="mb-5 flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[.25em] text-cyan-300 sm:text-xs">
-              Discover
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold">
-              You May Also Like
-            </h2>
-            <p className="mt-1 text-xs text-white/35">
-              More movies worth watching.
-            </p>
-          </div>
-        </div>
-
-        {recsLoading ? (
-          <div className="flex gap-4 overflow-hidden">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="w-36 shrink-0 animate-pulse sm:w-40"
-              >
-                <div className="aspect-[2/3] rounded-xl bg-white/[.06]" />
-                <div className="mt-2 h-3 rounded bg-white/[.06]" />
-                <div className="mt-1 h-2 w-2/3 rounded bg-white/[.04]" />
-              </div>
-            ))}
-          </div>
-        ) : recommendations.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[.03] px-5 py-8 text-center text-sm text-white/40">
-            No recommendations available right now.
-          </div>
-        ) : (
-          <div className="relative">
-            <div
-              className="flex gap-4 overflow-x-auto pb-4 scroll-smooth snap-x snap-mandatory"
-              style={{ scrollbarWidth: "thin" }}
-            >
-              {recommendations.map((m) => {
-                const poster = m.posterUrl || m.poster_path;
-                const rating = Number(m.rating ?? m.vote_average ?? 0);
-                const year = (m.releaseDate || m.release_date || "")
-                  .slice(0, 4);
-                const genre =
-                  m.genre ||
-                  (Array.isArray(m.genres)
-                    ? m.genres.map((g) => g.name).join(", ")
-                    : "");
-                const language = m.language || m.original_language || "";
-
-                return (
-                  <Link
-                    key={m.id ?? m._id}
-                    to={`/movie/${m.id ?? m._id}`}
-                    className="group w-36 shrink-0 snap-start sm:w-40"
-                  >
-                    <article className="overflow-hidden rounded-xl border border-white/[.08] bg-white/[.03] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-cyan-300/30 group-hover:shadow-[0_12px_30px_rgba(0,0,0,.35)]">
-                      <div className="relative aspect-[2/3] overflow-hidden bg-white/[.04]">
-                        {poster ? (
-                          <img
-                            src={poster}
-                            alt={m.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="grid h-full place-items-center text-[10px] text-white/20">
-                            No poster
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                        {rating > 0 && (
-                          <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md">
-                            <Star size={10} className="fill-yellow-300 text-yellow-300" />
-                            <span className="text-yellow-200">
-                              {rating.toFixed(1)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-2.5">
-                        <h3 className="truncate text-xs font-semibold text-white/90 sm:text-sm">
-                          {m.title}
-                        </h3>
-                        <p className="mt-0.5 truncate text-[10px] text-white/40">
-                          {genre || language || "Cinema"}
-                        </p>
-                        <p className="mt-1.5 flex items-center justify-between text-[10px] text-white/30">
-                          <span>{year || "—"}</span>
-                          {language && (
-                            <span className="truncate text-cyan-300/60">
-                              {language}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </article>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </section>
+      {!archived && (
+        <RecommendationCarousel
+          id="similar"
+          eyebrow="Discover"
+          title="You May Also Like"
+          subtitle="More movies worth watching, chosen from the active catalogue."
+          items={similarMovies}
+          isLoading={recsLoading}
+          showEmpty
+          emptyText="No recommendations available right now."
+        />
+      )}
 
       {/* =====================================================
           BOOKING FLOW: CITY -> THEATRE -> DATE -> SHOWTIME

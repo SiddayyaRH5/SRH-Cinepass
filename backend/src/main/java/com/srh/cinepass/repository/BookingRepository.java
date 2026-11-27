@@ -96,6 +96,38 @@ public interface BookingRepository
             @Param("recoveryStatus") String recoveryStatus);
 
     /*
+     * ------------------------------------------------------------
+     * Recommendation support
+     * ------------------------------------------------------------
+     *
+     * Booking history is a strong taste signal. Only fulfilled or
+     * payment-review bookings count; an abandoned PENDING reservation does
+     * not. The result is ordered newest first so "Because you watched" can
+     * use the most recent booking without a second query.
+     */
+
+    @Query("""
+            SELECT b.show.movie.id FROM Booking b
+            WHERE b.userId = :userId
+              AND b.status IN :statuses
+            ORDER BY b.bookingDate DESC
+            """)
+    List<Long> findEngagedMovieIdsByUserIdOrderByBookingDateDesc(
+            @Param("userId") String userId,
+            @Param("statuses") List<String> statuses);
+
+    /**
+     * Global booking counts per movie, used as a popularity signal.
+     */
+    @Query("""
+            SELECT b.show.movie.id, COUNT(b) FROM Booking b
+            WHERE b.status IN :statuses
+            GROUP BY b.show.movie.id
+            """)
+    List<Object[]> countBookingsByMovie(
+            @Param("statuses") List<String> statuses);
+
+    /*
      * Existing confirmed bookings (created before this feature) need a ticket
      * too. Backfill is idempotent and only selects bookings without a ticket.
      */

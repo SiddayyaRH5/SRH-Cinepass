@@ -36,7 +36,7 @@ const links = [
   },
   {
     to: "/favorite",
-    label: "Favorites",
+    label: "Watchlist",
     icon: Heart,
   },
 ];

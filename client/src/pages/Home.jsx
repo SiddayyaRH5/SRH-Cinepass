@@ -11,15 +11,27 @@ import {
   Zap,
 } from "lucide-react";
 
-import { getMovies, getShows } from "../lib/api";
+import { getMovies, getRecommendationHome, getShows } from "../lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "../components/MovieCard";
+import RecommendationCarousel from "../components/RecommendationCarousel";
+import RecommendationPreferences from "../components/RecommendationPreferences";
 import Loading from "../components/Loading";
 import { useLocationContext } from "../lib/LocationContext";
+import { useAuth } from "../context/AuthContext";
+
+const RECOMMENDATION_EYEBROWS = {
+  "for-you": "Picked for you",
+  "because-you-watched": "Continue the story",
+  "favourite-genres": "Your taste",
+  trending: "Popular now",
+  "hidden-gems": "Under the radar",
+};
 
 export default function Home() {
   const { selectedLocation } = useLocationContext();
+  const { user } = useAuth();
 
   const { data: moviesData, isLoading: moviesLoading } = useQuery({
     queryKey: queryKeys.movies.all(),
@@ -38,6 +50,19 @@ export default function Home() {
     },
     staleTime: 1000 * 60 * 1,
   });
+
+  const {
+    data: recommendationData,
+    isLoading: recommendationsLoading,
+  } = useQuery({
+    queryKey: queryKeys.recommendations.home(user?.id),
+    queryFn: getRecommendationHome,
+    staleTime: 1000 * 60,
+  });
+
+  const recommendationSections = (recommendationData?.sections || []).filter(
+    (section) => Array.isArray(section.items) && section.items.length > 0
+  );
 
   const movies = (moviesData || []).filter((m) => { const hasPosterField = "posterUrl" in m || "poster_path" in m || "poster" in m; if (!hasPosterField) return true; const p = m.posterUrl || m.poster_path || m.poster; return p && String(p).trim() !== ""; });
   const loading = moviesLoading;
@@ -493,6 +518,45 @@ export default function Home() {
         )}
 
       </section>
+
+
+      {/* =========================================================
+          PERSONALISED RECOMMENDATIONS
+      ========================================================= */}
+
+      {recommendationsLoading ? (
+        <RecommendationCarousel
+          id="home-loading"
+          title="Recommended For You"
+          subtitle="Learning what you love..."
+          isLoading
+        />
+      ) : recommendationSections.length ? (
+        <>
+          {recommendationData?.personalized &&
+            recommendationData?.preferences && (
+              <div className="mx-auto max-w-[1440px] px-5 pt-4 sm:px-8 lg:px-12">
+                <RecommendationPreferences
+                  preferences={recommendationData.preferences}
+                  defaultOpen={!recommendationData.hasPreferences}
+                />
+              </div>
+            )}
+
+          {recommendationSections.map((section) => (
+            <RecommendationCarousel
+              key={section.key}
+              id={section.key}
+              eyebrow={
+                RECOMMENDATION_EYEBROWS[section.key] || "Picked for you"
+              }
+              title={section.title}
+              subtitle={section.subtitle}
+              items={section.items}
+            />
+          ))}
+        </>
+      ) : null}
 
 
       {/* =========================================================

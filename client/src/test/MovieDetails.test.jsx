@@ -1,12 +1,13 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import MovieDetails from "../pages/MovieDetails";
 import { LocationProvider } from "../lib/LocationContext";
+import { AuthProvider } from "../context/AuthContext";
 import { formatDate } from "../lib/formatters";
 
 vi.mock("../lib/api", async () => {
@@ -20,6 +21,9 @@ vi.mock("../lib/api", async () => {
     getMovieTheatres: vi.fn(),
     getMovieShowDates: vi.fn(),
     getMovieShowTimes: vi.fn(),
+    getSimilarRecommendations: vi.fn(),
+    getMovieInteractionState: vi.fn(),
+    recordMovieInteraction: vi.fn(),
   };
 });
 
@@ -30,6 +34,9 @@ import {
   getMovieShowDates,
   getMovieShowTimes,
   getMovieTheatres,
+  getSimilarRecommendations,
+  getMovieInteractionState,
+  recordMovieInteraction,
 } from "../lib/api";
 
 const MOVIE = {
@@ -48,12 +55,14 @@ function renderMovie() {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/movies/1"]}>
-        <LocationProvider>
-          <Routes>
-            <Route path="/movies/:id" element={<MovieDetails />} />
-            <Route path="/show/:id" element={<div>Seat layout route</div>} />
-          </Routes>
-        </LocationProvider>
+        <AuthProvider>
+          <LocationProvider>
+            <Routes>
+              <Route path="/movies/:id" element={<MovieDetails />} />
+              <Route path="/show/:id" element={<div>Seat layout route</div>} />
+            </Routes>
+          </LocationProvider>
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -82,6 +91,21 @@ describe("Movie details booking flow", () => {
         availableSeats: 42,
       },
     ]);
+    getSimilarRecommendations.mockResolvedValue([]);
+    getMovieInteractionState.mockResolvedValue({
+      movieId: 1,
+      liked: false,
+      disliked: false,
+      inWatchlist: false,
+      viewCount: 0,
+    });
+    recordMovieInteraction.mockResolvedValue({
+      movieId: 1,
+      liked: true,
+      disliked: false,
+      inWatchlist: false,
+      viewCount: 1,
+    });
   });
 
   it("walks city -> theatre -> date -> showtime and opens the seat map", async () => {
@@ -351,5 +375,116 @@ describe("Movie details booking flow", () => {
     ).toBeInTheDocument();
 
     expect(screen.getByText(/A team travels through a wormhole/i)).toBeInTheDocument();
+  });
+
+  it("renders explained similar movies from the recommendation API", async () => {
+    getSimilarRecommendations.mockResolvedValue([
+      {
+        id: 2,
+        title: "Inception",
+        posterUrl: "/inception.jpg",
+        rating: 8.8,
+        releaseDate: "2010-07-15",
+        genre: "Action, Sci-Fi",
+        language: "English",
+        reason: "Similar to Interstellar",
+        reasonType: "SIMILAR",
+      },
+    ]);
+
+    renderMovie();
+
+    expect(
+      await screen.findByRole("heading", { name: "You May Also Like" })
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText("Similar to Interstellar")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", { name: /inception/i })
+    ).toHaveAttribute("href", "/movie/2");
+  });
+
+  it("lets a signed-in customer like a movie and reflects the new state", async () => {
+    localStorage.setItem("cinepassToken", "test-token");
+    localStorage.setItem(
+      "cinepassUser",
+      JSON.stringify({
+        id: 7,
+        name: "Test Viewer",
+        email: "viewer@example.com",
+        role: "USER",
+      })
+    );
+
+    getMovieInteractionState.mockResolvedValue({
+      movieId: 1,
+      liked: false,
+      disliked: false,
+      inWatchlist: false,
+      viewCount: 2,
+    });
+
+    const user = userEvent.setup();
+
+    renderMovie();
+
+    await screen.findByText(/Viewed 2 times/i);
+
+    await user.click(
+      screen.getByRole("button", { name: "Like Interstellar" })
+    );
+
+    expect(recordMovieInteraction).toHaveBeenCalledWith({
+      movieId: 1,
+      type: "LIKE",
+      active: true,
+    });
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Remove like from Interstellar",
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("tracks a detail view once for a signed-in customer", async () => {
+    localStorage.setItem("cinepassToken", "test-token");
+    localStorage.setItem(
+      "cinepassUser",
+      JSON.stringify({
+        id: 8,
+        name: "View Tracker",
+        email: "tracker@example.com",
+        role: "USER",
+      })
+    );
+
+    renderMovie();
+
+    await waitFor(() => {
+      const viewCalls = recordMovieInteraction.mock.calls.filter(
+        ([payload]) => payload.type === "VIEW"
+      );
+
+      expect(viewCalls).toHaveLength(1);
+      expect(viewCalls[0][0]).toEqual({
+        movieId: 1,
+        type: "VIEW",
+        active: true,
+      });
+    });
+  });
+
+  it("offers a sign-in prompt to anonymous visitors", async () => {
+    renderMovie();
+
+    expect(
+      await screen.findByRole("link", {
+        name: /sign in to like, save and personalise/i,
+      })
+    ).toHaveAttribute("href", "/login");
   });
 });

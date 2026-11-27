@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, Star } from "lucide-react";
 import { formatDate } from "../lib/formatters";
 
-export default function MovieCard({ movie, index = 0 }) {
+export default function MovieCard({ movie, index = 0, reason = "", className = "" }) {
   const poster = movie.posterUrl || movie.poster_path;
   const [imageFailed, setImageFailed] = React.useState(false);
   const rating = Number(
@@ -26,12 +26,13 @@ export default function MovieCard({ movie, index = 0 }) {
   return (
     <Link
       to={`/movie/${id}`}
-      className="
+      className={`
         group
         block
         min-w-0
         animate-cine-rise
-      "
+        ${className}
+      `}
       style={{
         animationDelay: `${index * 60}ms`,
       }}
@@ -246,6 +247,12 @@ export default function MovieCard({ movie, index = 0 }) {
               movie.original_language ||
               "Cinema"}
           </p>
+
+          {reason && (
+            <p className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-cyan-200/70 sm:text-[11px]">
+              {reason}
+            </p>
+          )}
 
           {/* ==================================================
               DATE + DURATION

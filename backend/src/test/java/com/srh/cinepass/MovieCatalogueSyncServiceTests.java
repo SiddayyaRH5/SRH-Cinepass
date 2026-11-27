@@ -290,7 +290,7 @@ class MovieCatalogueSyncServiceTests extends TicketTestSupport {
 
         server.respond(NOW_PLAYING, """
                 {"page":1,"total_pages":1,"results":[
-                  {"id":%s,"title":"Candidate","overview":"","poster_path":null,
+                  {"id":%s,"title":"Candidate","overview":"","poster_path":"/p.jpg",
                    "backdrop_path":null,"original_language":"hi","vote_average":7.0}]}
                 """.formatted(tmdbId));
 

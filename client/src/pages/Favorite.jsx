@@ -1,28 +1,49 @@
 import React from "react";
-import { Heart } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Heart, Loader2, X } from "lucide-react";
+import toast from "react-hot-toast";
 
-import { getMovies } from "../lib/api";
+import {
+  getWatchlist,
+  recordMovieInteraction,
+} from "../lib/api";
+import { queryKeys } from "../lib/queryKeys";
+import { useAuth } from "../context/AuthContext";
 import MovieCard from "../components/MovieCard";
 import Loading from "../components/Loading";
 
 export default function Favorite() {
-  const [movies, setMovies] = React.useState([]);
-  const [loading, setLoading] = React.useState(true);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
 
-  React.useEffect(() => {
-    getMovies()
-      .then((data) => {
-        setMovies(
-          Array.isArray(data)
-            ? data.slice(0, 6)
-            : []
-        );
-      })
-      .catch(console.error)
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
+  const { data, isLoading } = useQuery({
+    queryKey: queryKeys.recommendations.watchlist(user?.id),
+    queryFn: getWatchlist,
+    enabled: Boolean(user?.id),
+    staleTime: 1000 * 60,
+  });
+
+  const movies = Array.isArray(data) ? data : [];
+
+  const removeFromWatchlist = useMutation({
+    mutationFn: (payload) => recordMovieInteraction(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["recommendations"] });
+      toast.success("Removed from your watchlist");
+    },
+    onError: (error) => {
+      toast.error(error?.message || "Unable to update your watchlist.");
+    },
+  });
+
+  const remove = (movie) => {
+    removeFromWatchlist.mutate({
+      movieId: movie.id,
+      type: "WATCHLIST",
+      active: false,
+    });
+  };
 
   return (
     <main
@@ -52,8 +73,6 @@ export default function Favorite() {
           "
         >
 
-          {/* COLLECTION LABEL */}
-
           <p
             className="
               flex
@@ -76,8 +95,6 @@ export default function Favorite() {
           </p>
 
 
-          {/* TITLE */}
-
           <h1
             className="
               mt-1.5
@@ -88,11 +105,9 @@ export default function Favorite() {
               sm:text-4xl
             "
           >
-            Favorites
+            Watchlist
           </h1>
 
-
-          {/* DESCRIPTION */}
 
           <p
             className="
@@ -105,6 +120,11 @@ export default function Favorite() {
           >
             A cinematic shelf for the movies
             you don't want to forget.
+            {movies.length > 0 && (
+              <span className="ml-1 text-white/30">
+                {movies.length} saved.
+              </span>
+            )}
           </p>
 
         </div>
@@ -114,11 +134,11 @@ export default function Favorite() {
             CONTENT
         ================================================== */}
 
-        {loading ? (
+        {isLoading ? (
 
           <div className="mt-8">
             <Loading
-              label="Loading your collection..."
+              label="Loading your watchlist..."
             />
           </div>
 
@@ -141,16 +161,59 @@ export default function Favorite() {
                 xl:grid-cols-6
               "
             >
-              {movies.map((movie, index) => (
-                <MovieCard
-                  key={
-                    movie.id ??
-                    movie._id
-                  }
-                  movie={movie}
-                  index={index}
-                />
-              ))}
+              {movies.map((movie, index) => {
+                const removing =
+                  removeFromWatchlist.isPending &&
+                  removeFromWatchlist.variables?.movieId === movie.id;
+
+                return (
+                  <div
+                    key={movie.id ?? movie._id}
+                    className="relative"
+                  >
+                    <MovieCard
+                      movie={movie}
+                      index={index}
+                      reason={movie.reason}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => remove(movie)}
+                      disabled={removing}
+                      aria-label={`Remove ${movie.title} from watchlist`}
+                      className="
+                        absolute
+                        right-2
+                        top-2
+                        z-10
+                        grid
+                        h-7
+                        w-7
+                        place-items-center
+                        rounded-full
+                        border
+                        border-white/15
+                        bg-black/65
+                        text-white/70
+                        backdrop-blur-md
+                        transition
+                        hover:border-red-300/40
+                        hover:bg-red-400/20
+                        hover:text-red-100
+                        disabled:cursor-wait
+                        disabled:opacity-60
+                      "
+                    >
+                      {removing ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <X size={13} />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
 
 
@@ -212,19 +275,28 @@ export default function Favorite() {
                 font-semibold
               "
             >
-              Your collection is empty
+              Your watchlist is empty
             </h2>
 
             <p
               className="
+                mx-auto
                 mt-2
+                max-w-md
                 text-sm
                 text-white/40
               "
             >
-              Add your favourite movies
-              to see them here.
+              Add movies you want to see and they will appear here, ready for
+              your next movie night.
             </p>
+
+            <Link
+              to="/movies"
+              className="mt-5 inline-flex rounded-full bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-300"
+            >
+              Explore movies
+            </Link>
 
           </div>
 

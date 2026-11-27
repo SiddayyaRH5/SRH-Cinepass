@@ -14,6 +14,7 @@ import com.srh.cinepass.entity.Ticket;
 import com.srh.cinepass.entity.User;
 import com.srh.cinepass.repository.BookingRepository;
 import com.srh.cinepass.repository.LocationRepository;
+import com.srh.cinepass.repository.MovieInteractionRepository;
 import com.srh.cinepass.repository.MovieRepository;
 import com.srh.cinepass.repository.RazorpayWebhookEventRepository;
 import com.srh.cinepass.repository.SeatRepository;
@@ -21,6 +22,7 @@ import com.srh.cinepass.repository.ShowRepository;
 import com.srh.cinepass.repository.TheatreRepository;
 import com.srh.cinepass.repository.TheatreVerificationRepository;
 import com.srh.cinepass.repository.TicketRepository;
+import com.srh.cinepass.repository.UserPreferenceRepository;
 import com.srh.cinepass.repository.UserRepository;
 import com.srh.cinepass.service.JwtService;
 import com.srh.cinepass.service.TicketService;
@@ -94,6 +96,12 @@ public abstract class TicketTestSupport {
     protected UserRepository userRepository;
 
     @Autowired
+    protected MovieInteractionRepository movieInteractionRepository;
+
+    @Autowired
+    protected UserPreferenceRepository userPreferenceRepository;
+
+    @Autowired
     protected TheatreVerificationRepository theatreVerificationRepository;
 
     @Autowired
@@ -114,6 +122,8 @@ public abstract class TicketTestSupport {
     void resetDatabase() {
         testClock.setInstant(Instant.now());
 
+        movieInteractionRepository.deleteAll();
+        userPreferenceRepository.deleteAll();
         webhookEventRepository.deleteAll();
         theatreVerificationRepository.deleteAll();
         ticketRepository.deleteAll();

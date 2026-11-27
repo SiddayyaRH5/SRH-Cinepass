@@ -76,6 +76,21 @@ public class SecurityConfig {
                                                                 "/api/tmdb/search")
                                                 .permitAll()
 
+                                                /*
+                                                 * Recommendation rows that do not expose private
+                                                 * customer data can be read before sign-in. The
+                                                 * homepage payload contains only catalogue movies
+                                                 * and public engagement signals; personalised
+                                                 * rows are empty for an anonymous caller.
+                                                 */
+                                                .requestMatchers(
+                                                                HttpMethod.GET,
+                                                                "/api/recommendations/home",
+                                                                "/api/recommendations/similar/**",
+                                                                "/api/recommendations/trending",
+                                                                "/api/recommendations/genres")
+                                                .permitAll()
+
                                                 // Theatre owners need their own theatres; this must be
                                                 // declared before the public GET theatre rule.
                                                 .requestMatchers(HttpMethod.GET, "/api/theatres/my")
@@ -108,6 +123,14 @@ public class SecurityConfig {
 
                                                 // Digital tickets are private to the authenticated customer.
                                                 .requestMatchers("/api/tickets/**").authenticated()
+
+                                                /*
+                                                 * Personalised recommendation data is private.
+                                                 * The GET rows that are safe before sign-in are
+                                                 * declared above; everything else under this
+                                                 * prefix needs a verified customer identity.
+                                                 */
+                                                .requestMatchers("/api/recommendations/**").authenticated()
 
                                                 // Legacy TMDB sync uses its dedicated X-SYNC-KEY header.
                                                 .requestMatchers(HttpMethod.POST, "/api/tmdb/sync/**")
