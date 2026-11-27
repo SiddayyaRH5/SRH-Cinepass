@@ -398,7 +398,7 @@ export default function ListofBookings() {
 
         ) : filteredBookings.length ? (
 
-          <div className="overflow-x-auto">
+          <div className="cine-hscroll overflow-x-auto">
 
             <table className="w-full min-w-[1150px] text-left text-sm">
 

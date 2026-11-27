@@ -81,19 +81,30 @@ export default function RecommendationCarousel({
           {emptyText}
         </div>
       ) : (
-        <div
-          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 scroll-smooth sm:gap-4"
-          style={{ scrollbarWidth: "thin" }}
-        >
-          {movies.map((movie, index) => (
-            <MovieCard
-              key={movie.id ?? movie._id ?? `${movie.title}-${index}`}
-              movie={movie}
-              index={index}
-              reason={movie.reason}
-              className="w-[150px] shrink-0 snap-start sm:w-40 lg:w-44"
+        <div className="relative">
+          <div className="cine-hscroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 scroll-smooth sm:gap-4">
+            {movies.map((movie, index) => (
+              <div
+                key={movie.id ?? movie._id ?? `${movie.title}-${index}`}
+                className="w-[150px] shrink-0 snap-start sm:w-40 lg:w-44"
+              >
+                <MovieCard
+                  movie={movie}
+                  index={index}
+                  reason={movie.reason}
+                  className="cine-h-card w-full"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Subtle hint that more cards exist off-screen. */}
+          {movies.length > 2 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#05070b] to-transparent"
             />
-          ))}
+          )}
         </div>
       )}
     </section>

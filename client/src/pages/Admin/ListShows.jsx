@@ -296,7 +296,7 @@ export default function ListShows() {
           </div>
         ) : shows.length ? (
 
-          <div className="overflow-x-auto">
+          <div className="cine-hscroll overflow-x-auto">
 
             <table className="w-full min-w-[900px] text-left text-sm">
 

@@ -1,46 +1,140 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, Mail, Phone, Ticket } from "lucide-react";
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Gift,
+  Mail,
+  Phone,
+  ShieldCheck,
+  Ticket,
+  Zap,
+} from "lucide-react";
+
 import BrandLogo from "./BrandLogo";
+
+const exploreLinks = [
+  ["Home", "/"],
+  ["Movies", "/movies"],
+  ["Theatres", "/theaters"],
+  ["Watchlist", "/favorite"],
+  ["My Bookings", "/My-Bookings"],
+  ["Rewards", "/rewards"],
+];
+
+const benefits = [
+  { label: "Secure booking", icon: ShieldCheck },
+  { label: "Live seat status", icon: Zap },
+  { label: "Instant confirmation", icon: CheckCircle2 },
+  { label: "Rewards & Offers", icon: Gift, to: "/rewards" },
+];
 
 export default function Footer() {
   return (
-    <footer className="mt-24 border-t border-white/[.07] bg-[#040609]">
-      <div className="mx-auto max-w-[1440px] px-5 py-14 sm:px-8 lg:px-12">
-        <div className="grid gap-12 md:grid-cols-[1.6fr_1fr_1fr]">
-          <div>
-            <BrandLogo variant="footer" />
-            <p className="mt-5 max-w-lg text-sm leading-7 text-white/45">
-              Your cinema, simplified. Discover movies, choose your theatre, pick the perfect seats and carry your ticket wherever the story takes you.
+    <footer className="cine-footer mt-16 border-t border-white/[.07] bg-[#040609]">
+      <div className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8 lg:px-12">
+        <div className="grid gap-8 md:grid-cols-[1.6fr_1fr_1fr] md:gap-10">
+          {/* Column 1: brand */}
+          <div className="animate-cine-rise" style={{ animationDelay: "40ms" }}>
+            <div className="cine-footer-logo group inline-flex">
+              <BrandLogo variant="footer" />
+            </div>
+
+            <p className="mt-3 max-w-lg text-[13px] leading-6 text-white/45">
+              Your cinema, simplified. Discover movies, choose your theatre,
+              pick the perfect seats and carry your ticket wherever the story
+              takes you.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <span className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1.5 text-xs text-white/45">Secure booking</span>
-              <span className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1.5 text-xs text-white/45">Live seat status</span>
-              <span className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1.5 text-xs text-white/45">Instant confirmation</span>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {benefits.map(({ label, icon: Icon, to }) => {
+                const className = [
+                  "cine-footer-benefit group inline-flex items-center gap-1.5 rounded-full",
+                  "border border-white/10 bg-white/[.03] px-2.5 py-1 text-[11px] text-white/50",
+                  "transition-colors duration-200 hover:border-cyan-300/40 hover:bg-cyan-300/[.06] hover:text-cyan-100",
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300",
+                ].join(" ");
+
+                const content = (
+                  <>
+                    <Icon
+                      size={13}
+                      className="text-cyan-300/70 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:text-cyan-200"
+                    />
+                    {label}
+                  </>
+                );
+
+                return to ? (
+                  <Link key={label} to={to} className={className}>
+                    {content}
+                  </Link>
+                ) : (
+                  <span key={label} className={className}>
+                    {content}
+                  </span>
+                );
+              })}
             </div>
           </div>
-          <div>
-            <p className="mb-5 text-xs font-semibold uppercase tracking-[.2em] text-cyan-300">Explore</p>
-            <div className="grid gap-3 text-sm text-white/55">
-              <Link className="hover:text-white" to="/">Home</Link>
-              <Link className="hover:text-white" to="/movies">Movies</Link>
-              <Link className="hover:text-white" to="/theaters">Theatres</Link>
-              <Link className="hover:text-white" to="/favorite">Watchlist</Link>
-              <Link className="hover:text-white" to="/My-Bookings">My Bookings</Link>
+
+          {/* Column 2: explore */}
+          <div className="animate-cine-rise" style={{ animationDelay: "100ms" }}>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[.2em] text-cyan-300">
+              Explore
+            </p>
+            <div className="grid gap-2.5 text-sm text-white/55">
+              {exploreLinks.map(([label, to]) => (
+                <Link key={to} to={to} className="cine-footer-link w-fit">
+                  {label}
+                </Link>
+              ))}
             </div>
           </div>
-          <div>
-            <p className="mb-5 text-xs font-semibold uppercase tracking-[.2em] text-cyan-300">Need help?</p>
-            <div className="grid gap-4 text-sm text-white/55">
-              <a href="mailto:Siddusrh@gmail.com" className="flex items-center gap-3 hover:text-white"><Mail size={16}/>Siddusrh@gmail.com</a>
-              <a href="tel:+918088285205" className="flex items-center gap-3 hover:text-white"><Phone size={16}/>+91 80882 85205</a>
-              <span className="flex items-center gap-3"><Ticket size={16}/>Movie tickets, made simple.</span>
+
+          {/* Column 3: need help */}
+          <div className="animate-cine-rise" style={{ animationDelay: "160ms" }}>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[.2em] text-cyan-300">
+              Need help?
+            </p>
+            <div className="grid gap-2.5 text-sm text-white/55">
+              <a
+                href="mailto:Siddusrh@gmail.com"
+                className="cine-footer-contact flex items-center gap-3 hover:text-cyan-200"
+              >
+                <Mail size={16} className="transition-colors duration-200" />
+                Siddusrh@gmail.com
+              </a>
+              <a
+                href="tel:+918088285205"
+                className="cine-footer-contact flex items-center gap-3 hover:text-cyan-200"
+              >
+                <Phone size={16} className="transition-colors duration-200" />
+                +91 80882 85205
+              </a>
+              <span className="flex items-center gap-3">
+                <Ticket size={16} className="text-cyan-300/60" />
+                Movie tickets, made simple.
+              </span>
             </div>
           </div>
         </div>
-        <div className="mt-12 flex flex-col justify-between gap-3 border-t border-white/[.07] pt-6 text-xs text-white/30 sm:flex-row">
-          <span>© {new Date().getFullYear()} SRH CinePass. All rights reserved.</span>
-          <span className="flex items-center gap-1">Built for the big screen <ArrowUpRight size={13}/></span>
+
+        <div
+          className="cine-footer-rule mt-8 h-px w-full"
+          style={{ animationDelay: "200ms" }}
+        />
+
+        <div
+          className="mt-4 flex flex-col justify-between gap-2 text-[11px] text-white/30 animate-cine-rise sm:flex-row"
+          style={{ animationDelay: "220ms" }}
+        >
+          <span>
+            © {new Date().getFullYear()} SRH CinePass. All rights reserved.
+          </span>
+          <span className="flex items-center gap-1">
+            Built for the big screen <ArrowUpRight size={12} />
+          </span>
         </div>
       </div>
     </footer>

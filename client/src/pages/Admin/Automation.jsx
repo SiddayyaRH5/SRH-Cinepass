@@ -457,7 +457,7 @@ export default function Automation() {
             <StatCard label="Excluded from shows" value={excludedCount} icon={XCircle} tone="text-amber-300" />
           </div>
 
-          <div className="mt-5 overflow-x-auto">
+          <div className="cine-hscroll mt-5 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-white/10 text-white/35">
@@ -575,7 +575,7 @@ export default function Automation() {
               No automation runs recorded yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="cine-hscroll overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-white/10 text-white/35">
