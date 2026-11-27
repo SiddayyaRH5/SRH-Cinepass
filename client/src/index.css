@@ -254,6 +254,7 @@ button { cursor: pointer; }
   -webkit-mask-image: linear-gradient(to top, #000 6%, transparent 85%);
   mask-image: linear-gradient(to top, #000 6%, transparent 85%);
   animation: cine-auth-grid-move 9s linear infinite;
+  animation-delay: -3s;
 }
 
 @keyframes cine-auth-scan {
@@ -317,7 +318,6 @@ button { cursor: pointer; }
 }
 .cine-auth-laser--1 { top: 32%; --laser-angle: -12deg; animation-delay: -3s; }
 .cine-auth-laser--2 { bottom: 30%; --laser-angle: 9deg; animation-duration: 16s; animation-delay: -8s; opacity: .7; }
-
 @keyframes cine-auth-node-pulse {
   0%, 100% { opacity: .25; transform: scale(.85); }
   50% { opacity: .85; transform: scale(1.15); }
@@ -356,6 +356,8 @@ button { cursor: pointer; }
   display: block;
   pointer-events: none;
   transform-style: preserve-3d;
+  backface-visibility: hidden;
+  animation-play-state: running;
   will-change: transform;
 }
 
@@ -463,6 +465,7 @@ button { cursor: pointer; }
   right: 5%;
   bottom: 34px;
   animation-duration: 17s;
+  animation-delay: -5s;
   animation-direction: reverse;
   opacity: .8;
 }
@@ -508,6 +511,7 @@ button { cursor: pointer; }
   background: rgba(34, 211, 238, .22);
   box-shadow: 0 0 18px rgba(34, 211, 238, .5);
   animation: cine-auth-diamond-float 10s ease-in-out infinite;
+  animation-delay: -2s;
 }
 
 @keyframes cine-auth-panel-drift {
@@ -546,6 +550,7 @@ button { cursor: pointer; }
 .cine-auth-logo-float {
   transform-style: preserve-3d;
   animation: cine-auth-logo-3d 8s ease-in-out infinite;
+  animation-play-state: running;
 }
 
 @keyframes cine-auth-slide {
@@ -582,6 +587,7 @@ button { cursor: pointer; }
   display: flex;
   width: max-content;
   animation: cine-auth-marquee 30s linear infinite;
+  animation-play-state: running;
 }
 .cine-auth-marquee__group {
   display: flex;
@@ -649,8 +655,9 @@ button { cursor: pointer; }
   height: 5px;
   border-radius: 9999px;
   background: rgba(103, 232, 249, 1);
-  box-shadow: 0 0 12px rgba(34, 211, 238, .85);
+  box-shadow: 0 0 12px rgba(34, 211, 238, .95);
   animation: cine-auth-particle-fall 9s linear infinite;
+  animation-play-state: running;
 }
 .cine-auth-particles i:nth-child(3n) {
   animation-name: cine-auth-particle-rise;
