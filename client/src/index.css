@@ -199,7 +199,7 @@ button { cursor: pointer; }
     justify-content: center;
   }
 }
-.cine-auth-spacer { flex: 1 1 18px; min-height: 10px; }
+.cine-auth-spacer { display: none; }
 
 .cine-auth-form-card {
   isolation: isolate;
@@ -226,25 +226,25 @@ button { cursor: pointer; }
 /* Perspective floor: subtle cyan grid drifting toward the viewer. */
 @keyframes cine-auth-grid-move {
   from { background-position: 0 0, 0 0; }
-  to { background-position: 0 48px, 0 48px; }
+  to { background-position: 0 96px, 0 96px; }
 }
 .cine-auth-grid3d {
   position: absolute;
   left: -25%;
   right: -25%;
-  bottom: -12%;
-  height: 58%;
+  bottom: -18%;
+  height: 72%;
   pointer-events: none;
-  opacity: .32;
+  opacity: .6;
   transform-origin: center bottom;
-  transform: perspective(420px) rotateX(64deg) scale(1.2);
+  transform: perspective(420px) rotateX(62deg) scale(1.25);
   background-image:
-    linear-gradient(rgba(34, 211, 238, .28) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(34, 211, 238, .22) 1px, transparent 1px);
+    linear-gradient(rgba(34, 211, 238, .45) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, .38) 1px, transparent 1px);
   background-size: 48px 48px;
-  -webkit-mask-image: linear-gradient(to top, #000 12%, transparent 88%);
-  mask-image: linear-gradient(to top, #000 12%, transparent 88%);
-  animation: cine-auth-grid-move 14s linear infinite;
+  -webkit-mask-image: linear-gradient(to top, #000 6%, transparent 85%);
+  mask-image: linear-gradient(to top, #000 6%, transparent 85%);
+  animation: cine-auth-grid-move 9s linear infinite;
 }
 
 @keyframes cine-auth-scan {
@@ -259,11 +259,11 @@ button { cursor: pointer; }
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(34, 211, 238, .035) 48%,
-    rgba(34, 211, 238, .06) 50%,
+    rgba(34, 211, 238, .085) 48%,
+    rgba(34, 211, 238, .14) 50%,
     transparent 53%
   );
-  animation: cine-auth-scan 18s linear infinite;
+  animation: cine-auth-scan 12s linear infinite;
 }
 
 /* Continuous dashed travel lines. */
@@ -275,19 +275,20 @@ button { cursor: pointer; }
   position: absolute;
   left: -30%;
   width: 160%;
-  height: 1px;
+  height: 2px;
   pointer-events: none;
-  opacity: .4;
+  opacity: .7;
   background: repeating-linear-gradient(
     90deg,
-    rgba(34, 211, 238, .55) 0 14px,
-    transparent 14px 32px
+    rgba(34, 211, 238, .85) 0 16px,
+    transparent 16px 34px
   );
-  animation: cine-auth-line-travel 18s linear infinite;
+  box-shadow: 0 0 10px rgba(34, 211, 238, .25);
+  animation: cine-auth-line-travel 12s linear infinite;
 }
-.cine-auth-line--1 { top: 12%; animation-duration: 19s; }
-.cine-auth-line--2 { top: 46%; animation-duration: 26s; animation-direction: reverse; opacity: .28; }
-.cine-auth-line--3 { bottom: 14%; animation-duration: 22s; opacity: .22; }
+.cine-auth-line--1 { top: 12%; animation-duration: 13s; }
+.cine-auth-line--2 { top: 46%; animation-duration: 19s; animation-direction: reverse; opacity: .5; }
+.cine-auth-line--3 { bottom: 14%; animation-duration: 16s; opacity: .45; }
 
 @keyframes cine-auth-laser-travel {
   0% { transform: translateX(-90%) rotate(var(--laser-angle, -12deg)); opacity: 0; }
@@ -299,11 +300,11 @@ button { cursor: pointer; }
   position: absolute;
   left: 0;
   width: 65%;
-  height: 1px;
+  height: 2px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(103, 232, 249, .8), transparent);
-  box-shadow: 0 0 8px rgba(34, 211, 238, .35);
-  animation: cine-auth-laser-travel 12s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(103, 232, 249, 1), transparent);
+  box-shadow: 0 0 14px rgba(34, 211, 238, .6);
+  animation: cine-auth-laser-travel 9s ease-in-out infinite;
 }
 .cine-auth-laser--1 { top: 32%; --laser-angle: -12deg; animation-delay: -3s; }
 .cine-auth-laser--2 { bottom: 30%; --laser-angle: 9deg; animation-duration: 16s; animation-delay: -8s; opacity: .7; }
@@ -325,79 +326,201 @@ button { cursor: pointer; }
 .cine-auth-node--1 { top: 32%; left: 58%; }
 .cine-auth-node--2 { bottom: 30%; right: 22%; animation-delay: -2.5s; }
 
-/* Small decorative cinema objects with CSS 3D transforms. */
-@keyframes cine-auth-deco-float {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) rotateX(8deg) rotateY(-8deg) rotateZ(-4deg);
-  }
-  50% {
-    transform: translate3d(4px, -12px, 14px) rotateX(-6deg) rotateY(8deg) rotateZ(5deg);
-  }
+/* Dedicated 3D showcase — large, clearly visible cinema props. */
+.cine-auth-showcase {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  perspective: 900px;
+  transform-style: preserve-3d;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 20% 45%, rgba(34, 211, 238, .09), transparent 45%),
+    radial-gradient(circle at 82% 30%, rgba(59, 130, 246, .1), transparent 40%);
+  box-shadow: inset 0 0 40px rgba(2, 8, 18, .7);
+  overflow: hidden;
 }
-.cine-auth-deco-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  perspective: 800px;
-}
-.cine-auth-deco {
+.cine-auth-prop {
   position: absolute;
   display: block;
-  opacity: .38;
+  pointer-events: none;
   transform-style: preserve-3d;
-  animation: cine-auth-deco-float 9s ease-in-out infinite;
+  will-change: transform;
 }
-.cine-auth-deco--ticket {
-  top: 16%;
-  right: 8%;
-  width: 30px;
-  height: 20px;
-  border: 1px solid rgba(34, 211, 238, .65);
-  border-radius: 5px;
-  background: rgba(34, 211, 238, .06);
+
+@keyframes cine-auth-ticket-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateX(9deg) rotateY(-13deg) rotateZ(-6deg); }
+  50% { transform: translate3d(12px, -20px, 30px) rotateX(-8deg) rotateY(15deg) rotateZ(6deg); }
 }
-.cine-auth-deco--reel {
-  bottom: 22%;
-  left: 7%;
-  width: 24px;
-  height: 24px;
-  border: 1px solid rgba(103, 232, 249, .6);
-  border-radius: 9999px;
-  animation-duration: 12s;
-  animation-delay: -3s;
+.cine-auth-prop--ticket {
+  left: 8%;
+  top: 26px;
+  width: 112px;
+  height: 68px;
+  border: 2px solid rgba(103, 232, 249, .9);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 0 50%, transparent 0 9px, #0b1a2b 10px),
+    radial-gradient(circle at 100% 50%, transparent 0 9px, #0b1a2b 10px),
+    linear-gradient(145deg, #154a73 0%, #0a2038 65%, #071523 100%);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, .55),
+    0 0 26px rgba(34, 211, 238, .4),
+    inset 0 0 20px rgba(34, 211, 238, .25);
+  animation: cine-auth-ticket-float 9s ease-in-out infinite;
 }
-.cine-auth-deco--reel::after {
-  content: "";
+.cine-auth-prop--ticket i {
   position: absolute;
-  inset: 7px;
-  border-radius: inherit;
-  background: rgba(103, 232, 249, .5);
-}
-.cine-auth-deco--strip {
-  top: 44%;
-  right: 5%;
-  width: 34px;
-  height: 12px;
-  border: 1px solid rgba(34, 211, 238, .45);
-  border-radius: 3px;
+  left: 16px;
+  right: 16px;
+  top: 24px;
+  height: 2px;
   background: repeating-linear-gradient(
     90deg,
-    rgba(34, 211, 238, .35) 0 3px,
-    transparent 3px 8px
+    rgba(103, 232, 249, .9) 0 9px,
+    transparent 9px 15px
   );
-  animation-duration: 14s;
-  animation-delay: -6s;
 }
-.cine-auth-deco--diamond {
-  bottom: 12%;
-  right: 14%;
-  width: 12px;
-  height: 12px;
-  border: 1px solid rgba(103, 232, 249, .6);
+
+@keyframes cine-auth-reel-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateX(8deg) rotateY(10deg); }
+  50% { transform: translate3d(-8px, -14px, 26px) rotateX(-6deg) rotateY(-10deg); }
+}
+@keyframes cine-auth-reel-spin {
+  from { transform: rotateZ(0deg); }
+  to { transform: rotateZ(360deg); }
+}
+.cine-auth-prop--reel {
+  right: 11%;
+  top: 16px;
+  width: 78px;
+  height: 78px;
+  border: 2px solid rgba(103, 232, 249, .85);
+  border-radius: 9999px;
+  background: #0a1c2f;
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, .5),
+    0 0 22px rgba(34, 211, 238, .35);
+  animation: cine-auth-reel-float 11s ease-in-out infinite;
+}
+.cine-auth-prop--reel i {
+  position: absolute;
+  inset: 5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    rgba(34, 211, 238, .75) 0 9%,
+    transparent 9% 28%,
+    rgba(34, 211, 238, .75) 28% 37%,
+    transparent 37% 56%,
+    rgba(34, 211, 238, .75) 56% 65%,
+    transparent 65% 84%,
+    rgba(34, 211, 238, .75) 84% 93%,
+    transparent 93%
+  );
+  animation: cine-auth-reel-spin 14s linear infinite;
+}
+.cine-auth-prop--reel::after {
+  content: "";
+  position: absolute;
+  inset: 29px;
+  border-radius: inherit;
+  border: 2px solid rgba(103, 232, 249, .8);
+  background: #071523;
+}
+
+@keyframes cine-auth-strip-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateZ(-10deg) rotateY(12deg); }
+  50% { transform: translate3d(18px, 12px, 20px) rotateZ(8deg) rotateY(-10deg); }
+}
+.cine-auth-prop--strip {
+  width: 132px;
+  height: 28px;
+  border: 1px solid rgba(34, 211, 238, .75);
+  border-radius: 5px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(6, 18, 32, .95) 0 11px,
+    rgba(103, 232, 249, .5) 11px 16px,
+    transparent 16px 22px
+  );
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45), 0 0 14px rgba(34, 211, 238, .25);
+  animation: cine-auth-strip-drift 13s ease-in-out infinite;
+}
+.cine-auth-prop--strip-1 { left: 34%; top: 46px; }
+.cine-auth-prop--strip-2 {
+  right: 5%;
+  bottom: 34px;
+  animation-duration: 17s;
+  animation-direction: reverse;
+  opacity: .8;
+}
+
+@keyframes cine-auth-cube-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateX(12deg) rotateY(-16deg) rotateZ(0deg); }
+  50% { transform: translate3d(-10px, -18px, 30px) rotateX(-10deg) rotateY(18deg) rotateZ(12deg); }
+}
+.cine-auth-prop--cube {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(103, 232, 249, .85);
+  background: linear-gradient(135deg, rgba(34, 211, 238, .45), rgba(8, 24, 42, .95));
+  box-shadow: 0 0 16px rgba(34, 211, 238, .4);
+  animation: cine-auth-cube-float 8s ease-in-out infinite;
+}
+.cine-auth-prop--cube i {
+  position: absolute;
+  inset: -8px;
+  border: 1px solid rgba(103, 232, 249, .45);
   transform: rotate(45deg);
-  animation-duration: 10s;
-  animation-delay: -1.5s;
+}
+.cine-auth-prop--cube-1 { left: 15%; bottom: 34px; }
+.cine-auth-prop--cube-2 {
+  right: 26%;
+  bottom: 22px;
+  animation-duration: 11s;
+  animation-delay: -4s;
+  width: 22px;
+  height: 22px;
+}
+
+@keyframes cine-auth-diamond-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateZ(45deg) rotateY(10deg); }
+  50% { transform: translate3d(12px, -16px, 24px) rotateZ(135deg) rotateY(-12deg); }
+}
+.cine-auth-prop--diamond {
+  right: 6%;
+  top: 52%;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(103, 232, 249, .9);
+  background: rgba(34, 211, 238, .22);
+  box-shadow: 0 0 18px rgba(34, 211, 238, .5);
+  animation: cine-auth-diamond-float 10s ease-in-out infinite;
+}
+
+@keyframes cine-auth-panel-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateY(18deg) rotateX(4deg); }
+  50% { transform: translate3d(-16px, -10px, 34px) rotateY(-18deg) rotateX(-6deg); }
+}
+.cine-auth-prop--panel {
+  width: 96px;
+  height: 54px;
+  border: 1px solid rgba(34, 211, 238, .6);
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, .22), rgba(8, 24, 42, .85));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .4), 0 0 16px rgba(34, 211, 238, .25);
+  animation: cine-auth-panel-drift 12s ease-in-out infinite;
+}
+.cine-auth-prop--panel-1 { left: 46%; top: 8px; }
+.cine-auth-prop--panel-2 {
+  right: 2%;
+  bottom: 8px;
+  width: 78px;
+  height: 44px;
+  animation-duration: 15s;
+  animation-delay: -6s;
+  opacity: .8;
 }
 
 @keyframes cine-auth-logo-3d {
@@ -494,38 +617,38 @@ button { cursor: pointer; }
 }
 
 @keyframes cine-auth-particle-fall {
-  0% { opacity: 0; transform: translate3d(0, -40px, 0); }
-  12% { opacity: .8; }
-  85% { opacity: .5; }
-  100% { opacity: 0; transform: translate3d(10px, 580px, 0); }
+  0% { opacity: 0; transform: translate3d(0, -50px, 0); }
+  12% { opacity: .95; }
+  85% { opacity: .7; }
+  100% { opacity: 0; transform: translate3d(14px, 720px, 0); }
 }
 @keyframes cine-auth-particle-rise {
-  0% { opacity: 0; transform: translate3d(0, 580px, 0); }
-  15% { opacity: .7; }
-  85% { opacity: .4; }
-  100% { opacity: 0; transform: translate3d(-8px, -40px, 0); }
+  0% { opacity: 0; transform: translate3d(0, 720px, 0); }
+  15% { opacity: .9; }
+  85% { opacity: .6; }
+  100% { opacity: 0; transform: translate3d(-10px, -50px, 0); }
 }
 .cine-auth-particles i {
   position: absolute;
-  width: 3px;
-  height: 3px;
+  width: 5px;
+  height: 5px;
   border-radius: 9999px;
-  background: rgba(103, 232, 249, .9);
-  box-shadow: 0 0 8px rgba(34, 211, 238, .55);
-  animation: cine-auth-particle-fall 11s linear infinite;
+  background: rgba(103, 232, 249, 1);
+  box-shadow: 0 0 12px rgba(34, 211, 238, .85);
+  animation: cine-auth-particle-fall 9s linear infinite;
 }
 .cine-auth-particles i:nth-child(3n) {
   animation-name: cine-auth-particle-rise;
-  animation-duration: 15s;
-  width: 2px;
-  height: 2px;
-  background: rgba(96, 165, 250, .85);
+  animation-duration: 13s;
+  width: 4px;
+  height: 4px;
+  background: rgba(96, 165, 250, .95);
 }
 .cine-auth-particles i:nth-child(4n) {
-  width: 5px;
-  height: 5px;
-  animation-duration: 17s;
-  opacity: .7;
+  width: 7px;
+  height: 7px;
+  animation-duration: 12s;
+  opacity: .9;
 }
 .cine-auth-particles i:nth-child(1) { top: -6%; left: 12%; animation-delay: -1s; }
 .cine-auth-particles i:nth-child(2) { top: -12%; left: 34%; animation-delay: -6s; }
@@ -575,8 +698,12 @@ button { cursor: pointer; }
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
-  .cine-auth-grid3d { opacity: .18; }
-  .cine-auth-deco-layer { opacity: .5; }
+  .cine-auth-grid3d { opacity: .3; }
+  .cine-auth-showcase { height: 190px; }
+  .cine-auth-prop--panel,
+  .cine-auth-prop--strip-2 { display: none; }
+  .cine-auth-prop--ticket { width: 96px; height: 58px; }
+  .cine-auth-prop--reel { width: 66px; height: 66px; }
   .cine-auth-particles i:nth-child(n + 12) { display: none; }
 }
 
@@ -586,13 +713,22 @@ button { cursor: pointer; }
   .cine-auth-streak,
   .cine-auth-laser,
   .cine-auth-line--2,
-  .cine-auth-line--3,
-  .cine-auth-deco-layer { display: none; }
+  .cine-auth-line--3 { display: none; }
   .cine-auth-particles i:nth-child(n + 9) { display: none; }
   .cine-auth-marquee__track { animation-duration: 44s; }
   .cine-auth-logo-float { animation-duration: 10s; }
   .cine-auth-film { animation-duration: 20s; }
   .cine-auth-line--1 { animation-duration: 26s; opacity: .25; }
+  /* Keep a lighter but clearly visible 3D showcase on mobile. */
+  .cine-auth-showcase { height: 156px; }
+  .cine-auth-prop--panel,
+  .cine-auth-prop--strip-2,
+  .cine-auth-prop--cube-2,
+  .cine-auth-prop--diamond { display: none; }
+  .cine-auth-prop--ticket { left: 4%; top: 18px; width: 86px; height: 54px; }
+  .cine-auth-prop--reel { right: 5%; top: 14px; width: 60px; height: 60px; }
+  .cine-auth-prop--strip-1 { left: 42%; top: 62px; width: 96px; }
+  .cine-auth-prop--cube-1 { left: 14%; bottom: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -607,20 +743,22 @@ button { cursor: pointer; }
   .cine-auth-line,
   .cine-auth-laser,
   .cine-auth-node,
-  .cine-auth-deco,
+  .cine-auth-prop,
   .cine-auth-feature { animation: none !important; }
 
-  .cine-auth-slide { position: static; opacity: 0; }
-  .cine-auth-slide:first-child { opacity: 1; }
+  /* Keep only one slide in flow when motion is disabled; hidden slides
+     must not reserve height or a large empty gap appears. */
+  .cine-auth-slide { position: static; display: none; opacity: 0; }
+  .cine-auth-slide:first-child { display: block; opacity: 1; }
   .cine-auth-streak,
   .cine-auth-grid3d,
   .cine-auth-scan,
   .cine-auth-line,
   .cine-auth-laser,
   .cine-auth-node,
-  .cine-auth-deco-layer,
   .cine-auth-particles { display: none; }
   .cine-auth-feature { opacity: 1; }
+  .cine-auth-prop--reel i { animation: none !important; }
 }
 
 /* ============================================================
