@@ -131,7 +131,7 @@ export default function Login() {
 
             <Link
               to="/"
-              className="flex items-center gap-3"
+              className="group flex items-center gap-3"
             >
 
               <BrandLogo variant="navbar" />

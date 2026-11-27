@@ -120,6 +120,7 @@ export default function Navbar() {
         <Link
           to="/"
           className="
+            group
             shrink-0
             transition
             hover:scale-[1.02]
