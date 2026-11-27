@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 
 import {
   Navigate,
@@ -12,34 +12,34 @@ import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 
-import Home from "./pages/Home";
-import Movies from "./pages/Movies";
-import MovieDetails from "./pages/MovieDetails";
-import MyBookings from "./pages/MyBookings";
-import Ticket from "./pages/Ticket";
-import StaffScanner from "./pages/Staff/StaffScanner";
-import SeatLayout from "./pages/SeatLayout";
-import Favorite from "./pages/Favorite";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import Theaters from "./pages/Theaters";
-import TheatreShows from "./pages/TheatreShows";
-import OAuth2Success from "./pages/OAuth2Success";
+const Home = React.lazy(() => import("./pages/Home"));
+const Movies = React.lazy(() => import("./pages/Movies"));
+const MovieDetails = React.lazy(() => import("./pages/MovieDetails"));
+const MyBookings = React.lazy(() => import("./pages/MyBookings"));
+const Ticket = React.lazy(() => import("./pages/Ticket"));
+const StaffScanner = React.lazy(() => import("./pages/Staff/StaffScanner"));
+const SeatLayout = React.lazy(() => import("./pages/SeatLayout"));
+const Favorite = React.lazy(() => import("./pages/Favorite"));
+const Login = React.lazy(() => import("./pages/Login"));
+const Signup = React.lazy(() => import("./pages/Signup"));
+const Theaters = React.lazy(() => import("./pages/Theaters"));
+const TheatreShows = React.lazy(() => import("./pages/TheatreShows"));
+const OAuth2Success = React.lazy(() => import("./pages/OAuth2Success"));
 
-import Layout from "./pages/Admin/Layout";
-import Dashboard from "./pages/Admin/Dashboard";
-import ListShows from "./pages/Admin/ListShows";
-import ListofBookings from "./pages/Admin/ListofBookings";
-import AddShows from "./pages/Admin/AddShows";
-import AddTheatre from "./pages/Admin/AddTheatre";
-import ManageTheatres from "./pages/Admin/ManageTheatres";
+const Layout = React.lazy(() => import("./pages/Admin/Layout"));
+const Dashboard = React.lazy(() => import("./pages/Admin/Dashboard"));
+const ListShows = React.lazy(() => import("./pages/Admin/ListShows"));
+const ListofBookings = React.lazy(() => import("./pages/Admin/ListofBookings"));
+const AddShows = React.lazy(() => import("./pages/Admin/AddShows"));
+const AddTheatre = React.lazy(() => import("./pages/Admin/AddTheatre"));
+const ManageTheatres = React.lazy(() => import("./pages/Admin/ManageTheatres"));
 
-import TheatreVerification from "./pages/TheatreOwner/TheatreVerification";
-import OwnerDashboard from "./pages/TheatreOwner/OwnerDashboard";
+const TheatreVerification = React.lazy(() => import("./pages/TheatreOwner/TheatreVerification"));
+const OwnerDashboard = React.lazy(() => import("./pages/TheatreOwner/OwnerDashboard"));
 
-import TheatreVerificationAdmin from "./pages/Admin/TheatreVerificationAdmin";
-import StaffManagement from "./pages/Admin/StaffManagement";
-import Automation from "./pages/Admin/Automation";
+const TheatreVerificationAdmin = React.lazy(() => import("./pages/Admin/TheatreVerificationAdmin"));
+const StaffManagement = React.lazy(() => import("./pages/Admin/StaffManagement"));
+const Automation = React.lazy(() => import("./pages/Admin/Automation"));
 
 import { LocationProvider } from "./lib/LocationContext";
 import { useAuth } from "./context/AuthContext";
@@ -165,6 +165,7 @@ function Shell() {
       {!admin && !owner && !staff && <Navbar />}
 
 
+      <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
       <Routes>
 
         {/* =====================================================
@@ -401,6 +402,7 @@ function Shell() {
         />
 
       </Routes>
+      </Suspense>
 
 
       {/* CUSTOMER FOOTER */}
