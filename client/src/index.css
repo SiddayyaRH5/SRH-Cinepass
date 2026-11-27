@@ -126,6 +126,44 @@ button { cursor: pointer; }
 .cine-footer-contact:hover svg,
 .cine-footer-contact:focus-visible svg { color: #00D9FF; }
 
+/* Rewards & Offers feature card */
+@keyframes cine-gift-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+@keyframes cine-accent-drift { 0% { background-position: 0% 50% } 100% { background-position: 200% 50% } }
+
+.cine-rewards-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(34,211,238,.32);
+  border-radius: 14px;
+  padding: 8px 10px;
+  background: #0a1120;
+  box-shadow: 0 0 14px rgba(22,119,255,.12);
+  transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+
+.cine-rewards-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 88% 12%, rgba(0,217,255,.14), transparent 58%);
+  pointer-events: none;
+}
+
+.cine-rewards-card:hover,
+.cine-rewards-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: #00D9FF;
+  box-shadow: 0 10px 26px rgba(0,217,255,.2);
+}
+
+.cine-rewards-accent {
+  background: linear-gradient(180deg, #1677FF, #00D9FF, #1677FF);
+  background-size: 100% 200%;
+  animation: cine-accent-drift 6s linear infinite;
+}
+
+.cine-rewards-icon { animation: cine-gift-float 3s ease-in-out infinite; }
+
 /* ============================================================
    CUSTOM BLUE HORIZONTAL SCROLLBAR
    Applied only to horizontal content scrollers.
