@@ -31,32 +31,42 @@ const TIER_COLORS = {
   PLATINUM: "from-cyan-400 to-blue-400",
 };
 
+/* Lifetime points required to start each tier. Used to compute the exact
+ * membership progress percentage; the backend remains the source of truth for
+ * the tier thresholds themselves. */
+const TIER_BASE_POINTS = {
+  BRONZE: 0,
+  SILVER: 500,
+  GOLD: 2000,
+  PLATINUM: 5000,
+};
+
 export default function Rewards() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const userId = user?.id;
 
-  const { data: summary, isLoading: summaryLoading } = useQuery({
+  const { data: summary, isLoading: summaryLoading, isError: summaryError, refetch: refetchSummary } = useQuery({
     queryKey: queryKeys.rewards.summary(userId),
     queryFn: getRewardSummary,
     enabled: Boolean(userId),
     staleTime: 1000 * 30,
   });
 
-  const { data: transactions = [] } = useQuery({
+  const { data: transactions = [], isError: transactionsError, refetch: refetchTransactions } = useQuery({
     queryKey: queryKeys.rewards.transactions(userId),
     queryFn: () => getRewardTransactions(20),
     enabled: Boolean(userId),
     staleTime: 1000 * 30,
   });
 
-  const { data: coupons = [] } = useQuery({
+  const { data: coupons = [], isError: couponsError, refetch: refetchCoupons } = useQuery({
     queryKey: queryKeys.rewards.coupons(),
     queryFn: getRewardCoupons,
     staleTime: 1000 * 60,
   });
 
-  const { data: referral } = useQuery({
+  const { data: referral, isLoading: referralLoading, isError: referralError, refetch: refetchReferral } = useQuery({
     queryKey: queryKeys.rewards.referral(userId),
     queryFn: getReferral,
     enabled: Boolean(userId),
@@ -86,11 +96,14 @@ export default function Rewards() {
   });
 
   const [referralInput, setReferralInput] = React.useState("");
+  const [copied, setCopied] = React.useState(false);
 
   const copyCode = async (code) => {
     try {
       await navigator.clipboard.writeText(code);
+      setCopied(true);
       toast.success("Referral code copied.");
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Unable to copy code.");
     }
@@ -104,19 +117,47 @@ export default function Rewards() {
     );
   }
 
+  if (summaryError) {
+    return (
+      <main className="min-h-screen bg-[#05070b] px-4 pb-16 pt-28 sm:px-8 sm:pt-32 lg:px-12">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="mt-10 rounded-2xl border border-red-300/20 bg-red-300/[.04] p-6 text-center">
+            <h1 className="text-lg font-semibold">Rewards are unavailable right now</h1>
+            <p className="mt-2 text-sm text-white/50">
+              We could not load your rewards summary. Please try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchSummary()}
+              className="mt-4 rounded-full border border-cyan-300/30 bg-cyan-300/[.06] px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/10"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const tier = summary?.tier || "BRONZE";
   const nextTier = summary?.nextTier;
+  const lifetimePoints = summary?.lifetimePoints ?? 0;
+  const tierBasePoints = TIER_BASE_POINTS[tier] ?? TIER_BASE_POINTS.BRONZE;
+  const nextTierBasePoints = nextTier ? TIER_BASE_POINTS[nextTier] ?? null : null;
   const progress =
-    nextTier && summary?.pointsToNextTier != null
-      ? Math.min(
-          100,
-          Math.round(
-            (summary.lifetimePoints /
-              (summary.lifetimePoints + summary.pointsToNextTier)) *
-              100
+    nextTier && nextTierBasePoints != null
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              ((lifetimePoints - tierBasePoints) / (nextTierBasePoints - tierBasePoints)) * 100
+            )
           )
         )
       : 100;
+
+  const referralReady = Boolean(referral) && !referralLoading && !referralError;
 
   return (
     <main className="min-h-screen bg-[#05070b] px-4 pb-16 pt-28 sm:px-8 sm:pt-32 lg:px-12">
@@ -187,9 +228,9 @@ export default function Rewards() {
               <span className="text-xs text-white/40">
                 {summary?.pointsToNextTier} points to {nextTier}
               </span>
-            ) : (
+            ) : tier === "PLATINUM" ? (
               <span className="text-xs text-cyan-200">Top tier reached</span>
-            )}
+            ) : null}
           </div>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[.08]">
             <div
@@ -214,18 +255,33 @@ export default function Rewards() {
             friend completes their first qualifying booking.
           </p>
 
+          {referralError ? (
+            <div>
+              <p className="mt-4 text-xs text-red-300/80">
+                We could not load your referral details. Please try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => refetchReferral()}
+                className="mt-2 rounded-full border border-cyan-300/30 bg-cyan-300/[.06] px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/10"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <code className="rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-cyan-200">
-              {referral?.code || "—"}
+              {referralReady ? referral?.code || "—" : "—"}
             </code>
-            {referral?.code && (
+            {referralReady && referral?.code && (
               <button
                 type="button"
                 onClick={() => copyCode(referral.code)}
                 className="flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-2 text-xs text-white/70 transition hover:border-cyan-300/30 hover:text-white"
               >
                 <Copy size={13} />
-                Copy
+                {copied ? "Copied" : "Copy"}
               </button>
             )}
           </div>
@@ -268,7 +324,20 @@ export default function Rewards() {
         {/* Coupons */}
         <section className="mt-6">
           <h2 className="mb-3 text-lg font-semibold">Available coupons</h2>
-          {coupons.length === 0 ? (
+          {couponsError ? (
+            <div>
+              <p className="text-sm text-red-300/80">
+                We could not load the available coupons. Please try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => refetchCoupons()}
+                className="mt-3 rounded-full border border-cyan-300/30 bg-cyan-300/[.06] px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/10"
+              >
+                Retry
+              </button>
+            </div>
+          ) : coupons.length === 0 ? (
             <p className="text-sm text-white/40">
               No coupons are available right now.
             </p>
@@ -326,7 +395,20 @@ export default function Rewards() {
         {/* Transactions */}
         <section className="mt-6">
           <h2 className="mb-3 text-lg font-semibold">Recent transactions</h2>
-          {transactions.length === 0 ? (
+          {transactionsError ? (
+            <div>
+              <p className="text-sm text-red-300/80">
+                We could not load your reward activity. Please try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => refetchTransactions()}
+                className="mt-3 rounded-full border border-cyan-300/30 bg-cyan-300/[.06] px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/10"
+              >
+                Retry
+              </button>
+            </div>
+          ) : transactions.length === 0 ? (
             <p className="text-sm text-white/40">No reward activity yet.</p>
           ) : (
             <ul className="space-y-2">

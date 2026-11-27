@@ -15,6 +15,8 @@ import java.util.Optional;
 public interface RewardRedemptionRepository extends JpaRepository<RewardRedemption, Long> {
     Optional<RewardRedemption> findByIdempotencyKey(String idempotencyKey);
 
+    List<RewardRedemption> findByCouponCodeAndUserId(String couponCode, Long userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM RewardRedemption r WHERE r.id = :id")
     Optional<RewardRedemption> findByIdForUpdate(@Param("id") Long id);

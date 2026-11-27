@@ -13,6 +13,7 @@ import com.srh.cinepass.repository.RewardAccountRepository;
 import com.srh.cinepass.repository.RewardCouponRepository;
 import com.srh.cinepass.repository.RewardRedemptionRepository;
 import com.srh.cinepass.repository.RewardTransactionRepository;
+import com.srh.cinepass.dto.RewardCouponView;
 import com.srh.cinepass.service.BookingService;
 import com.srh.cinepass.service.RewardService;
 import com.srh.cinepass.support.TicketTestSupport;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -374,5 +376,107 @@ class RewardApiTests extends TicketTestSupport {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/rewards/transactions"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void previewDoesNotCreateOrMutateRewardAccount() throws Exception {
+        testClock.set(LocalDateTime.of(2026, 11, 20, 17, 0));
+        User customer = createUser("Preview No Create", "USER");
+
+        String body = "{\"bookingAmount\":500.0,\"points\":100,\"couponCode\":null}";
+        mockMvc.perform(post("/api/rewards/preview")
+                        .header("Authorization", bearer(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+
+        // A preview must never create an account or mutate balances.
+        assertThat(rewardAccountRepository.findByUserId(customer.getId())).isEmpty();
+    }
+
+    @Test
+    void expiredRewardReservationsAreReleased() {
+        testClock.set(LocalDateTime.of(2026, 11, 20, 17, 0));
+        User customer = createUser("Cleanup Customer", "USER");
+        RewardAccount acc = rewardService.getOrCreateAccount(customer.getId());
+        acc.setAvailablePoints(200);
+        rewardAccountRepository.saveAndFlush(acc);
+
+        RewardRedemption redemption = rewardService.reservePoints(customer.getId(), 100, null, "cleanup-idem-1");
+        RewardRedemption reserved = rewardRedemptionRepository.findById(redemption.getId()).orElseThrow();
+        reserved.setExpiresAt(LocalDateTime.now(testClock).minusMinutes(1));
+        rewardRedemptionRepository.saveAndFlush(reserved);
+
+        rewardService.releaseExpiredReservations();
+        rewardService.releaseExpiredBookingRewards();
+
+        RewardAccount after = rewardAccountRepository.findByUserId(customer.getId()).orElseThrow();
+        assertThat(after.getAvailablePoints()).isEqualTo(200);
+        assertThat(after.getReservedPoints()).isZero();
+    }
+
+    @Test
+    void duplicateCouponRedemptionIsIdempotent() {
+        testClock.set(LocalDateTime.of(2026, 11, 20, 17, 0));
+        User customer = createUser("Coupon Idem", "USER");
+        RewardAccount acc = rewardService.getOrCreateAccount(customer.getId());
+        acc.setAvailablePoints(100);
+        rewardAccountRepository.saveAndFlush(acc);
+
+        RewardCoupon coupon = new RewardCoupon();
+        coupon.setCode("IDEMCOUPON1");
+        coupon.setDescription("Idempotent coupon");
+        coupon.setDiscountType("FLAT");
+        coupon.setDiscountValue(20.0);
+        coupon.setPointsCost(10);
+        coupon.setMinBookingAmount(100.0);
+        coupon.setMaxDiscount(50.0);
+        coupon.setExpiresAt(LocalDateTime.now(testClock).plusDays(1));
+        coupon.setActive(true);
+        coupon.setCurrentRedemptions(0);
+        coupon.setCreatedAt(LocalDateTime.now(testClock));
+        rewardCouponRepository.saveAndFlush(coupon);
+
+        RewardCouponView first = rewardService.redeemCoupon(customer.getId(), "IDEMCOUPON1", "idem-coupon-key");
+        RewardCouponView second = rewardService.redeemCoupon(customer.getId(), "IDEMCOUPON1", "idem-coupon-key");
+
+        assertThat(second.code()).isEqualTo(first.code());
+        assertThat(second.pointsCost()).isEqualTo(10);
+
+        RewardAccount after = rewardAccountRepository.findByUserId(customer.getId()).orElseThrow();
+        assertThat(after.getAvailablePoints()).isEqualTo(90);
+        assertThat(after.getRedeemedPoints()).isEqualTo(10);
+
+        RewardCoupon savedCoupon = rewardCouponRepository.findByCode("IDEMCOUPON1").orElseThrow();
+        assertThat(savedCoupon.getCurrentRedemptions()).isEqualTo(1);
+    }
+
+    @Test
+    void customerCannotRedeemTheSameCouponTwice() {
+        testClock.set(LocalDateTime.of(2026, 11, 20, 17, 0));
+        User customer = createUser("Coupon Limit", "USER");
+        RewardAccount acc = rewardService.getOrCreateAccount(customer.getId());
+        acc.setAvailablePoints(200);
+        rewardAccountRepository.saveAndFlush(acc);
+
+        RewardCoupon coupon = new RewardCoupon();
+        coupon.setCode("LIMITCOUPON1");
+        coupon.setDescription("Per customer limit");
+        coupon.setDiscountType("FLAT");
+        coupon.setDiscountValue(20.0);
+        coupon.setPointsCost(10);
+        coupon.setExpiresAt(LocalDateTime.now(testClock).plusDays(1));
+        coupon.setActive(true);
+        coupon.setCurrentRedemptions(0);
+        coupon.setCreatedAt(LocalDateTime.now(testClock));
+        rewardCouponRepository.saveAndFlush(coupon);
+
+        rewardService.redeemCoupon(customer.getId(), "LIMITCOUPON1", "idem-coupon-a");
+        assertThatThrownBy(() -> rewardService.redeemCoupon(customer.getId(), "LIMITCOUPON1", "idem-coupon-b"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        RewardAccount after = rewardAccountRepository.findByUserId(customer.getId()).orElseThrow();
+        assertThat(after.getAvailablePoints()).isEqualTo(190);
+        assertThat(after.getRedeemedPoints()).isEqualTo(10);
     }
 }

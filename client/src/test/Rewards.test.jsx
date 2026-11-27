@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -99,6 +99,59 @@ describe("Rewards dashboard", () => {
     renderRewards();
     expect(await screen.findByText("BRONZE")).toBeInTheDocument();
     expect(screen.getByText(/points to SILVER/i)).toBeInTheDocument();
+  });
+
+  it("shows the platinum state when the top tier is reached", async () => {
+    getRewardSummary.mockResolvedValue({
+      userId: 7,
+      availablePoints: 6000,
+      reservedPoints: 0,
+      lifetimePoints: 6000,
+      redeemedPoints: 0,
+      tier: "PLATINUM",
+      nextTier: null,
+      pointsToNextTier: 0,
+      pointsPerRupee: 10,
+      pointsEarnRatePer100: 10,
+      referralCode: "CP7ABCD",
+      coupons: [],
+    });
+
+    renderRewards();
+    expect(await screen.findByText("PLATINUM")).toBeInTheDocument();
+    expect(screen.getByText("Top tier reached")).toBeInTheDocument();
+    expect(screen.queryByText(/points to/i)).not.toBeInTheDocument();
+  });
+
+  it("displays the points required for the next tier", async () => {
+    renderRewards();
+    expect(await screen.findByText(/200 points to SILVER/i)).toBeInTheDocument();
+  });
+
+  it("shows an error state and retry when the rewards summary fails", async () => {
+    getRewardSummary.mockRejectedValueOnce(new Error("Network down"));
+    renderRewards();
+    expect(
+      await screen.findByText(/Rewards are unavailable right now/i)
+    ).toBeInTheDocument();
+
+    getRewardSummary.mockResolvedValue({
+      userId: 7,
+      availablePoints: 120,
+      reservedPoints: 0,
+      lifetimePoints: 300,
+      redeemedPoints: 0,
+      tier: "BRONZE",
+      nextTier: "SILVER",
+      pointsToNextTier: 200,
+      pointsPerRupee: 10,
+      pointsEarnRatePer100: 10,
+      referralCode: "CP7ABCD",
+      coupons: [],
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: /Retry/i }));
+    expect(await screen.findByText("120")).toBeInTheDocument();
   });
 
   it("shows empty transaction state", async () => {

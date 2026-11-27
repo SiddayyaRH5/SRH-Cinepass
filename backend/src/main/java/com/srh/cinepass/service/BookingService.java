@@ -167,21 +167,15 @@ public class BookingService {
                 String couponCode = request.getCouponCode();
                 double couponDiscount = 0.0;
                 if (couponCode != null && !couponCode.isBlank() && userIdLong != null) {
-                    couponDiscount = rewardService.reserveCoupon(couponCode, baseAmount);
+                    couponDiscount = rewardService.reserveCoupon(userIdLong, couponCode, baseAmount);
                     totalAmount = Math.max(0.0, totalAmount - couponDiscount);
                 }
 
                 // Reserve points for a points-based discount (if requested).
+                // The reservation is created once the booking row exists so the
+                // idempotency key can be scoped to this specific booking.
                 Integer pointsToUse = request.getRewardPointsToUse();
                 com.srh.cinepass.entity.RewardRedemption redemption = null;
-                if (pointsToUse != null && pointsToUse > 0 && userIdLong != null) {
-                    redemption = rewardService.applyPointsToBooking(
-                            userIdLong, pointsToUse, null,
-                            "BOOKING-RESERVE:" + request.getShowId() + ":" + userIdLong);
-                    if (redemption != null) {
-                        totalAmount = Math.max(0.0, totalAmount - redemption.getDiscountAmount());
-                    }
-                }
 
                 Booking booking = new Booking();
                 booking.setUserId(request.getUserId());
@@ -200,6 +194,26 @@ public class BookingService {
                 booking.setReservationExpiresAt(now.plusMinutes(RESERVATION_MINUTES));
 
                 // Save first so the booking has an ID for the seat reservations.
+                booking = bookingRepository.saveAndFlush(booking);
+
+                // Reserve points for a points-based discount (if requested).
+                // The idempotency key is scoped to this booking so a retry of the
+                // checkout flow can never reuse another booking's reservation.
+                if (pointsToUse != null && pointsToUse > 0 && userIdLong != null) {
+                    redemption = rewardService.applyPointsToBooking(
+                            userIdLong, pointsToUse, booking.getId(),
+                            "BOOKING-RESERVE:" + booking.getId());
+                    if (redemption != null) {
+                        totalAmount = Math.max(0.0, totalAmount - redemption.getDiscountAmount());
+                    }
+                }
+
+                // Persist the reward-adjusted amounts onto the saved booking.
+                booking.setTotalAmount(totalAmount);
+                booking.setRewardPointsUsed(pointsToUse == null ? null : pointsToUse);
+                booking.setRewardDiscountAmount((couponDiscount > 0 || redemption != null) ? (baseAmount - totalAmount) : null);
+                booking.setRewardRedemptionId(redemption == null ? null : redemption.getId());
+                booking.setRewardCouponCode(couponCode);
                 booking = bookingRepository.saveAndFlush(booking);
 
                 for (Seat seat : selectedSeats) {
@@ -270,11 +284,13 @@ public class BookingService {
                 // Release any reserved reward points.
                 if (booking.getRewardRedemptionId() != null) {
                     rewardService.releaseReservedPoints(booking.getRewardRedemptionId());
+                    booking.setRewardRedemptionId(null);
                 }
 
                 // Release reserved coupon usage.
                 if (booking.getRewardCouponCode() != null) {
                     rewardService.releaseCoupon(booking.getRewardCouponCode());
+                    booking.setRewardCouponCode(null);
                 }
 
                 releaseSeats(booking);
