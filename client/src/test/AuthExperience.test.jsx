@@ -40,6 +40,28 @@ describe("premium authentication experience", () => {
     expect(marqueeGroups[0].textContent).toContain("REWARDS");
   });
 
+  it("uses shared sizing for both columns", () => {
+    renderExperience();
+
+    const panel = screen.getByTestId("auth-brand-panel");
+    const card = screen.getByTestId("auth-form-card");
+    expect(panel).toHaveClass("cine-auth-column");
+    expect(card).toHaveClass("cine-auth-column");
+    expect(screen.getByTestId("auth-form-card").parentElement).toHaveClass("cine-auth-layout");
+  });
+
+  it("renders layered CSS-only cinematic decorations", () => {
+    renderExperience();
+
+    expect(document.querySelector(".cine-auth-grid3d")).toBeInTheDocument();
+    expect(document.querySelector(".cine-auth-scan")).toBeInTheDocument();
+    expect(document.querySelectorAll(".cine-auth-line")).toHaveLength(3);
+    expect(document.querySelectorAll(".cine-auth-laser")).toHaveLength(2);
+    expect(document.querySelectorAll(".cine-auth-node")).toHaveLength(2);
+    expect(screen.getByTestId("auth-particles").children).toHaveLength(16);
+    expect(screen.getByTestId("auth-decorations").children).toHaveLength(4);
+  });
+
   it("shows four feature highlights without invented statistics", () => {
     renderExperience();
 
