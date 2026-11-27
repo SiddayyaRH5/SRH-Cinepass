@@ -1,14 +1,23 @@
 # Build stage: official Maven image with Eclipse Temurin Java 21.
-# Using a pre-installed Maven avoids the Maven Wrapper's runtime
-# distribution download, which can fail in restricted build
-# environments (e.g. Render).
+# A settings.xml mirroring Maven Central via Google's Maven Central mirror
+# avoids per-IP rate limiting (HTTP 429) on Maven Central in shared build
+# environments such as Render.
 FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
-# Copy the project and build the executable JAR.
+# Configure Maven mirror before any dependency resolution.
+COPY .mvn/settings.xml /root/.m2/settings.xml
+
+# Cache dependency resolution in its own layer so source changes do not
+# trigger re-downloads of dependencies (and avoid repeated Maven Central
+# requests that can be rate-limited).
+COPY pom.xml .
+RUN mvn -B -s /root/.m2/settings.xml dependency:go-offline
+
+# Copy the application source and build the executable JAR.
 COPY . .
-RUN mvn -B clean package -DskipTests
+RUN mvn -B -s /root/.m2/settings.xml clean package -DskipTests
 
 # Runtime stage: slim Java 21 runtime image.
 FROM eclipse-temurin:21-jre
