@@ -17,6 +17,7 @@ import toast from "react-hot-toast";
 
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import BrandLogo from "../components/BrandLogo";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -133,26 +134,7 @@ export default function Login() {
               className="flex items-center gap-3"
             >
 
-              <div className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-blue-600 to-cyan-400 shadow-lg">
-
-                <Ticket
-                  size={22}
-                  strokeWidth={2.4}
-                />
-
-              </div>
-
-              <div className="hidden leading-none sm:block">
-
-                <div className="text-[13px] font-semibold tracking-wide text-white">
-                  SRH CinePass
-                </div>
-
-                <div className="mt-1 text-[6px] tracking-[0.12em] text-white/55">
-                  Movies • Theatre • Seats • Offers
-                </div>
-
-              </div>
+              <BrandLogo variant="navbar" />
 
             </Link>
 
@@ -272,29 +254,8 @@ export default function Login() {
 
               {/* Logo / Brand */}
 
-              <div className="mb-12 flex items-center gap-3">
-
-                <div className="flex h-11 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-400">
-
-                  <Ticket
-                    size={25}
-                    className="text-white"
-                  />
-
-                </div>
-
-                <div>
-
-                  <div className="text-base font-semibold">
-                    SRH CinePass
-                  </div>
-
-                  <div className="text-[7px] tracking-[0.13em] text-white/50">
-                    MOVIE TICKETS • SHOWS • OFFERS
-                  </div>
-
-                </div>
-
+              <div className="mb-12">
+                <BrandLogo variant="auth" />
               </div>
 
 

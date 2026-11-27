@@ -15,7 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-import { assets } from "../assets/assets";
+import BrandLogo from "../components/BrandLogo";
 import {
   fetchTicketQrUrl,
   getTicket,
@@ -244,11 +244,7 @@ export default function Ticket() {
             <div className="ticket-panel relative p-6 sm:p-8">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="ticket-brand flex items-center gap-3">
-                  <img
-                    src={assets.logo}
-                    alt="SRH CinePass"
-                    className="h-10 w-auto"
-                  />
+                  <BrandLogo variant="ticket" />
 
                   <div>
                     <p className="text-sm font-semibold tracking-wide">

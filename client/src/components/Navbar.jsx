@@ -15,7 +15,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { assets } from "../assets/assets";
+import BrandLogo from "./BrandLogo";
 import LocationSelector from "./LocationSelector";
 import { useAuth } from "../context/AuthContext";
 
@@ -125,11 +125,7 @@ export default function Navbar() {
             hover:scale-[1.02]
           "
         >
-          <img
-            src={assets.logo}
-            alt="SRH CinePass"
-            className="h-9 w-auto sm:h-11"
-          />
+          <BrandLogo variant="navbar" />
         </Link>
 
         {/* ===================================================

@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Mail, Phone, Ticket } from "lucide-react";
-import { assets } from "../assets/assets";
+import BrandLogo from "./BrandLogo";
 
 export default function Footer() {
   return (
@@ -9,7 +9,7 @@ export default function Footer() {
       <div className="mx-auto max-w-[1440px] px-5 py-14 sm:px-8 lg:px-12">
         <div className="grid gap-12 md:grid-cols-[1.6fr_1fr_1fr]">
           <div>
-            <img src={assets.logo} alt="SRH CinePass" className="h-12 w-auto"/>
+            <BrandLogo variant="footer" />
             <p className="mt-5 max-w-lg text-sm leading-7 text-white/45">
               Your cinema, simplified. Discover movies, choose your theatre, pick the perfect seats and carry your ticket wherever the story takes you.
             </p>
