@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 
-import { apiFetch, getSeats, getShow, getShowAvailability } from "../lib/api";
+import { apiFetch, getRewardSummary, previewReward, getSeats, getShow, getShowAvailability } from "../lib/api";
 import { formatDate, formatTime, money } from "../lib/formatters";
 import Loading from "../components/Loading";
 import { useAuth } from "../context/AuthContext";
@@ -64,6 +64,11 @@ export default function SeatLayout() {
   const [loading, setLoading] = React.useState(true);
   const [booking, setBooking] = React.useState(false);
   const [availability, setAvailability] = React.useState(null);
+
+  const [rewardSummary, setRewardSummary] = React.useState(null);
+  const [pointsInput, setPointsInput] = React.useState("");
+  const [couponInput, setCouponInput] = React.useState("");
+  const [preview, setPreview] = React.useState(null);
 
   const checkoutOpened = React.useRef(false);
   const activeBookingId = React.useRef(null);
@@ -149,6 +154,36 @@ export default function SeatLayout() {
 
   const price = Number(show?.ticketPrice || 0);
   const total = price * selected.length;
+
+  React.useEffect(() => {
+    if (!isAuthenticated || selected.length === 0) {
+      setPreview(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      previewReward({
+        bookingAmount: total,
+        points: pointsInput ? Number(pointsInput) : 0,
+        couponCode: couponInput.trim() || null,
+      })
+        .then((data) => setPreview(data))
+        .catch(() => setPreview(null));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, selected.length, total, pointsInput, couponInput]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    getRewardSummary()
+      .then((data) => {
+        if (active) setRewardSummary(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   // Display labels such as A1, A2, B1, B2.
   const label = (index) =>
@@ -402,6 +437,8 @@ export default function SeatLayout() {
           body: JSON.stringify({
             showId: Number(id),
             seatIds: selected.map((seat) => seat.id),
+             rewardPointsToUse: pointsInput ? Number(pointsInput) : undefined,
+             couponCode: couponInput.trim() || undefined,
           }),
         }
       );
@@ -677,9 +714,58 @@ export default function SeatLayout() {
                 <span className="text-white/55">Total</span>
 
                 <span className="text-2xl font-semibold text-white">
-                  {money(total)}
+                  {preview && preview.valid
+                    ? money(preview.payableAmount)
+                    : money(total)}
                 </span>
               </div>
+
+              {isAuthenticated && rewardSummary && (
+                <div className="mt-4 rounded-xl border border-white/10 bg-white/[.03] p-3">
+                  <p className="mb-2 text-[11px] uppercase tracking-wider text-white/30">
+                    Rewards
+                  </p>
+                  <p className="text-xs text-white/50">
+                    Available: {rewardSummary.availablePoints} pts
+                  </p>
+                  <input
+                    type="number"
+                    min="0"
+                    value={pointsInput}
+                    onChange={(e) => setPointsInput(e.target.value)}
+                    placeholder="Points to use"
+                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/[.04] px-3 py-1.5 text-sm text-white placeholder:text-white/30 focus:border-cyan-300/40 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    placeholder="Coupon code"
+                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/[.04] px-3 py-1.5 text-sm text-white placeholder:text-white/30 focus:border-cyan-300/40 focus:outline-none"
+                  />
+                  {preview && !preview.valid && (
+                    <p className="mt-2 text-[10px] text-red-300">
+                      {preview.message}
+                    </p>
+                  )}
+                  {preview && preview.valid && (
+                    <div className="mt-2 space-y-1 text-[11px] text-white/60">
+                      {preview.pointsDiscount > 0 && (
+                        <p>Points discount: {money(preview.pointsDiscount)}</p>
+                      )}
+                      {preview.couponDiscount > 0 && (
+                        <p>Coupon discount: {money(preview.couponDiscount)}</p>
+                      )}
+                      <p className="font-semibold text-cyan-200">
+                        Payable: {money(preview.payableAmount)}
+                      </p>
+                    </div>
+                  )}
+                  <p className="mt-2 text-[10px] text-white/30">
+                    Discounts are calculated by the server at checkout.
+                  </p>
+                </div>
+              )}
 
             </div>
 

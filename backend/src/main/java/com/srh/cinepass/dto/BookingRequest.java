@@ -12,6 +12,10 @@ public class BookingRequest {
 
     private List<Long> seatIds;
 
+    private Integer rewardPointsToUse;
+
+    private String couponCode;
+
     public BookingRequest() {
     }
 
@@ -46,4 +50,10 @@ public class BookingRequest {
     public void setSeatIds(List<Long> seatIds) {
         this.seatIds = seatIds;
     }
+
+    public Integer getRewardPointsToUse() { return rewardPointsToUse; }
+    public void setRewardPointsToUse(Integer rewardPointsToUse) { this.rewardPointsToUse = rewardPointsToUse; }
+
+    public String getCouponCode() { return couponCode; }
+    public void setCouponCode(String couponCode) { this.couponCode = couponCode; }
 }

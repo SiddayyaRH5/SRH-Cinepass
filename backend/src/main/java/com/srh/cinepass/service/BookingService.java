@@ -9,6 +9,8 @@ import com.srh.cinepass.repository.BookingRepository;
 import com.srh.cinepass.repository.SeatRepository;
 import com.srh.cinepass.repository.ShowRepository;
 
+import com.srh.cinepass.service.RewardService;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class BookingService {
         private final TicketService ticketService;
         private final ShowAvailabilityPolicy showAvailabilityPolicy;
         private final Clock clock;
+        private final RewardService rewardService;
 
         public BookingService(
                         BookingRepository bookingRepository,
@@ -50,7 +53,8 @@ public class BookingService {
                         SeatRepository seatRepository,
                         TicketService ticketService,
                         ShowAvailabilityPolicy showAvailabilityPolicy,
-                        Clock clock) {
+                        Clock clock,
+                        RewardService rewardService) {
 
                 this.bookingRepository = bookingRepository;
                 this.showRepository = showRepository;
@@ -58,6 +62,7 @@ public class BookingService {
                 this.ticketService = ticketService;
                 this.showAvailabilityPolicy = showAvailabilityPolicy;
                 this.clock = clock;
+                this.rewardService = rewardService;
         }
 
         // Create a pending booking and temporarily reserve its seats.
@@ -152,7 +157,31 @@ public class BookingService {
                         seatNumbers.add(seat.getSeatNumber());
                 }
 
-                double totalAmount = selectedSeats.size() * show.getTicketPrice();
+                double baseAmount = selectedSeats.size() * show.getTicketPrice();
+                double totalAmount = baseAmount;
+
+                Long userIdLong = null;
+                try { userIdLong = Long.parseLong(request.getUserId()); } catch (Exception ignored) { }
+
+                // Apply coupon discount (if any).
+                String couponCode = request.getCouponCode();
+                double couponDiscount = 0.0;
+                if (couponCode != null && !couponCode.isBlank() && userIdLong != null) {
+                    couponDiscount = rewardService.reserveCoupon(couponCode, baseAmount);
+                    totalAmount = Math.max(0.0, totalAmount - couponDiscount);
+                }
+
+                // Reserve points for a points-based discount (if requested).
+                Integer pointsToUse = request.getRewardPointsToUse();
+                com.srh.cinepass.entity.RewardRedemption redemption = null;
+                if (pointsToUse != null && pointsToUse > 0 && userIdLong != null) {
+                    redemption = rewardService.applyPointsToBooking(
+                            userIdLong, pointsToUse, null,
+                            "BOOKING-RESERVE:" + request.getShowId() + ":" + userIdLong);
+                    if (redemption != null) {
+                        totalAmount = Math.max(0.0, totalAmount - redemption.getDiscountAmount());
+                    }
+                }
 
                 Booking booking = new Booking();
                 booking.setUserId(request.getUserId());
@@ -161,6 +190,10 @@ public class BookingService {
                 booking.setSeatNumbers(seatNumbers);
                 booking.setNumberOfSeats(selectedSeats.size());
                 booking.setTotalAmount(totalAmount);
+                booking.setRewardPointsUsed(pointsToUse == null ? null : pointsToUse);
+                booking.setRewardDiscountAmount((couponDiscount > 0 || redemption != null) ? (baseAmount - totalAmount) : null);
+                booking.setRewardRedemptionId(redemption == null ? null : redemption.getId());
+                booking.setRewardCouponCode(couponCode);
                 booking.setStatus(STATUS_PENDING);
                 booking.setPaymentStatus(PAYMENT_PENDING);
                 booking.setBookingDate(now);
@@ -232,6 +265,16 @@ public class BookingService {
                                         booking.getRazorpayPaymentId(),
                                         "Cancellation was requested after payment capture; manual review required",
                                         LocalDateTime.now(clock));
+                }
+
+                // Release any reserved reward points.
+                if (booking.getRewardRedemptionId() != null) {
+                    rewardService.releaseReservedPoints(booking.getRewardRedemptionId());
+                }
+
+                // Release reserved coupon usage.
+                if (booking.getRewardCouponCode() != null) {
+                    rewardService.releaseCoupon(booking.getRewardCouponCode());
                 }
 
                 releaseSeats(booking);
@@ -350,6 +393,12 @@ public class BookingService {
 
                 Booking saved = bookingRepository.saveAndFlush(booking);
 
+                // Consume any reserved reward points and credit earned points.
+                if (saved.getRewardRedemptionId() != null) {
+                    rewardService.consumeReservedPoints(saved.getRewardRedemptionId());
+                }
+                rewardService.creditPointsForBooking(saved);
+
                 /*
                  * Issue the ticket inside the same transaction. If ticket
                  * issuance fails, the booking confirmation is rolled back and
@@ -382,6 +431,9 @@ public class BookingService {
                 booking.setPaymentRecoveryReason(reason);
                 booking.setPaymentRecoveryAt(now);
                 booking.setReservationExpiresAt(null);
+
+                // Keep reserved points/coupon usage associated with the booking
+                // until the manual review is resolved.
 
                 return bookingRepository.saveAndFlush(booking);
         }

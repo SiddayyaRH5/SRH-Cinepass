@@ -59,4 +59,10 @@ export const queryKeys = {
     ],
     watchlist: (userId) => ["recommendations", "watchlist", userId ?? "anonymous"],
   },
+  rewards: {
+    summary: (userId) => ["rewards", "summary", userId ?? "anonymous"],
+    transactions: (userId) => ["rewards", "transactions", userId ?? "anonymous"],
+    coupons: () => ["rewards", "coupons"],
+    referral: (userId) => ["rewards", "referral", userId ?? "anonymous"],
+  },
 };

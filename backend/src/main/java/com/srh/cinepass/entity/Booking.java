@@ -65,6 +65,19 @@ public class Booking {
 
     private LocalDateTime paymentRecoveryAt;
 
+    // Rewards integration (additive, nullable for legacy rows).
+    @Column(name = "reward_points_used")
+    private Integer rewardPointsUsed;
+
+    @Column(name = "reward_discount_amount")
+    private Double rewardDiscountAmount;
+
+    @Column(name = "reward_redemption_id")
+    private Long rewardRedemptionId;
+
+    @Column(name = "reward_coupon_code", length = 40)
+    private String rewardCouponCode;
+
     public Booking() {
     }
 
@@ -195,4 +208,16 @@ public class Booking {
     public void setPaymentRecoveryAt(LocalDateTime paymentRecoveryAt) {
         this.paymentRecoveryAt = paymentRecoveryAt;
     }
+
+    public Integer getRewardPointsUsed() { return rewardPointsUsed; }
+    public void setRewardPointsUsed(Integer rewardPointsUsed) { this.rewardPointsUsed = rewardPointsUsed; }
+
+    public Double getRewardDiscountAmount() { return rewardDiscountAmount; }
+    public void setRewardDiscountAmount(Double rewardDiscountAmount) { this.rewardDiscountAmount = rewardDiscountAmount; }
+
+    public Long getRewardRedemptionId() { return rewardRedemptionId; }
+    public void setRewardRedemptionId(Long rewardRedemptionId) { this.rewardRedemptionId = rewardRedemptionId; }
+
+    public String getRewardCouponCode() { return rewardCouponCode; }
+    public void setRewardCouponCode(String rewardCouponCode) { this.rewardCouponCode = rewardCouponCode; }
 }

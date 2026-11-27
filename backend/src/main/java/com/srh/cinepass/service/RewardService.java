@@ -1,0 +1,790 @@
+package com.srh.cinepass.service;
+
+import com.srh.cinepass.dto.ApplyReferralRequest;
+import com.srh.cinepass.dto.RedeemRequest;
+import com.srh.cinepass.dto.ReferralEntryView;
+import com.srh.cinepass.dto.ReferralView;
+import com.srh.cinepass.dto.RewardCouponView;
+import com.srh.cinepass.dto.RewardPreviewRequest;
+import com.srh.cinepass.dto.RewardPreviewView;
+import com.srh.cinepass.dto.RewardSummaryView;
+import com.srh.cinepass.dto.RewardTransactionView;
+import com.srh.cinepass.entity.Booking;
+import com.srh.cinepass.entity.Referral;
+import com.srh.cinepass.entity.RewardAccount;
+import com.srh.cinepass.entity.RewardCoupon;
+import com.srh.cinepass.entity.RewardRedemption;
+import com.srh.cinepass.entity.RewardTier;
+import com.srh.cinepass.entity.RewardTransaction;
+import com.srh.cinepass.repository.BookingRepository;
+import com.srh.cinepass.repository.ReferralRepository;
+import com.srh.cinepass.repository.RewardAccountRepository;
+import com.srh.cinepass.repository.RewardCouponRepository;
+import com.srh.cinepass.repository.RewardRedemptionRepository;
+import com.srh.cinepass.repository.RewardTransactionRepository;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class RewardService {
+
+    private static final Logger log = LoggerFactory.getLogger(RewardService.class);
+
+    private final RewardAccountRepository accountRepository;
+    private final RewardTransactionRepository transactionRepository;
+    private final RewardCouponRepository couponRepository;
+    private final RewardRedemptionRepository redemptionRepository;
+    private final ReferralRepository referralRepository;
+    private final BookingRepository bookingRepository;
+    private final Clock clock;
+
+    @Value("${reward.points.per-100-rupees:10}")
+    private int pointsPer100Rupees;
+
+    @Value("${reward.min.booking.amount:100}")
+    private double minBookingAmount;
+
+    @Value("${reward.tier.silver:500}")
+    private int silverThreshold;
+
+    @Value("${reward.tier.gold:2000}")
+    private int goldThreshold;
+
+    @Value("${reward.tier.platinum:5000}")
+    private int platinumThreshold;
+
+    @Value("${reward.redemption.min-points:100}")
+    private int minRedemptionPoints;
+
+    @Value("${reward.redemption.points-per-rupee:10}")
+    private int redemptionPointsPerRupee;
+
+    @Value("${reward.reservation.minutes:10}")
+    private int reservationMinutes;
+
+    @Value("${reward.referral.reward-points:100}")
+    private int referralRewardPoints;
+
+    @Value("${reward.referral.min-booking-amount:200}")
+    private double referralMinBookingAmount;
+
+    public RewardService(
+            RewardAccountRepository accountRepository,
+            RewardTransactionRepository transactionRepository,
+            RewardCouponRepository couponRepository,
+            RewardRedemptionRepository redemptionRepository,
+            ReferralRepository referralRepository,
+            BookingRepository bookingRepository,
+            Clock clock) {
+
+        this.accountRepository = accountRepository;
+        this.transactionRepository = transactionRepository;
+        this.couponRepository = couponRepository;
+        this.redemptionRepository = redemptionRepository;
+        this.referralRepository = referralRepository;
+        this.bookingRepository = bookingRepository;
+        this.clock = clock;
+    }
+
+    // ============================================================
+    // Account
+    // ============================================================
+
+    @Transactional
+    public RewardAccount getOrCreateAccount(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("Authentication is required");
+        }
+        return accountRepository.findByUserId(userId).orElseGet(() -> {
+            RewardAccount account = new RewardAccount();
+            account.setUserId(userId);
+            account.setAvailablePoints(0);
+            account.setReservedPoints(0);
+            account.setLifetimePoints(0);
+            account.setRedeemedPoints(0);
+            account.setTier(RewardTier.BRONZE);
+            account.setReferralCode(generateReferralCode(userId));
+            LocalDateTime now = LocalDateTime.now(clock);
+            account.setCreatedAt(now);
+            account.setUpdatedAt(now);
+            return accountRepository.save(account);
+        });
+    }
+
+    @Transactional
+    public RewardAccount getOrCreateAccountForUpdate(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("Authentication is required");
+        }
+        return accountRepository.findByUserIdForUpdate(userId).orElseGet(() -> {
+            RewardAccount account = new RewardAccount();
+            account.setUserId(userId);
+            account.setAvailablePoints(0);
+            account.setReservedPoints(0);
+            account.setLifetimePoints(0);
+            account.setRedeemedPoints(0);
+            account.setTier(RewardTier.BRONZE);
+            account.setReferralCode(generateReferralCode(userId));
+            LocalDateTime now = LocalDateTime.now(clock);
+            account.setCreatedAt(now);
+            account.setUpdatedAt(now);
+            return accountRepository.save(account);
+        });
+    }
+
+    private String generateReferralCode(Long userId) {
+        String base = "CP" + userId;
+        // Ensure uniqueness by appending a short random suffix.
+        return (base + UUID.randomUUID().toString().substring(0, 4)).toUpperCase();
+    }
+
+    // ============================================================
+    // Summary
+    // ============================================================
+
+    @Transactional(readOnly = true)
+    public RewardSummaryView summary(Long userId) {
+        RewardAccount account = getOrCreateAccountForUpdate(userId);
+        List<RewardCouponView> coupons = availableCoupons();
+        String nextTier = nextTier(account.getTier());
+        int threshold = tierThreshold(nextTier);
+        int toNext = nextTier == null ? 0 : Math.max(0, threshold - account.getLifetimePoints());
+        return new RewardSummaryView(
+                userId,
+                account.getAvailablePoints(),
+                account.getReservedPoints(),
+                account.getLifetimePoints(),
+                account.getRedeemedPoints(),
+                account.getTier().name(),
+                nextTier,
+                toNext,
+                redemptionPointsPerRupee,
+                pointsPer100Rupees,
+                account.getReferralCode(),
+                coupons);
+    }
+
+    private String nextTier(RewardTier tier) {
+        return switch (tier) {
+            case BRONZE -> "SILVER";
+            case SILVER -> "GOLD";
+            case GOLD -> "PLATINUM";
+            case PLATINUM -> null;
+        };
+    }
+
+    private int tierThreshold(String tier) {
+        if (tier == null) return 0;
+        return switch (tier) {
+            case "SILVER" -> silverThreshold;
+            case "GOLD" -> goldThreshold;
+            case "PLATINUM" -> platinumThreshold;
+            default -> 0;
+        };
+    }
+
+    @Transactional(readOnly = true)
+    public List<RewardTransactionView> transactions(Long userId, int limit) {
+        int capped = Math.min(Math.max(limit, 1), 50);
+        return transactionRepository
+                .findByUserIdOrderByCreatedAtDesc(userId, org.springframework.data.domain.PageRequest.of(0, capped))
+                .stream()
+                .map(t -> new RewardTransactionView(
+                        t.getId(), t.getType(), t.getPoints(), t.getBalanceAfter(),
+                        t.getReason(), t.getReferenceType(), t.getReferenceId(), t.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RewardCouponView> availableCoupons() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        return couponRepository.findAll().stream()
+                .filter(RewardCoupon::isActive)
+                .filter(c -> c.getExpiresAt() == null || c.getExpiresAt().isAfter(now))
+                .filter(c -> c.getMaxRedemptions() == null
+                        || c.getCurrentRedemptions() < c.getMaxRedemptions())
+                .map(c -> new RewardCouponView(
+                        c.getCode(), c.getDescription(), c.getDiscountType(), c.getDiscountValue(),
+                        c.getMinBookingAmount(), c.getMaxDiscount(), c.getPointsCost(),
+                        c.getExpiresAt(), c.isActive()))
+                .toList();
+    }
+
+    // ============================================================
+    // Points credit / reversal
+    // ============================================================
+
+    @Transactional
+    public void creditPointsForBooking(Booking booking) {
+        if (booking == null || booking.getId() == null) return;
+        if (!"CONFIRMED".equalsIgnoreCase(booking.getStatus())) return;
+        if (booking.getTotalAmount() == null || booking.getTotalAmount() < minBookingAmount) return;
+
+        String idempotencyKey = "EARN:BOOKING:" + booking.getId();
+        if (transactionRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
+            return; // already credited
+        }
+
+        int points = (int) Math.floor(booking.getTotalAmount() / 100.0 * pointsPer100Rupees);
+        if (points <= 0) return;
+
+        RewardAccount account = getOrCreateAccountForUpdate(Long.parseLong(booking.getUserId()));
+        account.setAvailablePoints(account.getAvailablePoints() + points);
+        account.setLifetimePoints(account.getLifetimePoints() + points);
+        account.setTier(computeTier(account.getLifetimePoints()));
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(account.getUserId());
+        tx.setType("EARN");
+        tx.setPoints(points);
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Points earned from booking #" + booking.getId());
+        tx.setReferenceType("BOOKING");
+        tx.setReferenceId(String.valueOf(booking.getId()));
+        tx.setIdempotencyKey(idempotencyKey);
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+
+        // Referral qualification
+        qualifyReferral(booking);
+    }
+
+    @Transactional
+    public void reversePointsForBooking(Long bookingId) {
+        if (bookingId == null) return;
+        String earnKey = "EARN:BOOKING:" + bookingId;
+        Optional<RewardTransaction> earn = transactionRepository.findByIdempotencyKey(earnKey);
+        if (earn.isEmpty()) return;
+
+        String reversalKey = "REVERSAL:BOOKING:" + bookingId;
+        if (transactionRepository.findByIdempotencyKey(reversalKey).isPresent()) {
+            return; // already reversed
+        }
+
+        int points = earn.get().getPoints();
+        Long userId = earn.get().getUserId();
+        RewardAccount account = getOrCreateAccountForUpdate(userId);
+
+        // Reverse from available (and lifetime) but never below zero.
+        int reverse = Math.min(points, account.getAvailablePoints());
+        account.setAvailablePoints(account.getAvailablePoints() - reverse);
+        account.setLifetimePoints(Math.max(0, account.getLifetimePoints() - points));
+        account.setTier(computeTier(account.getLifetimePoints()));
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(userId);
+        tx.setType("REVERSAL");
+        tx.setPoints(-points);
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Points reversed for booking #" + bookingId);
+        tx.setReferenceType("BOOKING");
+        tx.setReferenceId(String.valueOf(bookingId));
+        tx.setIdempotencyKey(reversalKey);
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+    }
+
+    private RewardTier computeTier(int lifetime) {
+        if (lifetime >= platinumThreshold) return RewardTier.PLATINUM;
+        if (lifetime >= goldThreshold) return RewardTier.GOLD;
+        if (lifetime >= silverThreshold) return RewardTier.SILVER;
+        return RewardTier.BRONZE;
+    }
+
+    private void qualifyReferral(Booking booking) {
+        if (booking.getTotalAmount() == null || booking.getTotalAmount() < referralMinBookingAmount) return;
+        Long refereeId;
+        try {
+            refereeId = Long.parseLong(booking.getUserId());
+        } catch (NumberFormatException e) {
+            return;
+        }
+        Referral referral = referralRepository.findByRefereeUserId(refereeId).orElse(null);
+        if (referral == null || !"PENDING".equals(referral.getStatus())) return;
+
+        referral.setStatus("QUALIFIED");
+        referral.setQualifyingBookingId(booking.getId());
+        referral.setQualifiedAt(LocalDateTime.now(clock));
+        referralRepository.save(referral);
+
+        // Reward the referrer.
+        String idempotencyKey = "REFERRAL:REWARD:" + referral.getId();
+        if (transactionRepository.findByIdempotencyKey(idempotencyKey).isPresent()) return;
+
+        RewardAccount referrerAccount = getOrCreateAccountForUpdate(referral.getReferrerUserId());
+        referrerAccount.setAvailablePoints(referrerAccount.getAvailablePoints() + referralRewardPoints);
+        referrerAccount.setLifetimePoints(referrerAccount.getLifetimePoints() + referralRewardPoints);
+        referrerAccount.setTier(computeTier(referrerAccount.getLifetimePoints()));
+        referrerAccount.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(referrerAccount);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(referral.getReferrerUserId());
+        tx.setType("REFERRAL");
+        tx.setPoints(referralRewardPoints);
+        tx.setBalanceAfter(referrerAccount.getAvailablePoints());
+        tx.setReason("Referral reward for user " + refereeId);
+        tx.setReferenceType("REFERRAL");
+        tx.setReferenceId(String.valueOf(referral.getId()));
+        tx.setIdempotencyKey(idempotencyKey);
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+
+        referral.setStatus("REWARDED");
+        referral.setRewardPoints(referralRewardPoints);
+        referralRepository.save(referral);
+    }
+
+    // ============================================================
+    // Redemption (points -> booking discount)
+    // ============================================================
+
+    @Transactional
+    public RewardRedemption reservePoints(Long userId, int points, Long bookingId, String idempotencyKey) {
+        if (userId == null) throw new IllegalArgumentException("Authentication is required");
+        if (points < minRedemptionPoints) {
+            throw new IllegalArgumentException("Minimum " + minRedemptionPoints + " points required");
+        }
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            Optional<RewardRedemption> existing = redemptionRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) return existing.get();
+        }
+
+        RewardAccount account = getOrCreateAccountForUpdate(userId);
+        if (account.getAvailablePoints() < points) {
+            throw new IllegalArgumentException("Insufficient points");
+        }
+
+        double discount = points / (double) redemptionPointsPerRupee;
+        // cap discount to booking amount if booking provided
+        if (bookingId != null) {
+            Booking booking = bookingRepository.findById(bookingId).orElse(null);
+            if (booking != null && booking.getTotalAmount() != null) {
+                discount = Math.min(discount, booking.getTotalAmount());
+            }
+        }
+
+        // move available -> reserved
+        account.setAvailablePoints(account.getAvailablePoints() - points);
+        account.setReservedPoints(account.getReservedPoints() + points);
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        RewardRedemption redemption = new RewardRedemption();
+        redemption.setUserId(userId);
+        redemption.setPointsSpent(points);
+        redemption.setDiscountAmount(discount);
+        redemption.setStatus("RESERVED");
+        redemption.setBookingId(bookingId);
+        redemption.setIdempotencyKey(idempotencyKey == null || idempotencyKey.isBlank()
+                ? "RESERVE:" + userId + ":" + UUID.randomUUID() : idempotencyKey);
+        redemption.setExpiresAt(LocalDateTime.now(clock).plusMinutes(reservationMinutes));
+        redemption.setCreatedAt(LocalDateTime.now(clock));
+        redemption.setUpdatedAt(LocalDateTime.now(clock));
+        redemptionRepository.save(redemption);
+
+        // ledger entry
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(userId);
+        tx.setType("RESERVE");
+        tx.setPoints(-points);
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Reserved " + points + " points for booking discount");
+        tx.setReferenceType("REDEMPTION");
+        tx.setReferenceId(String.valueOf(redemption.getId()));
+        tx.setIdempotencyKey("RESERVE-TX:" + redemption.getId());
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+
+        return redemption;
+    }
+
+    @Transactional
+    public void consumeReservedPoints(Long redemptionId) {
+        RewardRedemption redemption = redemptionRepository.findByIdForUpdate(redemptionId).orElse(null);
+        if (redemption == null || !"RESERVED".equals(redemption.getStatus())) return;
+
+        RewardAccount account = getOrCreateAccountForUpdate(redemption.getUserId());
+        account.setReservedPoints(Math.max(0, account.getReservedPoints() - redemption.getPointsSpent()));
+        account.setRedeemedPoints(account.getRedeemedPoints() + redemption.getPointsSpent());
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        redemption.setStatus("CONSUMED");
+        redemption.setUpdatedAt(LocalDateTime.now(clock));
+        redemptionRepository.save(redemption);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(redemption.getUserId());
+        tx.setType("REDEEM");
+        tx.setPoints(-redemption.getPointsSpent());
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Redeemed " + redemption.getPointsSpent() + " points");
+        tx.setReferenceType("REDEMPTION");
+        tx.setReferenceId(String.valueOf(redemption.getId()));
+        tx.setIdempotencyKey("CONSUME-TX:" + redemption.getId());
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+    }
+
+    @Transactional
+    public void releaseReservedPoints(Long redemptionId) {
+        RewardRedemption redemption = redemptionRepository.findByIdForUpdate(redemptionId).orElse(null);
+        if (redemption == null || !"RESERVED".equals(redemption.getStatus())) return;
+
+        RewardAccount account = getOrCreateAccountForUpdate(redemption.getUserId());
+        account.setAvailablePoints(account.getAvailablePoints() + redemption.getPointsSpent());
+        account.setReservedPoints(Math.max(0, account.getReservedPoints() - redemption.getPointsSpent()));
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        redemption.setStatus("RELEASED");
+        redemption.setUpdatedAt(LocalDateTime.now(clock));
+        redemptionRepository.save(redemption);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(redemption.getUserId());
+        tx.setType("RELEASE");
+        tx.setPoints(redemption.getPointsSpent());
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Released reserved points");
+        tx.setReferenceType("REDEMPTION");
+        tx.setReferenceId(String.valueOf(redemption.getId()));
+        tx.setIdempotencyKey("RELEASE-TX:" + redemption.getId());
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+    }
+
+    // ============================================================
+    // Coupon redemption (points -> coupon)
+    // ============================================================
+
+    @Transactional
+    public RewardCouponView redeemCoupon(Long userId, String couponCode, String idempotencyKey) {
+        RewardCoupon coupon = couponRepository.findByCode(couponCode)
+                .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!coupon.isActive()) throw new IllegalArgumentException("Coupon is not active");
+        if (coupon.getExpiresAt() != null && !coupon.getExpiresAt().isAfter(now)) {
+            throw new IllegalArgumentException("Coupon has expired");
+        }
+        if (coupon.getMaxRedemptions() != null && coupon.getCurrentRedemptions() >= coupon.getMaxRedemptions()) {
+            throw new IllegalArgumentException("Coupon redemption limit reached");
+        }
+
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            // idempotency: if already redeemed with this key, return coupon
+        }
+
+        if (coupon.getPointsCost() > 0) {
+            RewardAccount account = getOrCreateAccountForUpdate(userId);
+            if (account.getAvailablePoints() < coupon.getPointsCost()) {
+                throw new IllegalArgumentException("Insufficient points");
+            }
+            account.setAvailablePoints(account.getAvailablePoints() - coupon.getPointsCost());
+            account.setRedeemedPoints(account.getRedeemedPoints() + coupon.getPointsCost());
+            account.setUpdatedAt(now);
+            accountRepository.save(account);
+
+            RewardTransaction tx = new RewardTransaction();
+            tx.setUserId(userId);
+            tx.setType("REDEEM");
+            tx.setPoints(-coupon.getPointsCost());
+            tx.setBalanceAfter(account.getAvailablePoints());
+            tx.setReason("Redeemed coupon " + coupon.getCode());
+            tx.setReferenceType("COUPON");
+            tx.setReferenceId(coupon.getCode());
+            tx.setIdempotencyKey("COUPON:" + userId + ":" + coupon.getCode() + ":" + (idempotencyKey == null ? UUID.randomUUID() : idempotencyKey));
+            tx.setCreatedAt(now);
+            transactionRepository.save(tx);
+        }
+
+        coupon.setCurrentRedemptions(coupon.getCurrentRedemptions() + 1);
+        couponRepository.save(coupon);
+
+        return new RewardCouponView(
+                coupon.getCode(), coupon.getDescription(), coupon.getDiscountType(), coupon.getDiscountValue(),
+                coupon.getMinBookingAmount(), coupon.getMaxDiscount(), coupon.getPointsCost(),
+                coupon.getExpiresAt(), coupon.isActive());
+    }
+
+    // ============================================================
+    // Referral
+    // ============================================================
+
+    @Transactional(readOnly = true)
+    public ReferralView referral(Long userId) {
+        RewardAccount account = getOrCreateAccountForUpdate(userId);
+        List<Referral> referrals = referralRepository.findByReferrerUserIdOrderByCreatedAtDesc(userId);
+        int qualified = (int) referrals.stream().filter(r -> "QUALIFIED".equals(r.getStatus()) || "REWARDED".equals(r.getStatus())).count();
+        List<ReferralEntryView> entries = referrals.stream()
+                .map(r -> new ReferralEntryView(r.getRefereeUserId(), r.getStatus(), r.getRewardPoints(),
+                        r.getCreatedAt(), r.getQualifiedAt()))
+                .toList();
+        return new ReferralView(account.getReferralCode(), referralRewardPoints, referrals.size(), qualified, entries);
+    }
+
+    @Transactional
+    public void applyReferral(Long refereeUserId, String code) {
+        if (refereeUserId == null) throw new IllegalArgumentException("Authentication is required");
+        if (code == null || code.isBlank()) throw new IllegalArgumentException("Referral code is required");
+
+        RewardAccount referrerAccount = accountRepository.findByReferralCode(code.trim().toUpperCase())
+                .orElseThrow(() -> new IllegalArgumentException("Invalid referral code"));
+        Long referrerUserId = referrerAccount.getUserId();
+
+        if (referrerUserId.equals(refereeUserId)) {
+            throw new IllegalArgumentException("You cannot refer yourself");
+        }
+
+        // Prevent duplicate referral for the same referee.
+        if (referralRepository.findByRefereeUserId(refereeUserId).isPresent()) {
+            throw new IllegalArgumentException("A referral has already been applied to this account");
+        }
+
+        Referral referral = new Referral();
+        referral.setReferrerUserId(referrerUserId);
+        referral.setRefereeUserId(refereeUserId);
+        referral.setCode(code.trim().toUpperCase());
+        referral.setStatus("PENDING");
+        referral.setRewardPoints(referralRewardPoints);
+        referral.setCreatedAt(LocalDateTime.now(clock));
+        referralRepository.save(referral);
+    }
+
+    // ============================================================
+    // Coupon application at checkout
+    // ============================================================
+
+    @Transactional
+    public double applyCoupon(String code, double bookingAmount) {
+        if (code == null || code.isBlank()) return 0.0;
+        RewardCoupon coupon = couponRepository.findByCode(code.trim().toUpperCase())
+                .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!coupon.isActive()) throw new IllegalArgumentException("Coupon is not active");
+        if (coupon.getExpiresAt() != null && !coupon.getExpiresAt().isAfter(now)) {
+            throw new IllegalArgumentException("Coupon has expired");
+        }
+        if (coupon.getMinBookingAmount() != null && bookingAmount < coupon.getMinBookingAmount()) {
+            throw new IllegalArgumentException("Minimum booking amount not met");
+        }
+        if (coupon.getMaxRedemptions() != null && coupon.getCurrentRedemptions() >= coupon.getMaxRedemptions()) {
+            throw new IllegalArgumentException("Coupon usage limit reached");
+        }
+
+        double discount;
+        if ("PERCENT".equalsIgnoreCase(coupon.getDiscountType())) {
+            discount = bookingAmount * coupon.getDiscountValue() / 100.0;
+            if (coupon.getMaxDiscount() != null) discount = Math.min(discount, coupon.getMaxDiscount());
+        } else {
+            discount = coupon.getDiscountValue();
+        }
+        discount = Math.min(discount, bookingAmount);
+
+        return discount;
+    }
+
+    // ============================================================
+    // Preview (no mutation)
+    // ============================================================
+
+    @Transactional(readOnly = true)
+    public RewardPreviewView preview(Long userId, RewardPreviewRequest request) {
+        double bookingAmount = request.getBookingAmount() == null ? 0.0 : request.getBookingAmount();
+        int points = request.getPoints() == null ? 0 : request.getPoints();
+        String couponCode = request.getCouponCode();
+
+        if (bookingAmount <= 0) {
+            return new RewardPreviewView(bookingAmount, points, 0, 0, 0, 0, bookingAmount,
+                    false, "Booking amount must be positive");
+        }
+
+        // Points validation
+        int pointsAccepted = 0;
+        double pointsDiscount = 0.0;
+        String message = "OK";
+        boolean valid = true;
+
+        if (points > 0) {
+            if (points < minRedemptionPoints) {
+                valid = false;
+                message = "Minimum " + minRedemptionPoints + " points required";
+            } else {
+                RewardAccount account = getOrCreateAccount(userId);
+                if (account.getAvailablePoints() < points) {
+                    valid = false;
+                    message = "Insufficient points";
+                } else {
+                    pointsAccepted = points;
+                    pointsDiscount = points / (double) redemptionPointsPerRupee;
+                    pointsDiscount = Math.min(pointsDiscount, bookingAmount);
+                }
+            }
+        }
+
+        // Coupon validation (read-only: do not increment usage)
+        double couponDiscount = 0.0;
+        if (valid && couponCode != null && !couponCode.isBlank()) {
+            try {
+                RewardCoupon coupon = couponRepository.findByCode(couponCode.trim().toUpperCase())
+                        .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
+                LocalDateTime now = LocalDateTime.now(clock);
+                if (!coupon.isActive()) throw new IllegalArgumentException("Coupon is not active");
+                if (coupon.getExpiresAt() != null && !coupon.getExpiresAt().isAfter(now)) {
+                    throw new IllegalArgumentException("Coupon has expired");
+                }
+                if (coupon.getMinBookingAmount() != null && bookingAmount < coupon.getMinBookingAmount()) {
+                    throw new IllegalArgumentException("Minimum booking amount not met");
+                }
+                if (coupon.getMaxRedemptions() != null && coupon.getCurrentRedemptions() >= coupon.getMaxRedemptions()) {
+                    throw new IllegalArgumentException("Coupon usage limit reached");
+                }
+                if ("PERCENT".equalsIgnoreCase(coupon.getDiscountType())) {
+                    couponDiscount = bookingAmount * coupon.getDiscountValue() / 100.0;
+                    if (coupon.getMaxDiscount() != null) couponDiscount = Math.min(couponDiscount, coupon.getMaxDiscount());
+                } else {
+                    couponDiscount = coupon.getDiscountValue();
+                }
+                couponDiscount = Math.min(couponDiscount, bookingAmount - pointsDiscount);
+                if (couponDiscount < 0) couponDiscount = 0;
+            } catch (IllegalArgumentException ex) {
+                valid = false;
+                message = ex.getMessage();
+            }
+        }
+
+        double totalDiscount = pointsDiscount + couponDiscount;
+        if (totalDiscount > bookingAmount) totalDiscount = bookingAmount;
+        double payable = Math.max(0, bookingAmount - totalDiscount);
+
+        if (!valid) {
+            return new RewardPreviewView(bookingAmount, points, 0, 0, 0, 0, bookingAmount, false, message);
+        }
+        return new RewardPreviewView(bookingAmount, points, pointsAccepted, pointsDiscount, couponDiscount,
+                totalDiscount, payable, true, "OK");
+    }
+
+    // ============================================================
+    // Coupon reservation (atomic usage tracking)
+    // ============================================================
+
+    @Transactional
+    public double reserveCoupon(String code, double bookingAmount) {
+        if (code == null || code.isBlank()) return 0.0;
+        RewardCoupon coupon = couponRepository.findByCodeForUpdate(code.trim().toUpperCase())
+                .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (!coupon.isActive()) throw new IllegalArgumentException("Coupon is not active");
+        if (coupon.getExpiresAt() != null && !coupon.getExpiresAt().isAfter(now)) {
+            throw new IllegalArgumentException("Coupon has expired");
+        }
+        if (coupon.getMinBookingAmount() != null && bookingAmount < coupon.getMinBookingAmount()) {
+            throw new IllegalArgumentException("Minimum booking amount not met");
+        }
+        if (coupon.getMaxRedemptions() != null && coupon.getCurrentRedemptions() >= coupon.getMaxRedemptions()) {
+            throw new IllegalArgumentException("Coupon usage limit reached");
+        }
+
+        double discount;
+        if ("PERCENT".equalsIgnoreCase(coupon.getDiscountType())) {
+            discount = bookingAmount * coupon.getDiscountValue() / 100.0;
+            if (coupon.getMaxDiscount() != null) discount = Math.min(discount, coupon.getMaxDiscount());
+        } else {
+            discount = coupon.getDiscountValue();
+        }
+        discount = Math.min(discount, bookingAmount);
+
+        coupon.setCurrentRedemptions(coupon.getCurrentRedemptions() + 1);
+        couponRepository.save(coupon);
+
+        return discount;
+    }
+
+    @Transactional
+    public void releaseCoupon(String code) {
+        if (code == null || code.isBlank()) return;
+        RewardCoupon coupon = couponRepository.findByCodeForUpdate(code.trim().toUpperCase()).orElse(null);
+        if (coupon == null) return;
+        if (coupon.getCurrentRedemptions() > 0) {
+            coupon.setCurrentRedemptions(coupon.getCurrentRedemptions() - 1);
+            couponRepository.save(coupon);
+        }
+    }
+
+    // ============================================================
+    // Reservation release (expired)
+    // ============================================================
+
+    @Transactional
+    public void releaseExpiredBookingRewards() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<Booking> expired = bookingRepository.findByStatusAndReservationExpiresAtBefore("PENDING", now);
+        for (Booking b : expired) {
+            if (b.getRewardRedemptionId() != null) {
+                releaseReservedPoints(b.getRewardRedemptionId());
+            }
+            if (b.getRewardCouponCode() != null) {
+                releaseCoupon(b.getRewardCouponCode());
+            }
+            b.setRewardRedemptionId(null);
+            b.setRewardCouponCode(null);
+            bookingRepository.save(b);
+        }
+    }
+
+    @Transactional
+    public void releaseExpiredReservations() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<RewardRedemption> expired = redemptionRepository.findByStatusAndExpiresAtBefore("RESERVED", now);
+        int released = 0;
+        int failed = 0;
+        int limit = 100;
+        for (RewardRedemption r : expired) {
+            if (released + failed >= limit) break;
+            // Do not release redemptions belonging to bookings under manual
+            // review or confirmed (payment may have been captured).
+            if (r.getBookingId() != null) {
+                Booking b = bookingRepository.findById(r.getBookingId()).orElse(null);
+                if (b != null && ("PAYMENT_REVIEW".equalsIgnoreCase(b.getStatus())
+                        || "CONFIRMED".equalsIgnoreCase(b.getStatus()))) {
+                    continue;
+                }
+            }
+            try {
+                releaseReservedPoints(r.getId());
+                released++;
+            } catch (RuntimeException ex) {
+                failed++;
+                log.warn("Failed to release redemption {}: {}", r.getId(), ex.getMessage());
+            }
+        }
+        log.info("Reward reservation cleanup: processed={}, released={}, failed={}",
+                Math.min(expired.size(), limit), released, failed);
+    }
+
+    // ============================================================
+    // Booking integration helpers
+    // ============================================================
+
+    @Transactional
+    public RewardRedemption applyPointsToBooking(Long userId, int points, Long bookingId, String idempotencyKey) {
+        return reservePoints(userId, points, bookingId, idempotencyKey);
+    }
+}

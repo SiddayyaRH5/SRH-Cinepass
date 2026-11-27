@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Award,
   Building2,
   ChevronDown,
   Clapperboard,
@@ -38,6 +39,11 @@ const links = [
     to: "/favorite",
     label: "Watchlist",
     icon: Heart,
+  },
+  {
+    to: "/rewards",
+    label: "Rewards",
+    icon: Award,
   },
 ];
 

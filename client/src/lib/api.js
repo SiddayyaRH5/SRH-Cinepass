@@ -274,4 +274,27 @@ export const getMovieInteractionState = (movieId) =>
 export const getWatchlist = () =>
   apiFetch("/api/recommendations/watchlist");
 
+// REWARDS
+export const getRewardSummary = () => apiFetch("/api/rewards/summary");
+export const getRewardTransactions = (limit = 20) =>
+  apiFetch(`/api/rewards/transactions?limit=${limit}`);
+export const getRewardCoupons = () => apiFetch("/api/rewards/coupons");
+export const redeemReward = (payload) =>
+  apiFetch("/api/rewards/redeem", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const previewReward = (payload) =>
+  apiFetch("/api/rewards/preview", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+export const getReferral = () => apiFetch("/api/rewards/referral");
+export const applyReferralCode = (payload) =>
+  apiFetch("/api/rewards/referral/apply", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
 export { API_BASE };

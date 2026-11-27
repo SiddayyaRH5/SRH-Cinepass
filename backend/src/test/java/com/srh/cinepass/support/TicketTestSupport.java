@@ -16,6 +16,11 @@ import com.srh.cinepass.repository.BookingRepository;
 import com.srh.cinepass.repository.LocationRepository;
 import com.srh.cinepass.repository.MovieInteractionRepository;
 import com.srh.cinepass.repository.MovieRepository;
+import com.srh.cinepass.repository.ReferralRepository;
+import com.srh.cinepass.repository.RewardAccountRepository;
+import com.srh.cinepass.repository.RewardCouponRepository;
+import com.srh.cinepass.repository.RewardRedemptionRepository;
+import com.srh.cinepass.repository.RewardTransactionRepository;
 import com.srh.cinepass.repository.RazorpayWebhookEventRepository;
 import com.srh.cinepass.repository.SeatRepository;
 import com.srh.cinepass.repository.ShowRepository;
@@ -102,6 +107,21 @@ public abstract class TicketTestSupport {
     protected UserPreferenceRepository userPreferenceRepository;
 
     @Autowired
+    protected RewardAccountRepository rewardAccountRepository;
+
+    @Autowired
+    protected RewardTransactionRepository rewardTransactionRepository;
+
+    @Autowired
+    protected RewardCouponRepository rewardCouponRepository;
+
+    @Autowired
+    protected RewardRedemptionRepository rewardRedemptionRepository;
+
+    @Autowired
+    protected ReferralRepository referralRepository;
+
+    @Autowired
     protected TheatreVerificationRepository theatreVerificationRepository;
 
     @Autowired
@@ -124,6 +144,11 @@ public abstract class TicketTestSupport {
 
         movieInteractionRepository.deleteAll();
         userPreferenceRepository.deleteAll();
+        rewardRedemptionRepository.deleteAll();
+        rewardTransactionRepository.deleteAll();
+        rewardAccountRepository.deleteAll();
+        referralRepository.deleteAll();
+        rewardCouponRepository.deleteAll();
         webhookEventRepository.deleteAll();
         theatreVerificationRepository.deleteAll();
         ticketRepository.deleteAll();

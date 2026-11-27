@@ -124,6 +124,9 @@ public class SecurityConfig {
                                                 // Digital tickets are private to the authenticated customer.
                                                 .requestMatchers("/api/tickets/**").authenticated()
 
+                                                // Rewards and loyalty data is private to the authenticated customer.
+                                                .requestMatchers("/api/rewards/**").authenticated()
+
                                                 /*
                                                  * Personalised recommendation data is private.
                                                  * The GET rows that are safe before sign-in are
