@@ -31,8 +31,8 @@ const FRAME_VARIANTS = {
     image: "h-9 w-auto",
   },
   footer: {
-    frame: "w-[158px] rounded-[14px] p-[3px] sm:w-[178px] lg:w-[198px]",
-    image: "w-[150px] max-h-[84px] sm:w-[170px] sm:max-h-[96px] lg:w-[190px] lg:max-h-[107px]",
+    frame: "w-[173px] rounded-[14px] p-[3px] sm:w-[198px] lg:w-[228px]",
+    image: "w-[165px] max-h-[74px] sm:w-[190px] sm:max-h-[85px] lg:w-[220px] lg:max-h-[95px]",
   },
 };
 
