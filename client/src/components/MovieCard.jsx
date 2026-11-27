@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, Star } from "lucide-react";
-import { formatDate } from "../lib/formatters";
+import { formatDate, formatLanguage } from "../lib/formatters";
 
 export default function MovieCard({ movie, index = 0, reason = "", className = "" }) {
   const poster = movie.posterUrl || movie.poster_path;
@@ -243,8 +243,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
             "
           >
             {genre ||
-              movie.language ||
-              movie.original_language ||
+              formatLanguage(movie.language || movie.original_language) ||
               "Cinema"}
           </p>
 

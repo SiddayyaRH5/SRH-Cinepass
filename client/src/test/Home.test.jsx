@@ -224,4 +224,107 @@ describe("Home recommendations", () => {
       screen.queryByRole("heading", { name: "Recommended For You" })
     ).not.toBeInTheDocument();
   });
+
+  it("displays full language names for ISO codes in the preference picker", async () => {
+    const codes = ["te", "hi", "ta", "ml", "kn", "bn", "en", "pa", "gu", "zh"];
+    const names = [
+      "Telugu",
+      "Hindi",
+      "Tamil",
+      "Malayalam",
+      "Kannada",
+      "Bengali",
+      "English",
+      "Punjabi",
+      "Gujarati",
+      "Chinese",
+    ];
+
+    getRecommendationHome.mockResolvedValue({
+      ...recommendationPayload(),
+      preferences: {
+        genres: [],
+        languages: [],
+        options: {
+          genres: [],
+          languages: codes,
+        },
+      },
+    });
+
+    renderHome();
+
+    await screen.findByText("Your movie taste");
+
+    for (const name of names) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+
+    for (const code of codes) {
+      expect(screen.queryByText(code)).not.toBeInTheDocument();
+    }
+  });
+
+  it("loads previously saved language preferences and shows full names", async () => {
+    const user = userEvent.setup();
+
+    getRecommendationHome.mockResolvedValue({
+      ...recommendationPayload(),
+      hasPreferences: true,
+      preferences: {
+        genres: [],
+        languages: ["te"],
+        options: {
+          genres: [],
+          languages: ["te", "hi"],
+        },
+      },
+    });
+
+    renderHome();
+
+    const editButton = await screen.findByRole("button", { name: /Edit/i });
+    await user.click(editButton);
+
+    expect(await screen.findByText("Telugu")).toBeInTheDocument();
+  });
+
+  it("sends language codes, not display names, when saving preferences", async () => {
+    const user = userEvent.setup();
+
+    getRecommendationHome.mockResolvedValue({
+      ...recommendationPayload(),
+      preferences: {
+        genres: [],
+        languages: [],
+        options: {
+          genres: [],
+          languages: ["te", "hi"],
+        },
+      },
+    });
+
+    updateRecommendationPreferences.mockResolvedValue({
+      genres: [],
+      languages: ["te"],
+      options: {
+        genres: [],
+        languages: ["te", "hi"],
+      },
+    });
+
+    renderHome();
+
+    await screen.findByText("Your movie taste");
+
+    await user.click(screen.getByRole("button", { name: /Telugu/i }));
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await waitFor(() => {
+      expect(updateRecommendationPreferences).toHaveBeenCalledWith({
+        genres: [],
+        languages: ["te"],
+      });
+    });
+  });
 });

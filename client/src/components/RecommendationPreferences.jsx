@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 import { updateRecommendationPreferences } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
 import { useAuth } from "../context/AuthContext";
+import { formatLanguage } from "../lib/formatters";
 
 const MAX_GENRES = 10;
 const MAX_LANGUAGES = 5;
@@ -89,7 +90,10 @@ export default function RecommendationPreferences({
     });
   };
 
-  const selectedSummary = [...genres, ...languages].join(" · ");
+  const selectedSummary = [
+    ...genres,
+    ...languages.map((value) => formatLanguage(value) || value),
+  ].join(" · ");
 
   return (
     <section className="rounded-2xl border border-white/10 bg-gradient-to-br from-cyan-400/[.08] via-white/[.03] to-blue-500/[.06] p-4 sm:p-5">
@@ -241,7 +245,7 @@ export default function RecommendationPreferences({
                       `}
                     >
                       {selected && <Check size={12} />}
-                      {value}
+                      {formatLanguage(value) || value}
                     </button>
                   );
                 })}
