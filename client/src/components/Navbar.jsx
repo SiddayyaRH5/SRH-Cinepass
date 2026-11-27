@@ -88,6 +88,7 @@ export default function Navbar() {
 
   return (
     <header
+      data-testid="global-navbar"
       className="
         fixed
         inset-x-0

@@ -1,0 +1,27 @@
+import React from "react";
+
+import AuthBrandPanel from "./AuthBrandPanel";
+
+/**
+ * Two-column authentication composition. The left column carries the
+ * animated CinePass story; the right column holds the form card. On small
+ * screens the two columns stack naturally above each other.
+ */
+export default function AuthExperience({ slides, children }) {
+  return (
+    <main className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-8 px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:items-center lg:gap-12 lg:px-10 lg:py-10 xl:gap-16">
+      <AuthBrandPanel slides={slides} />
+
+      <section
+        data-testid="auth-form-card"
+        className="relative w-full rounded-[28px] border border-white/[.09] bg-[#0a0e13]/90 p-6 shadow-[0_30px_100px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:p-9 lg:p-10"
+      >
+        <div
+          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/40 to-transparent"
+          aria-hidden="true"
+        />
+        {children}
+      </section>
+    </main>
+  );
+}

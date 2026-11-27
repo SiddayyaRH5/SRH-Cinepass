@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LifeBuoy, Plus } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import PageShell from "../components/PageShell";
 import { getSupportTickets } from "../lib/supportApi";
 import {
   CATEGORY_LABELS,
@@ -22,19 +23,19 @@ export default function SupportTickets() {
 
   if (!isAuthenticated) {
     return (
-      <main className="mx-auto max-w-3xl px-5 py-16 text-center">
+      <PageShell className="max-w-3xl px-5 pb-16 text-center">
         <LifeBuoy className="mx-auto mb-4 text-primary" size={42} />
         <h1 className="text-2xl font-semibold">My support tickets</h1>
         <p className="mt-2 text-sm text-white/55">Please sign in to view your tickets.</p>
         <Link to="/login" className="mt-6 inline-block rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-ink">
           Sign in
         </Link>
-      </main>
+      </PageShell>
     );
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
+    <PageShell className="max-w-5xl px-5 pb-16 sm:px-8">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[.2em] text-primary">
@@ -96,6 +97,6 @@ export default function SupportTickets() {
           ))}
         </ul>
       )}
-    </main>
+    </PageShell>
   );
 }

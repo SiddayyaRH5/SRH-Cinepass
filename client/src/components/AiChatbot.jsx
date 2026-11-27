@@ -174,7 +174,7 @@ export default function AiChatbot() {
   const launcherLabel = open ? "Close AI assistant" : "Open AI assistant";
 
   return (
-    <div className="fixed bottom-5 right-4 z-[70] flex flex-col items-end gap-3 sm:bottom-7 sm:right-7">
+    <div data-testid="ai-chatbot" className="fixed bottom-5 right-4 z-[70] flex flex-col items-end gap-3 sm:bottom-7 sm:right-7">
       {open && (
         <section
           role="dialog"

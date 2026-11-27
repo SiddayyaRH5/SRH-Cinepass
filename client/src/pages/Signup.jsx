@@ -1,109 +1,71 @@
 ﻿import React from "react";
 
-import {
-  Link,
-  useNavigate,
-} from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
-  User,
-  Building2,
-  Mail,
-  Lock,
   ArrowRight,
-  Film,
+  Building2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  User,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
 
 import { apiFetch } from "../lib/api";
+import AuthExperience from "../components/AuthExperience";
+
+const SLIDES = [
+  "Your movie journey starts here.",
+  "Discover theatres and exciting shows.",
+  "Join CinePass and enjoy movie rewards.",
+];
 
 export default function Signup() {
   const navigate = useNavigate();
 
-  // ============================================================
-  // FORM STATE
-  // ============================================================
+  const [role, setRole] = React.useState("USER");
+  const [name, setName] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [googleLoading] = React.useState(false);
 
-  const [role, setRole] =
-    React.useState("USER");
-
-  const [name, setName] =
-    React.useState("");
-
-  const [email, setEmail] =
-    React.useState("");
-
-  const [password, setPassword] =
-    React.useState("");
-
-  const [loading, setLoading] =
-    React.useState(false);
-
-  const [googleLoading] =
-    React.useState(false);
-
-  // ============================================================
-  // NORMAL SIGNUP
-  // ============================================================
+  const disabled = loading || googleLoading;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // ----------------------------------------------------------
-    // VALIDATION
-    // ----------------------------------------------------------
-
     if (!name.trim()) {
-      toast.error(
-        "Please enter your name"
-      );
+      toast.error("Please enter your name");
       return;
     }
 
     if (!email.trim()) {
-      toast.error(
-        "Please enter your email"
-      );
+      toast.error("Please enter your email");
       return;
     }
 
     if (password.length < 6) {
-      toast.error(
-        "Password must contain at least 6 characters"
-      );
+      toast.error("Password must contain at least 6 characters");
       return;
     }
 
     try {
       setLoading(true);
 
-      // --------------------------------------------------------
-      // SIGNUP API
-      // --------------------------------------------------------
-
-      const response = await apiFetch(
-        "/api/auth/signup",
-        {
-          method: "POST",
-
-          body: JSON.stringify({
-            name: name.trim(),
-            email: email.trim().toLowerCase(),
-            password: password,
-            role: role,
-          }),
-        }
-      );
-
-      console.log(
-        "Signup response:",
-        response
-      );
-
-      // --------------------------------------------------------
-      // SUCCESS
-      // --------------------------------------------------------
+      await apiFetch("/api/auth/signup", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password: password,
+          role: role,
+        }),
+      });
 
       toast.success(
         role === "THEATRE_OWNER"
@@ -111,355 +73,197 @@ export default function Signup() {
           : "Account created successfully!"
       );
 
-      // --------------------------------------------------------
-      // REDIRECT TO LOGIN
-      // --------------------------------------------------------
-
-      navigate("/login", {
-        replace: true,
-      });
-
+      navigate("/login", { replace: true });
     } catch (error) {
-      console.error(
-        "Signup error:",
-        error
-      );
-
-      toast.error(
-        error?.message ||
-          "Unable to create account"
-      );
-
+      toast.error(error?.message || "Unable to create account");
     } finally {
       setLoading(false);
     }
   };
 
-  // ============================================================
-  // UI
-  // ============================================================
-
   return (
-    <div className="min-h-screen bg-[#040609] px-5 py-10 text-white">
-
-      <div className="mx-auto flex min-h-[90vh] max-w-md items-center">
-
-        <div className="w-full">
-
-          {/* ==================================================
-              BRAND
-          ================================================== */}
-
-          <div className="mb-8 text-center">
-
-            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-cyan-300/10 text-cyan-300">
-
-              <Film size={22} />
-
-            </div>
-
-            <h1 className="text-3xl font-semibold">
-              Create your account
-            </h1>
-
-            <p className="mt-2 text-sm text-white/35">
-              Join CinePass and experience
-              movies differently.
-            </p>
-
-          </div>
-
-
-          {/* ==================================================
-              ACCOUNT TYPE
-          ================================================== */}
-
-          <div className="mb-6">
-
-            <p className="mb-3 text-xs font-medium uppercase tracking-[.16em] text-white/35">
-              I want to join as
-            </p>
-
-            <div className="grid grid-cols-2 gap-3">
-
-              {/* USER */}
-
-              <button
-                type="button"
-                onClick={() =>
-                  setRole("USER")
-                }
-                disabled={
-                  loading ||
-                  googleLoading
-                }
-                className={`rounded-2xl border p-4 text-left transition-all ${
-                  role === "USER"
-                    ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
-                    : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
-                }`}
-              >
-
-                <div
-                  className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
-                    role === "USER"
-                      ? "bg-cyan-300/15 text-cyan-300"
-                      : "bg-white/[.05] text-white/40"
-                  }`}
-                >
-                  <User size={18} />
-                </div>
-
-                <p className="text-sm font-semibold">
-                  Movie User
-                </p>
-
-                <p className="mt-1 text-[11px] leading-4 text-white/30">
-                  Book tickets and manage bookings
-                </p>
-
-              </button>
-
-
-              {/* THEATRE OWNER */}
-
-              <button
-                type="button"
-                onClick={() =>
-                  setRole("THEATRE_OWNER")
-                }
-                disabled={
-                  loading ||
-                  googleLoading
-                }
-                className={`rounded-2xl border p-4 text-left transition-all ${
-                  role === "THEATRE_OWNER"
-                    ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
-                    : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
-                }`}
-              >
-
-                <div
-                  className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
-                    role === "THEATRE_OWNER"
-                      ? "bg-cyan-300/15 text-cyan-300"
-                      : "bg-white/[.05] text-white/40"
-                  }`}
-                >
-                  <Building2 size={18} />
-                </div>
-
-                <p className="text-sm font-semibold">
-                  Theatre Owner
-                </p>
-
-                <p className="mt-1 text-[11px] leading-4 text-white/30">
-                  Manage theatres, shows and business
-                </p>
-
-              </button>
-
-            </div>
-
-          </div>
-
-
-          {/* ==================================================
-              NORMAL SIGNUP FORM
-          ================================================== */}
-
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-4"
-          >
-
-            {/* NAME */}
-
-            <div>
-
-              <label className="mb-2 block text-xs font-medium text-white/40">
-                Full Name
-              </label>
-
-              <div className="relative">
-
-                <User
-                  size={17}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-white/25"
-                />
-
-                <input
-                  value={name}
-                  onChange={(e) =>
-                    setName(e.target.value)
-                  }
-                  placeholder="Enter your name"
-                  autoComplete="name"
-                  disabled={
-                    loading ||
-                    googleLoading
-                  }
-                  className="w-full rounded-xl border border-white/10 bg-white/[.03] py-3.5 pl-11 pr-4 text-sm text-white outline-none placeholder:text-white/20 transition focus:border-cyan-300/35 focus:bg-white/[.045] disabled:opacity-50"
-                />
-
-              </div>
-
-            </div>
-
-
-            {/* EMAIL */}
-
-            <div>
-
-              <label className="mb-2 block text-xs font-medium text-white/40">
-                Email
-              </label>
-
-              <div className="relative">
-
-                <Mail
-                  size={17}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-white/25"
-                />
-
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) =>
-                    setEmail(e.target.value)
-                  }
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  disabled={
-                    loading ||
-                    googleLoading
-                  }
-                  className="w-full rounded-xl border border-white/10 bg-white/[.03] py-3.5 pl-11 pr-4 text-sm text-white outline-none placeholder:text-white/20 transition focus:border-cyan-300/35 focus:bg-white/[.045] disabled:opacity-50"
-                />
-
-              </div>
-
-            </div>
-
-
-            {/* PASSWORD */}
-
-            <div>
-
-              <label className="mb-2 block text-xs font-medium text-white/40">
-                Password
-              </label>
-
-              <div className="relative">
-
-                <Lock
-                  size={17}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-white/25"
-                />
-
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) =>
-                    setPassword(e.target.value)
-                  }
-                  placeholder="Minimum 6 characters"
-                  autoComplete="new-password"
-                  disabled={
-                    loading ||
-                    googleLoading
-                  }
-                  className="w-full rounded-xl border border-white/10 bg-white/[.03] py-3.5 pl-11 pr-4 text-sm text-white outline-none placeholder:text-white/20 transition focus:border-cyan-300/35 focus:bg-white/[.045] disabled:opacity-50"
-                />
-
-              </div>
-
-            </div>
-
-
-            {/* SELECTED ROLE */}
-
-            <div className="rounded-xl border border-cyan-300/10 bg-cyan-300/[.035] px-4 py-3">
-
-              <p className="text-[10px] uppercase tracking-[.16em] text-white/25">
-                Selected account
-              </p>
-
-              <p className="mt-1 text-sm font-medium text-cyan-200">
-
-                {role === "USER"
-                  ? "Movie User"
-                  : "Theatre Owner"}
-
-              </p>
-
-            </div>
-
-
-            {/* CREATE ACCOUNT */}
-
-            <button
-              type="submit"
-              disabled={
-                loading ||
-                googleLoading
-              }
-              className="group flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 px-4 py-3.5 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-
-              {loading
-                ? "Creating account..."
-                : "Create Account"}
-
-              {!loading && (
-                <ArrowRight
-                  size={17}
-                  className="transition-transform group-hover:translate-x-1"
-                />
-              )}
-
-            </button>
-
-          </form>
-
-
-          {/* ==================================================
-              OR
-          ================================================== */}
-
-          <div className="my-7 flex items-center gap-4">
-
-            <div className="h-px flex-1 bg-white/10" />
-
-            <span className="text-[10px] uppercase tracking-[.25em] text-white/30">
-              or continue with
-            </span>
-
-            <div className="h-px flex-1 bg-white/10" />
-
-          </div>
-
-          {/* ==================================================
-              LOGIN
-          ================================================== */}
-
-          <p className="mt-7 text-center text-sm text-white/30">
-
-            Already have an account?
-
-            <Link
-              to="/login"
-              className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-            >
-              Sign in
-            </Link>
-
-          </p>
-
+    <AuthExperience slides={SLIDES}>
+      <div className="mb-7">
+        <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
+          Join CinePass
         </div>
 
+        <h2 className="text-3xl font-semibold leading-tight tracking-[-0.025em] sm:text-4xl">
+          Create your account
+        </h2>
+
+        <p className="mt-3 text-sm leading-6 text-white/50">
+          Choose how you want to join, then create your account in seconds.
+        </p>
       </div>
 
-    </div>
+      <div className="mb-6">
+        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
+          I want to join as
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setRole("USER")}
+            disabled={disabled}
+            aria-pressed={role === "USER"}
+            className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
+              role === "USER"
+                ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
+                : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
+            }`}
+          >
+            <span
+              className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
+                role === "USER"
+                  ? "bg-cyan-300/15 text-cyan-300"
+                  : "bg-white/[.05] text-white/45"
+              }`}
+            >
+              <User size={18} />
+            </span>
+            <span className="block text-sm font-semibold">Movie User</span>
+            <span className="mt-1 block text-[11px] leading-4 text-white/40">
+              Book tickets and manage bookings
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRole("THEATRE_OWNER")}
+            disabled={disabled}
+            aria-pressed={role === "THEATRE_OWNER"}
+            className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
+              role === "THEATRE_OWNER"
+                ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
+                : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
+            }`}
+          >
+            <span
+              className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
+                role === "THEATRE_OWNER"
+                  ? "bg-cyan-300/15 text-cyan-300"
+                  : "bg-white/[.05] text-white/45"
+              }`}
+            >
+              <Building2 size={18} />
+            </span>
+            <span className="block text-sm font-semibold">Theatre Owner</span>
+            <span className="mt-1 block text-[11px] leading-4 text-white/40">
+              Manage theatres, shows and business
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="signup-name" className="mb-2 block text-xs font-medium text-white/50">
+            Full name
+          </label>
+          <div className="relative">
+            <User
+              size={17}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
+            />
+            <input
+              id="signup-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Enter your name"
+              autoComplete="name"
+              disabled={disabled}
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-email" className="mb-2 block text-xs font-medium text-white/50">
+            Email
+          </label>
+          <div className="relative">
+            <Mail
+              size={17}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
+            />
+            <input
+              id="signup-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              disabled={disabled}
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-password" className="mb-2 block text-xs font-medium text-white/50">
+            Password
+          </label>
+          <div className="relative">
+            <Lock
+              size={17}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
+            />
+            <input
+              id="signup-password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              autoComplete="new-password"
+              disabled={disabled}
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-12 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((previous) => !previous)}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.04] px-4 py-3">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">
+            Selected account
+          </p>
+          <p className="mt-1 text-sm font-medium text-cyan-200">
+            {role === "USER" ? "Movie User" : "Theatre Owner"}
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          disabled={disabled}
+          className="group flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50"
+        >
+          {loading ? "Creating account..." : "Create Account"}
+          {!loading && (
+            <ArrowRight
+              size={17}
+              className="transition-transform group-hover:translate-x-1"
+            />
+          )}
+        </button>
+      </form>
+
+      <p className="mt-7 text-center text-sm text-white/45">
+        Already have an account?
+        <Link
+          to="/login"
+          className="ml-1 text-cyan-300 transition hover:text-cyan-200"
+        >
+          Sign in
+        </Link>
+      </p>
+    </AuthExperience>
   );
 }

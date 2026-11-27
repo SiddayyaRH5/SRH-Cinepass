@@ -126,6 +126,11 @@ describe("Customer support centre", () => {
     supportApi.clearAiConversation.mockResolvedValue(undefined);
   });
 
+  it("uses the shared navbar offset wrapper", async () => {
+    renderPage(<Support />);
+    await waitFor(() => expect(document.querySelector(".cine-page")).toBeTruthy());
+  });
+
   it("validates the support form before submitting", async () => {
     renderPage(<Support />);
     await userEvent.click(screen.getByRole("button", { name: "Create ticket" }));

@@ -5,6 +5,7 @@ import { ArrowLeft, LifeBuoy, MessageSquarePlus, Send, ShieldCheck } from "lucid
 import toast from "react-hot-toast";
 
 import { useAuth } from "../context/AuthContext";
+import PageShell from "../components/PageShell";
 import {
   createSupportTicket,
   getSupportTickets,
@@ -78,7 +79,7 @@ export default function Support() {
 
   if (!isAuthenticated) {
     return (
-      <main className="mx-auto max-w-3xl px-5 py-16 text-center">
+      <PageShell className="max-w-3xl px-5 pb-16 text-center">
         <LifeBuoy className="mx-auto mb-4 text-primary" size={42} />
         <h1 className="text-2xl font-semibold">Customer Support</h1>
         <p className="mt-2 text-white/55">
@@ -90,12 +91,12 @@ export default function Support() {
         >
           Sign in
         </Link>
-      </main>
+      </PageShell>
     );
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+    <PageShell className="max-w-6xl px-5 pb-16 sm:px-8">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[.2em] text-primary">
@@ -270,6 +271,6 @@ export default function Support() {
         <ShieldCheck size={14} className="text-primary/70" />
         Your tickets and conversations are visible only to you and our support team.
       </p>
-    </main>
+    </PageShell>
   );
 }

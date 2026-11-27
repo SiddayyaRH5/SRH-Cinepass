@@ -12,6 +12,8 @@ import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AiChatbot from "./components/AiChatbot";
+import AuthLayout from "./components/AuthLayout";
+import { isAuthRoute } from "./lib/routeVisibility";
 
 const Home = React.lazy(() => import("./pages/Home"));
 const Movies = React.lazy(() => import("./pages/Movies"));
@@ -30,6 +32,7 @@ const OAuth2Success = React.lazy(() => import("./pages/OAuth2Success"));
 const Support = React.lazy(() => import("./pages/Support"));
 const SupportTickets = React.lazy(() => import("./pages/SupportTickets"));
 const SupportTicketDetail = React.lazy(() => import("./pages/SupportTicketDetail"));
+const Legal = React.lazy(() => import("./pages/Legal"));
 
 const Layout = React.lazy(() => import("./pages/Admin/Layout"));
 const Dashboard = React.lazy(() => import("./pages/Admin/Dashboard"));
@@ -163,12 +166,14 @@ function Shell() {
   const staff =
     pathname.startsWith("/staff");
 
+  const auth = isAuthRoute(pathname);
+
   return (
     <>
 
-      {/* CUSTOMER NAVBAR */}
+      {/* CUSTOMER NAVBAR — never rendered on authentication routes */}
 
-      {!admin && !owner && !staff && <Navbar />}
+      {!admin && !owner && !staff && !auth && <Navbar />}
 
 
       <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
@@ -200,12 +205,20 @@ function Shell() {
 
         <Route
           path="/login"
-          element={<Login />}
+          element={
+            <AuthLayout mode="login">
+              <Login />
+            </AuthLayout>
+          }
         />
 
         <Route
           path="/signup"
-          element={<Signup />}
+          element={
+            <AuthLayout mode="signup">
+              <Signup />
+            </AuthLayout>
+          }
         />
 
 
@@ -444,6 +457,21 @@ function Shell() {
 
 
         {/* =====================================================
+            LEGAL / FOOTER LINKS
+        ===================================================== */}
+
+        <Route
+          path="/privacy"
+          element={<Legal type="privacy" />}
+        />
+
+        <Route
+          path="/terms"
+          element={<Legal type="terms" />}
+        />
+
+
+        {/* =====================================================
             FALLBACK
         ===================================================== */}
 
@@ -456,13 +484,13 @@ function Shell() {
       </Suspense>
 
 
-      {/* CUSTOMER FOOTER */}
+      {/* CUSTOMER FOOTER — auth pages render the compact AuthFooter instead */}
 
-      {!admin && !owner && !staff && <Footer />}
+      {!admin && !owner && !staff && !auth && <Footer />}
 
-      {/* CUSTOMER-FACING AI ASSISTANT */}
+      {/* CUSTOMER-FACING AI ASSISTANT — hidden on authentication routes */}
 
-      {!admin && !owner && !staff && <AiChatbot />}
+      {!admin && !owner && !staff && !auth && <AiChatbot />}
 
     </>
   );

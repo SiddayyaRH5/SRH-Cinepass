@@ -72,6 +72,250 @@ button { cursor: pointer; }
 .animate-cine-scale { animation: cine-scale .5s cubic-bezier(.2,.8,.2,1) both; }
 
 /* ============================================================
+   SHARED PAGE OFFSET
+
+   The customer navbar is fixed. One shared offset token keeps every
+   routed page clear of it instead of page-specific padding hacks.
+   Navbar footprint: py-3 (12px) + h-[68px] bar = 80px, plus a small
+   breathing gap. Pages that render their own full-height shell are
+   not wrapped in .cine-page.
+============================================================ */
+:root { --cine-nav-offset: 96px; }
+@media (min-width: 640px) { :root { --cine-nav-offset: 100px; } }
+@media (min-width: 1024px) { :root { --cine-nav-offset: 104px; } }
+
+.cine-page { padding-top: var(--cine-nav-offset); }
+
+/* ============================================================
+   SHARED LOGO FRAME + ANIMATION
+
+   One presentation for every variant. The frame keeps a single
+   cyan border; an inner dark surface masks a slowly orbiting
+   highlight so only a restrained border sheen is visible. A light
+   sweep and gentle glow complete the effect without moving layout.
+============================================================ */
+@keyframes cine-logo-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes cine-logo-sweep {
+  0%, 55% { transform: translateX(-140%); opacity: 0; }
+  65% { opacity: .55; }
+  100% { transform: translateX(240%); opacity: 0; }
+}
+@keyframes cine-logo-glow {
+  0%, 100% { box-shadow: 0 0 10px rgba(18,207,232,.14); }
+  50% { box-shadow: 0 0 20px rgba(18,207,232,.28); }
+}
+
+.cine-logo-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(34, 211, 238, .38);
+  background: #080f18;
+  box-shadow: 0 0 12px rgba(14, 165, 233, .16);
+  animation: cine-logo-glow 6s ease-in-out infinite;
+  transition: border-color .25s ease, filter .25s ease;
+}
+.cine-logo-frame::before {
+  content: "";
+  position: absolute;
+  inset: -80%;
+  z-index: 0;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 230deg,
+    rgba(34, 211, 238, .25) 285deg,
+    rgba(34, 211, 238, .85) 320deg,
+    rgba(103, 232, 249, .95) 340deg,
+    transparent 360deg
+  );
+  animation: cine-logo-orbit 7s linear infinite;
+}
+.cine-logo-frame::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(140deg, #0b1420 0%, #070d14 55%, #0a111b 100%);
+}
+.cine-logo-frame > img {
+  position: relative;
+  z-index: 1;
+  object-fit: contain;
+}
+.cine-logo-frame::selection { background: transparent; }
+.cine-logo-frame .cine-logo-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, .16) 48%,
+    transparent 76%
+  );
+  animation: cine-logo-sweep 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine-logo-frame,
+  .cine-logo-frame::before,
+  .cine-logo-frame .cine-logo-sweep { animation: none !important; }
+}
+.cine-logo-frame:hover,
+.cine-logo-frame:focus-within {
+  border-color: rgba(34, 211, 238, .85);
+  filter: brightness(1.04);
+}
+
+/* ============================================================
+   AUTHENTICATION EXPERIENCE
+
+   Cinematic brand column: gentle float, rotating promotional
+   copy, seamless marquee, film-strip motion, light streaks and
+   lightweight glowing particles. All animations use transform /
+   opacity only and are disabled for prefers-reduced-motion.
+============================================================ */
+.cine-auth-panel { background-image: radial-gradient(circle at 18% 12%, rgba(34,211,238,.10), transparent 38%); }
+
+@keyframes cine-auth-logo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+.cine-auth-logo-float { animation: cine-auth-logo-float 6s ease-in-out infinite; }
+
+@keyframes cine-auth-slide {
+  0% { opacity: 0; transform: translateY(14px); }
+  5% { opacity: 1; transform: translateY(0); }
+  28% { opacity: 1; transform: translateY(0); }
+  34% { opacity: 0; transform: translateY(-14px); }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+.cine-auth-slides { position: relative; }
+.cine-auth-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: cine-auth-slide 15s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -5s);
+  animation-fill-mode: both;
+}
+.cine-auth-slide:first-child { opacity: 1; }
+
+@keyframes cine-auth-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.cine-auth-marquee {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.cine-auth-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: cine-auth-marquee 30s linear infinite;
+}
+.cine-auth-marquee__group {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  flex: 0 0 auto;
+  padding-right: 1.75rem;
+}
+
+@keyframes cine-auth-film {
+  from { background-position: 0 0; }
+  to { background-position: 80px 0; }
+}
+.cine-auth-film {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  opacity: .45;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(34, 211, 238, .5) 0 18px,
+    transparent 18px 38px
+  );
+  animation: cine-auth-film 12s linear infinite;
+}
+.cine-auth-film--top { top: 20%; }
+.cine-auth-film--bottom { bottom: 18%; animation-direction: reverse; }
+
+@keyframes cine-auth-streak {
+  0% { transform: translateX(-55%) rotate(0deg); opacity: .25; }
+  50% { opacity: .6; }
+  100% { transform: translateX(55%) rotate(0deg); opacity: .25; }
+}
+.cine-auth-streak {
+  position: absolute;
+  inset: -25% -70%;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 43%,
+    rgba(34, 211, 238, .07) 50%,
+    transparent 57%
+  );
+  animation: cine-auth-streak 14s ease-in-out infinite;
+}
+
+@keyframes cine-auth-particle {
+  0%, 100% { opacity: .15; transform: translateY(0); }
+  50% { opacity: .8; transform: translateY(-12px); }
+}
+.cine-auth-particles i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(103, 232, 249, .9);
+  box-shadow: 0 0 8px rgba(34, 211, 238, .6);
+  animation: cine-auth-particle 7s ease-in-out infinite;
+}
+.cine-auth-particles i:nth-child(1) { top: 14%; left: 12%; }
+.cine-auth-particles i:nth-child(2) { top: 26%; right: 16%; animation-delay: -1.5s; }
+.cine-auth-particles i:nth-child(3) { top: 48%; left: 8%; animation-delay: -3s; }
+.cine-auth-particles i:nth-child(4) { top: 62%; right: 10%; animation-delay: -4.5s; }
+.cine-auth-particles i:nth-child(5) { bottom: 14%; left: 24%; animation-delay: -2s; }
+.cine-auth-particles i:nth-child(6) { bottom: 24%; right: 28%; animation-delay: -5s; }
+
+.cine-auth-feature:hover {
+  border-color: rgba(34, 211, 238, .35);
+  background: rgba(34, 211, 238, .05);
+}
+
+@media (max-width: 767px) {
+  .cine-auth-streak,
+  .cine-auth-particles { display: none; }
+  .cine-auth-marquee__track { animation-duration: 44s; }
+  .cine-auth-logo-float { animation-duration: 9s; }
+  .cine-auth-film { animation-duration: 20s; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine-auth-logo-float,
+  .cine-auth-film,
+  .cine-auth-streak,
+  .cine-auth-particles i,
+  .cine-auth-marquee__track,
+  .cine-auth-slide { animation: none !important; }
+
+  .cine-auth-slide { position: static; opacity: 0; }
+  .cine-auth-slide:first-child { opacity: 1; }
+  .cine-auth-streak { display: none; }
+}
+
+/* ============================================================
    CINEMATIC FOOTER
    Compact reveal, link underline and badge/contact transitions.
 ============================================================ */
@@ -235,6 +479,20 @@ button { cursor: pointer; }
   .print-area,
   .print-area * {
     visibility: visible !important;
+  }
+
+  /* The animated logo frame is a screen-only effect. Print keeps the
+     original artwork clean without borders, sheen or dark surface. */
+  .print-area .cine-logo-frame {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .print-area .cine-logo-frame::before,
+  .print-area .cine-logo-frame::after,
+  .print-area .cine-logo-sweep {
+    display: none !important;
   }
 
   .print-area {

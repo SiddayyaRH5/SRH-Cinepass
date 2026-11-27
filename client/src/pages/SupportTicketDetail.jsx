@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, LockKeyhole, RotateCcw, Send } from "lucide-re
 import toast from "react-hot-toast";
 
 import { useAuth } from "../context/AuthContext";
+import PageShell from "../components/PageShell";
 import {
   getSupportMessages,
   getSupportTicket,
@@ -69,7 +70,7 @@ export default function SupportTicketDetail() {
   const locked = ticket?.status === "CLOSED";
 
   return (
-    <main className="mx-auto max-w-4xl px-5 py-10 sm:px-8">
+    <PageShell className="max-w-4xl px-5 pb-16 sm:px-8">
       <Link to="/support/tickets" className="mb-5 inline-flex items-center gap-2 text-xs text-white/50 hover:text-primary">
         <ArrowLeft size={14} /> Back to tickets
       </Link>
@@ -187,6 +188,6 @@ export default function SupportTicketDetail() {
           </section>
         </>
       )}
-    </main>
+    </PageShell>
   );
 }

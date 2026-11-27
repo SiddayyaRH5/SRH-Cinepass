@@ -1,45 +1,35 @@
 import React from "react";
 
 /**
- * Reusable SRH CinePass brand logo.
+ * Single reusable SRH CinePass brand logo presentation.
  *
- * The exact official artwork is always rendered with object-contain so its
- * original aspect ratio is preserved. Navbar, admin and footer variants add
- * a shared dark-navy frame with a subtle cyan border and ambient shadow.
+ * Every variant uses the same rounded rectangular frame, cyan border,
+ * dark cinematic surface and restrained animated highlight. The official
+ * artwork is never replaced or cropped: object-contain preserves it.
  */
 const LOGO_SRC = "/assets/srh-cinepass-logo.png";
 
-const FRAME_BASE = [
-  "inline-flex shrink-0 items-center justify-center overflow-hidden",
-  "border border-cyan-400/40 bg-[#080f18]",
-  "shadow-[0_0_12px_rgba(14,165,233,0.16)]",
-  "transition-[border-color,box-shadow,filter,transform] duration-200 ease-out",
-  "hover:border-[#00D9FF] hover:shadow-[0_0_18px_rgba(0,217,255,0.32)] hover:brightness-105",
-  "group-hover:border-[#00D9FF] group-hover:shadow-[0_0_18px_rgba(0,217,255,0.32)] group-hover:brightness-105",
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D9FF]",
-  "group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[#00D9FF]",
-  "motion-reduce:transition-none motion-reduce:transform-none",
-].join(" ");
-
 const FRAME_VARIANTS = {
   navbar: {
-    frame: "w-[125px] rounded-xl p-0.5 sm:w-[155px]",
-    image: "w-[115px] max-h-[52px] sm:w-[145px] sm:max-h-[58px]",
+    frame: "w-[128px] rounded-xl p-0.5 sm:w-[158px]",
+    image: "w-[120px] max-h-[52px] sm:w-[150px] sm:max-h-[58px]",
   },
-  admin: {
-    frame: "rounded-xl p-1",
-    image: "h-9 w-auto",
+  auth: {
+    frame: "w-[224px] rounded-2xl p-2 sm:w-[300px] lg:w-[336px]",
+    image: "w-[204px] max-h-[92px] sm:w-[276px] sm:max-h-[116px] lg:w-[312px]",
   },
   footer: {
-    frame: "w-[173px] rounded-[14px] p-[3px] sm:w-[198px] lg:w-[228px]",
+    frame: "w-[173px] rounded-xl p-[3px] sm:w-[198px] lg:w-[228px]",
     image: "w-[165px] max-h-[74px] sm:w-[190px] sm:max-h-[85px] lg:w-[220px] lg:max-h-[95px]",
   },
-};
-
-const PLAIN_VARIANTS = {
-  ticket: "h-10 w-auto",
-  auth: "h-auto w-[280px] sm:w-[360px]",
-  splash: "h-auto w-[320px] sm:w-[420px]",
+  admin: {
+    frame: "w-14 rounded-xl p-1",
+    image: "w-12 max-h-9",
+  },
+  ticket: {
+    frame: "w-12 rounded-lg p-0.5 print:w-10 print:border-0 print:bg-transparent print:shadow-none",
+    image: "w-11 max-h-11 print:w-9",
+  },
 };
 
 export default function BrandLogo({
@@ -47,27 +37,20 @@ export default function BrandLogo({
   className = "",
   alt = "SRH CinePass",
 }) {
-  const framed = FRAME_VARIANTS[variant];
-
-  if (!framed) {
-    return (
-      <img
-        src={LOGO_SRC}
-        alt={alt}
-        className={`block max-w-full object-contain ${
-          PLAIN_VARIANTS[variant] || PLAIN_VARIANTS.auth
-        } ${className}`}
-      />
-    );
-  }
+  const size = FRAME_VARIANTS[variant] || FRAME_VARIANTS.navbar;
 
   return (
-    <span className={`${FRAME_BASE} ${framed.frame} ${className}`}>
+    <span
+      data-testid="brand-logo-frame"
+      data-variant={variant}
+      className={`cine-logo-frame inline-flex shrink-0 items-center justify-center overflow-hidden ${size.frame} ${className}`}
+    >
       <img
         src={LOGO_SRC}
         alt={alt}
-        className={`block h-auto max-w-full object-contain ${framed.image}`}
+        className={`block h-auto max-w-full object-contain ${size.image}`}
       />
+      <span className="cine-logo-sweep" aria-hidden="true" />
     </span>
   );
 }
