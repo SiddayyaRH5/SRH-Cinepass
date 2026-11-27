@@ -88,7 +88,7 @@ export default function Signup() {
           Join CinePass
         </div>
 
-        <h2 className="text-3xl font-semibold leading-tight tracking-[-0.025em] sm:text-4xl">
+        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
           Create your account
         </h2>
 
@@ -174,7 +174,7 @@ export default function Signup() {
               placeholder="Enter your name"
               autoComplete="name"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
           </div>
         </div>
@@ -196,7 +196,7 @@ export default function Signup() {
               placeholder="you@example.com"
               autoComplete="email"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
           </div>
         </div>
@@ -218,13 +218,13 @@ export default function Signup() {
               placeholder="Minimum 6 characters"
               autoComplete="new-password"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-12 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
             <button
               type="button"
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword((previous) => !previous)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
             >
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
@@ -243,7 +243,7 @@ export default function Signup() {
         <button
           type="submit"
           disabled={disabled}
-          className="group flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50"
+          className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
         >
           {loading ? "Creating account..." : "Create Account"}
           {!loading && (

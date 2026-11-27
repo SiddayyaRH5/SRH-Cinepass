@@ -70,7 +70,7 @@ export default function AuthBrandPanel({ slides = [] }) {
   return (
     <section
       data-testid="auth-brand-panel"
-      className="cine-auth-column cine-auth-panel relative isolate flex flex-col overflow-hidden rounded-[28px] border border-cyan-300/10 bg-[#070c14]/60 px-6 py-10 sm:px-9 sm:py-12 lg:px-10 lg:py-14"
+      className="cine-auth-column cine-auth-panel relative isolate flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-cyan-300/10 bg-[#070c14]/60 px-5 py-7 sm:rounded-[28px] sm:px-9 sm:py-10 lg:px-9 lg:py-12 xl:px-10 xl:py-14"
     >
       {/* Animated background environment — behind the content */}
       <div className="cine-auth-grid3d" aria-hidden="true" />
@@ -94,9 +94,9 @@ export default function AuthBrandPanel({ slides = [] }) {
       </div>
 
       {/* Compact content flow */}
-      <div className="relative z-10 flex w-full max-w-[620px] flex-col gap-5">
-        <div>
-          <div className="cine-auth-logo-stage mb-6 sm:mb-7">
+      <div className="relative z-10 flex w-full min-w-0 max-w-[620px] flex-col gap-4 sm:gap-5">
+        <div className="min-w-0">
+          <div className="cine-auth-logo-stage mb-5 sm:mb-7">
             <div className="cine-auth-logo-float">
               <BrandLogo variant="auth" />
             </div>
@@ -111,12 +111,12 @@ export default function AuthBrandPanel({ slides = [] }) {
 
           <div
             data-testid="auth-promotional-slides"
-            className="cine-auth-slides min-h-[5.5rem] sm:min-h-[6rem] lg:min-h-[6.5rem]"
+            className="cine-auth-slides min-h-[4.75rem] sm:min-h-[5.5rem] lg:min-h-[6.5rem]"
           >
             {slides.map((slide, index) => (
               <h1
                 key={slide}
-                className="cine-auth-slide text-3xl font-semibold leading-[1.15] tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]"
+                className="cine-auth-slide text-2xl font-semibold leading-[1.15] tracking-[-0.03em] sm:text-3xl lg:text-[2.6rem] xl:text-[2.75rem]"
                 style={{ "--i": index }}
               >
                 {slide}
@@ -155,10 +155,10 @@ export default function AuthBrandPanel({ slides = [] }) {
           <span className="cine-auth-prop cine-auth-prop--panel cine-auth-prop--panel-2" />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div
             data-testid="auth-marquee"
-            className="cine-auth-marquee border-y border-cyan-300/10 py-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/45"
+            className="cine-auth-marquee max-w-full border-y border-cyan-300/10 py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45 sm:py-3 sm:text-[11px] sm:tracking-[0.22em]"
           >
             <div className="cine-auth-marquee__track">
               <MarqueeGroup />
@@ -168,26 +168,31 @@ export default function AuthBrandPanel({ slides = [] }) {
 
           <div
             data-testid="auth-features"
-            className="cine-auth-feature-grid mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2"
+            className="cine-auth-feature-grid mt-4 grid max-w-full grid-cols-2 gap-2 sm:mt-5 sm:gap-3"
           >
             {FEATURES.map(({ icon: Icon, title, detail }, index) => (
               <div
                 key={title}
-                className="cine-auth-feature group flex items-center gap-3 rounded-2xl border border-white/[.08] bg-white/[.03] px-4 py-3"
+                className="cine-auth-feature group flex min-w-0 items-center gap-2 rounded-2xl border border-white/[.08] bg-white/[.03] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3"
                 style={{ animationDelay: `${80 + index * 70}ms` }}
               >
-                <span className="cine-auth-feature__icon grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/[.07] text-cyan-300">
-                  <Icon size={17} />
+                <span className="cine-auth-feature__icon grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/[.07] text-cyan-300 sm:h-9 sm:w-9">
+                  <Icon size={16} className="sm:hidden" />
+                  <Icon size={17} className="hidden sm:block" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-white/85">{title}</span>
-                  <span className="block truncate text-[11px] text-white/40">{detail}</span>
+                  <span className="block text-[12px] font-medium leading-tight text-white/85 sm:text-sm">
+                    {title}
+                  </span>
+                  <span className="block text-[10px] leading-3 text-white/40 sm:text-[11px] sm:leading-4">
+                    {detail}
+                  </span>
                 </span>
               </div>
             ))}
           </div>
 
-          <p className="mt-5 flex items-center gap-2 text-[11px] text-white/35">
+          <p className="mt-4 flex items-center gap-2 text-[11px] text-white/35 sm:mt-5">
             <Sparkles size={13} className="text-cyan-300/70" />
             A smoother way to go to the movies.
           </p>

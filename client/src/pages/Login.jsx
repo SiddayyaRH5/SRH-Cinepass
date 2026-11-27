@@ -86,7 +86,7 @@ export default function Login() {
           Welcome back
         </div>
 
-        <h2 className="text-3xl font-semibold leading-tight tracking-[-0.025em] sm:text-4xl">
+        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
           Continue your movie night.
         </h2>
 
@@ -113,7 +113,7 @@ export default function Login() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] px-4 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] px-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 sm:text-sm"
             />
           </div>
         </div>
@@ -135,14 +135,14 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
               autoComplete="current-password"
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] px-4 pr-12 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] px-4 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 sm:text-sm"
             />
 
             <button
               type="button"
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword((previous) => !previous)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -152,7 +152,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 text-sm font-semibold text-[#031015] shadow-[0_10px_35px_rgba(34,211,238,0.15)] transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-50"
+          className="mt-2 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 text-sm font-semibold text-[#031015] shadow-[0_10px_35px_rgba(34,211,238,0.15)] transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
         >
           {loading ? (
             <>

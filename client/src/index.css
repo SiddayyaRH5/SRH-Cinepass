@@ -187,11 +187,20 @@ button { cursor: pointer; }
 
 /* Shared sizing: both columns stretch to the same row height. min-height
    only sets a floor, so a taller Signup form expands the row naturally. */
-.cine-auth-layout { --cine-auth-min-height: clamp(600px, 76vh, 780px); }
+.cine-auth-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+.cine-auth-layout {
+  --cine-auth-min-height: clamp(520px, 72vh, 780px);
+  min-width: 0;
+}
 @media (min-width: 1024px) {
   .cine-auth-column {
     min-height: var(--cine-auth-min-height);
     align-self: stretch;
+    min-width: 0;
   }
   .cine-auth-form-card {
     display: flex;
@@ -330,6 +339,8 @@ button { cursor: pointer; }
 .cine-auth-showcase {
   position: relative;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 220px;
   perspective: 900px;
   transform-style: preserve-3d;
@@ -544,10 +555,14 @@ button { cursor: pointer; }
   34% { opacity: 0; transform: translateY(-14px); }
   100% { opacity: 0; transform: translateY(-14px); }
 }
-.cine-auth-slides { position: relative; }
+.cine-auth-slides {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 .cine-auth-slide {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  min-width: 0;
   opacity: 0;
   animation: cine-auth-slide 15s ease-in-out infinite;
   animation-delay: calc(var(--i, 0) * -5s);
@@ -729,6 +744,23 @@ button { cursor: pointer; }
   .cine-auth-prop--reel { right: 5%; top: 14px; width: 60px; height: 60px; }
   .cine-auth-prop--strip-1 { left: 42%; top: 62px; width: 96px; }
   .cine-auth-prop--cube-1 { left: 14%; bottom: 18px; }
+}
+
+/* Compact phones (375/360/320) — lighter showcase, no density overload. */
+@media (max-width: 399px) {
+  .cine-auth-shell { overflow-x: hidden; }
+  .cine-auth-layout { gap: 0.75rem; }
+  .cine-auth-column { min-width: 0; }
+  .cine-auth-showcase { height: 128px; }
+  .cine-auth-prop--panel,
+  .cine-auth-prop--strip-2,
+  .cine-auth-prop--cube-2,
+  .cine-auth-prop--diamond { display: none; }
+  .cine-auth-prop--ticket { left: 2%; top: 14px; width: 76px; height: 48px; }
+  .cine-auth-prop--reel { right: 2%; top: 12px; width: 52px; height: 52px; }
+  .cine-auth-prop--strip-1 { left: 40%; top: 52px; width: 80px; }
+  .cine-auth-prop--cube-1 { left: 10%; bottom: 12px; }
+  .cine-auth-particles i:nth-child(n + 7) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -20,7 +20,7 @@ export default function AuthLayout({ children, mode = "login" }) {
   const isSignup = mode === "signup";
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#030507] text-white">
+    <div className="cine-auth-shell relative flex flex-col overflow-hidden bg-[#030507] text-white">
       <div
         className="absolute inset-0 bg-cover bg-center"
         style={{
@@ -37,7 +37,7 @@ export default function AuthLayout({ children, mode = "login" }) {
       <header className="relative z-20 px-2 pt-2 sm:px-3">
         <nav
           data-testid="auth-navbar"
-          className="mx-auto flex h-[64px] max-w-[1560px] items-center justify-between rounded-2xl border border-white/[.08] bg-[#080b0f]/90 px-4 shadow-2xl backdrop-blur-xl sm:px-7"
+          className="mx-auto flex h-16 max-w-[1560px] items-center justify-between gap-2 rounded-2xl border border-white/[.08] bg-[#080b0f]/90 px-3 shadow-2xl backdrop-blur-xl sm:h-[64px] sm:px-7"
         >
           <Link to="/" className="group flex shrink-0 items-center gap-3">
             <BrandLogo variant="navbar" />
@@ -59,21 +59,22 @@ export default function AuthLayout({ children, mode = "login" }) {
             {isSignup ? (
               <Link
                 to="/login"
-                className="rounded-full border border-white/10 bg-white/[.04] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/[.08]"
+                className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2.5 text-xs font-medium text-white transition hover:bg-white/[.08] sm:px-4 sm:text-sm"
               >
                 Sign in
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="hidden rounded-full border border-white/10 bg-white/[.04] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/[.08] sm:block"
+                className="hidden rounded-full border border-white/10 bg-white/[.04] px-3 py-2.5 text-xs font-medium text-white transition hover:bg-white/[.08] sm:block sm:px-4 sm:text-sm"
               >
                 Login
               </Link>
             )}
             <Link
               to="/signup"
-              className="rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-[#031015] transition hover:bg-cyan-300"
+              className="shrink-0 rounded-full bg-cyan-400 px-3 py-2.5 text-xs font-semibold text-[#031015] transition hover:bg-cyan-300 sm:px-5 sm:text-sm"
+              aria-current={isSignup ? "page" : undefined}
             >
               {isSignup ? "Sign Up" : "Create account"}
             </Link>
