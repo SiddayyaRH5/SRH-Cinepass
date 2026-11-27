@@ -136,6 +136,21 @@ public abstract class TicketTestSupport {
             automationRunRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.SupportMessageRepository supportMessageRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.SupportNotificationRepository supportNotificationRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.SupportTicketRepository supportTicketRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.AiChatMessageRepository aiChatMessageRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.AiConversationRepository aiConversationRepository;
+
+    @Autowired
     protected MutableClock testClock;
 
     @BeforeEach
@@ -144,6 +159,11 @@ public abstract class TicketTestSupport {
 
         movieInteractionRepository.deleteAll();
         userPreferenceRepository.deleteAll();
+        aiChatMessageRepository.deleteAll();
+        aiConversationRepository.deleteAll();
+        supportMessageRepository.deleteAll();
+        supportNotificationRepository.deleteAll();
+        supportTicketRepository.deleteAll();
         rewardRedemptionRepository.deleteAll();
         rewardTransactionRepository.deleteAll();
         rewardAccountRepository.deleteAll();

@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Gift,
+  LifeBuoy,
   Mail,
   Phone,
   ShieldCheck,
@@ -20,6 +21,7 @@ const exploreLinks = [
   ["Watchlist", "/favorite"],
   ["My Bookings", "/My-Bookings"],
   ["Rewards", "/rewards"],
+  ["Customer Support", "/support"],
 ];
 
 const benefits = [
@@ -88,6 +90,13 @@ export default function Footer() {
                 <Mail size={13} className="transition-colors duration-200" />
                 Siddusrh@gmail.com
               </a>
+              <Link
+                to="/support"
+                className="cine-footer-contact flex items-center gap-2.5 hover:text-cyan-200"
+              >
+                <LifeBuoy size={13} className="text-cyan-300/70" />
+                Support Centre
+              </Link>
               <a
                 href="tel:+918088285205"
                 className="cine-footer-contact flex items-center gap-2.5 hover:text-cyan-200"

@@ -7,6 +7,7 @@ import {
   Clapperboard,
   Heart,
   House,
+  LifeBuoy,
   LogOut,
   Menu,
   ScanLine,
@@ -44,6 +45,11 @@ const links = [
     to: "/rewards",
     label: "Rewards",
     icon: Award,
+  },
+  {
+    to: "/support",
+    label: "Support",
+    icon: LifeBuoy,
   },
 ];
 

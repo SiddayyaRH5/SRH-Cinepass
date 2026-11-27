@@ -11,6 +11,7 @@ import { Toaster } from "react-hot-toast";
 
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import AiChatbot from "./components/AiChatbot";
 
 const Home = React.lazy(() => import("./pages/Home"));
 const Movies = React.lazy(() => import("./pages/Movies"));
@@ -26,6 +27,9 @@ const Signup = React.lazy(() => import("./pages/Signup"));
 const Theaters = React.lazy(() => import("./pages/Theaters"));
 const TheatreShows = React.lazy(() => import("./pages/TheatreShows"));
 const OAuth2Success = React.lazy(() => import("./pages/OAuth2Success"));
+const Support = React.lazy(() => import("./pages/Support"));
+const SupportTickets = React.lazy(() => import("./pages/SupportTickets"));
+const SupportTicketDetail = React.lazy(() => import("./pages/SupportTicketDetail"));
 
 const Layout = React.lazy(() => import("./pages/Admin/Layout"));
 const Dashboard = React.lazy(() => import("./pages/Admin/Dashboard"));
@@ -41,6 +45,7 @@ const OwnerDashboard = React.lazy(() => import("./pages/TheatreOwner/OwnerDashbo
 const TheatreVerificationAdmin = React.lazy(() => import("./pages/Admin/TheatreVerificationAdmin"));
 const StaffManagement = React.lazy(() => import("./pages/Admin/StaffManagement"));
 const Automation = React.lazy(() => import("./pages/Admin/Automation"));
+const SupportManagement = React.lazy(() => import("./pages/Admin/SupportManagement"));
 
 import { LocationProvider } from "./lib/LocationContext";
 import { useAuth } from "./context/AuthContext";
@@ -276,6 +281,37 @@ function Shell() {
           }
         />
 
+        {/* =====================================================
+            CUSTOMER SUPPORT
+        ===================================================== */}
+
+        <Route
+          path="/support"
+          element={
+            <ProtectedRoute>
+              <Support />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/support/tickets"
+          element={
+            <ProtectedRoute>
+              <SupportTickets />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/support/tickets/:ticketId"
+          element={
+            <ProtectedRoute>
+              <SupportTicketDetail />
+            </ProtectedRoute>
+          }
+        />
+
         <Route
           path="/tickets/:ticketId"
           element={
@@ -355,6 +391,11 @@ function Shell() {
             element={<Automation />}
           />
 
+          <Route
+            path="support"
+            element={<SupportManagement />}
+          />
+
         </Route>
 
 
@@ -418,6 +459,10 @@ function Shell() {
       {/* CUSTOMER FOOTER */}
 
       {!admin && !owner && !staff && <Footer />}
+
+      {/* CUSTOMER-FACING AI ASSISTANT */}
+
+      {!admin && !owner && !staff && <AiChatbot />}
 
     </>
   );

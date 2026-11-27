@@ -288,8 +288,9 @@ export default function SeatLayout() {
             // Razorpay may have captured payment even if verification
             // temporarily failed. The reservation expires after 10 minutes.
             toast.error(
-              error.message ||
-                "Payment verification failed. Please contact support."
+              (error.message ||
+                "Payment verification failed. Please contact support.") +
+                " Need help? Visit /support"
             );
 
             resolve({

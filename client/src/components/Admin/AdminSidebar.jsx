@@ -10,6 +10,7 @@ import {
   ScanLine,
   Settings,
   Bot,
+  LifeBuoy,
 } from "lucide-react";
 
 const items = [
@@ -53,6 +54,11 @@ const items = [
     to: "/admin/automation",
     label: "Automation",
     icon: Bot,
+  },
+  {
+    to: "/admin/support",
+    label: "Support",
+    icon: LifeBuoy,
   },
 ];
 

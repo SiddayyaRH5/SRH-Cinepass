@@ -127,6 +127,12 @@ public class SecurityConfig {
                                                 // Rewards and loyalty data is private to the authenticated customer.
                                                 .requestMatchers("/api/rewards/**").authenticated()
 
+                                                // Customer support tickets and notifications are private.
+                                                .requestMatchers("/api/support/**").authenticated()
+
+                                                // AI assistant conversations are private to the signed-in customer.
+                                                .requestMatchers("/api/ai/**").authenticated()
+
                                                 /*
                                                  * Personalised recommendation data is private.
                                                  * The GET rows that are safe before sign-in are
