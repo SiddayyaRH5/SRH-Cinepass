@@ -56,6 +56,20 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
             @Param("showIds") List<Long> showIds,
             @Param("now") LocalDateTime now);
 
+    /**
+     * Seats that still represent customer activity. A show with any such seat
+     * is retained for history even if its booking row is missing.
+     */
+    @Query("""
+            SELECT COUNT(s) FROM Seat s
+            WHERE s.show.id = :showId
+              AND (s.booked = true
+                   OR (s.reservedUntil IS NOT NULL AND s.reservedUntil > :now))
+            """)
+    long countActiveReservationsByShowId(
+            @Param("showId") Long showId,
+            @Param("now") LocalDateTime now);
+
     // Delete seats belonging to a show.
     void deleteByShowId(Long showId);
 }

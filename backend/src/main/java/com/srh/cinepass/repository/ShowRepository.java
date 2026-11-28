@@ -8,6 +8,7 @@ import com.srh.cinepass.entity.Theatre;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -197,4 +198,37 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
             @Param("threshold") LocalDateTime threshold,
             @Param("expired") ShowStatus expired,
             @Param("scheduled") ShowStatus scheduled);
+
+    // ------------------------------------------------------------
+    // Retention cleanup (archival / orphan removal)
+    // ------------------------------------------------------------
+
+    /**
+     * Bounded candidate page for retention. Only shows whose scheduled start
+     * is older than the full retention window are returned. ARCHIVED rows are
+     * excluded so the job is idempotent. Null status (legacy) is treated as
+     * SCHEDULED, which may legitimately be past its window if the status job
+     * was disabled.
+     */
+    @Query("""
+            SELECT s.id FROM Show s
+            WHERE s.showTime < :threshold
+              AND (s.status IS NULL OR s.status IN :eligible)
+            ORDER BY s.showTime ASC, s.id ASC
+            """)
+    List<Long> findRetentionCandidateIds(
+            @Param("threshold") LocalDateTime threshold,
+            @Param("eligible") List<ShowStatus> eligible,
+            Pageable pageable);
+
+    /** Archived history for the administrator-only inspection endpoint. */
+    List<Show> findByStatusOrderByShowTimeDesc(ShowStatus status);
+
+    /** Default listing: retained history exists but must not clutter the view. */
+    @Query("""
+            SELECT s FROM Show s
+            WHERE s.status IS NULL OR s.status <> :archived
+            ORDER BY s.id ASC
+            """)
+    List<Show> findNonArchived(@Param("archived") ShowStatus archived);
 }

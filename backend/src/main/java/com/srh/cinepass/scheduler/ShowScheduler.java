@@ -2,6 +2,7 @@ package com.srh.cinepass.scheduler;
 
 import com.srh.cinepass.entity.AutomationRun;
 import com.srh.cinepass.service.DailyAutomationService;
+import com.srh.cinepass.service.ExpiredShowCleanupService;
 import com.srh.cinepass.service.ShowCleanupService;
 
 import org.slf4j.Logger;
@@ -30,20 +31,26 @@ public class ShowScheduler {
 
     private final DailyAutomationService automationService;
     private final ShowCleanupService cleanupService;
+    private final ExpiredShowCleanupService retentionCleanupService;
 
     private final boolean generationEnabled;
     private final boolean cleanupEnabled;
+    private final boolean retentionEnabled;
 
     public ShowScheduler(
             DailyAutomationService automationService,
             ShowCleanupService cleanupService,
+            ExpiredShowCleanupService retentionCleanupService,
             @Value("${app.shows.scheduler.enabled:true}") boolean generationEnabled,
-            @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled) {
+            @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled,
+            @Value("${app.shows.retention.enabled:false}") boolean retentionEnabled) {
 
         this.automationService = automationService;
         this.cleanupService = cleanupService;
+        this.retentionCleanupService = retentionCleanupService;
         this.generationEnabled = generationEnabled;
         this.cleanupEnabled = cleanupEnabled;
+        this.retentionEnabled = retentionEnabled;
     }
 
     /**
@@ -84,6 +91,27 @@ public class ShowScheduler {
             cleanupService.expireFinishedShows();
         } catch (RuntimeException ex) {
             log.error("Scheduled show cleanup failed", ex);
+        }
+    }
+
+    /**
+     * Retention pass for shows older than the configured window. Disabled by
+     * default and scheduled at 03:15 IST, away from the 02:00 generation job
+     * and the 10-minute status-expiry job.
+     */
+    @Scheduled(
+            cron = "${app.shows.retention.cron:0 15 3 * * *}",
+            zone = "Asia/Kolkata")
+    public void cleanupOldShows() {
+
+        if (!retentionEnabled) {
+            return;
+        }
+
+        try {
+            retentionCleanupService.runCleanup();
+        } catch (RuntimeException ex) {
+            log.error("Scheduled show retention failed", ex);
         }
     }
 }

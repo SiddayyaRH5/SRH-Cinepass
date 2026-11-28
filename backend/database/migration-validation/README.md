@@ -18,7 +18,7 @@ Full safe validation procedure:
 1. Provision a disposable MySQL 8.4 instance (do **not** use Aiven).
 2. Restore a sanitised copy of the current schema/data, or build representative synthetic data.
 3. Run `preflight.sql` and confirm zero rows for all blocking queries.
-4. Apply migrations 000–015 with `backend/scripts/run-migrations.sh`.
+4. Apply migrations 000–016 with `backend/scripts/run-migrations.sh`.
 5. Re-run preflight and verify constraints via `SHOW INDEX` / `SHOW CREATE TABLE`.
 6. Start the application with `HIBERNATE_DDL_AUTO=validate`.
 7. Repeat steps 2–6 on a second fresh database to prove clean-install reproducibility.
@@ -35,7 +35,7 @@ deployment on the migration job.** The migration job must complete successfully 
    values directly; compare only host/port/database metadata.
 2. Run the manual migration job from `render-migration.yaml`.
 3. Verify the job log ends with `All migrations applied successfully` and that
-   all 16 migrations (`000`–`015`) are recorded in `schema_migrations`.
+   all 17 migrations (`000`–`016`) are recorded in `schema_migrations`.
 4. If the job fails, **stop the release**. Do not deploy or restart the web
    service. Investigate preflight blockers or migration errors first.
 5. Only after success, deploy/restart the web service and verify

@@ -80,7 +80,7 @@ account with DDL privileges for the job; the runtime account needs no DDL.
 
 ## 6. Migration inventory — PASS
 
-All 16 files `000`–`015` are present in filename order. `010` creates
+All 17 files `000`–`016` are present in filename order. `010` creates
 `booking_cancellation_units`; `011` adds `refundable_amount_paise`, `version`,
 `razorpay_unmatched_refund_events` and the refund FK; `012` creates
 `ticket_admissions` and its FKs; `013` and `014` are present. No migration was
@@ -140,7 +140,7 @@ remain the only local evidence and are not MySQL validation.
 5. Run the manual migration job from `render-migration.yaml` with the
    least-privilege `MIGRATION_DB_*` account.
 6. Verify the job log ends with `All migrations applied successfully` and that
-   all 16 migrations are recorded.
+   all 17 migrations are recorded.
 7. Only then deploy/restart the web service. Verify `/api/health/ready`
    returns `READY` and that the frontend can reach the API. Stop immediately
    on any failure; do not use Hibernate `update` as a workaround.

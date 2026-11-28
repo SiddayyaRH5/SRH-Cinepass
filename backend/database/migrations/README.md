@@ -21,6 +21,7 @@ directory:
 013_reward_ledger_index.sql
 014_reward_redemption_booking_unique.sql
 015_support_ticket_version.sql
+016_show_retention_index.sql
 ```
 
 `000` is mandatory on a fresh database: older migrations reference `bookings`,
@@ -40,7 +41,7 @@ GROUP BY booking_id
 HAVING c > 1;
 ```
 
-All 16 files above are discovered by `backend/scripts/run-migrations.sh` in
+All 17 files above are discovered by `backend/scripts/run-migrations.sh` in
 filename order. The runner records a SHA-256 checksum per filename in
 `schema_migrations` and refuses to continue if a recorded checksum changes.
 It holds the `cinepass_schema_migrations` advisory lock on one persistent

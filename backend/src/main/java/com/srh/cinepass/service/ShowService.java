@@ -51,7 +51,16 @@ public class ShowService {
     // ============================================================
 
     public List<Show> getAllShows() {
-        return showRepository.findAll();
+        // Archived historical shows remain in the database but are excluded
+        // from the default listing. Administrators can inspect them through
+        // the admin-only archived endpoint.
+        return showRepository.findNonArchived(ShowStatus.ARCHIVED);
+    }
+
+    /** Archived history for the admin-only inspection view. */
+    public List<Show> getArchivedShows() {
+        return showRepository.findByStatusOrderByShowTimeDesc(
+                ShowStatus.ARCHIVED);
     }
 
     // ============================================================

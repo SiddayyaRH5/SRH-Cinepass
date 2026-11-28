@@ -40,7 +40,7 @@ class Phase33AInfrastructureTests {
     }
 
     @Test
-    void allSixteenMigrationsArePresentAndOrdered() throws IOException {
+    void allSeventeenMigrationsArePresentAndOrdered() throws IOException {
         List<String> names = Files.list(Path.of("database", "migrations"))
                 .map(p -> p.getFileName().toString())
                 .filter(n -> n.endsWith(".sql"))
@@ -63,7 +63,8 @@ class Phase33AInfrastructureTests {
                 "012_seat_admissions.sql",
                 "013_reward_ledger_index.sql",
                 "014_reward_redemption_booking_unique.sql",
-                "015_support_ticket_version.sql");
+                "015_support_ticket_version.sql",
+                "016_show_retention_index.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");
@@ -82,6 +83,10 @@ class Phase33AInfrastructureTests {
         assertThat(read("database", "migrations", "015_support_ticket_version.sql"))
                 .contains("ALTER TABLE support_tickets ADD COLUMN version BIGINT NOT NULL DEFAULT 0")
                 .contains("INFORMATION_SCHEMA.COLUMNS")
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE");
+        assertThat(read("database", "migrations", "016_show_retention_index.sql"))
+                .contains("CREATE INDEX idx_shows_show_time_status ON shows (show_time, status)")
+                .contains("INFORMATION_SCHEMA.STATISTICS")
                 .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE");
     }
 

@@ -19,5 +19,12 @@ public enum ShowStatus {
     COMPLETED,
 
     /** Explicitly cancelled by an operator. Never bookable. */
-    CANCELLED
+    CANCELLED,
+
+    /**
+     * Past show retained only for history. Excluded from the default Admin
+     * Shows listing and from all customer-facing queries. Never bookable and
+     * never deleted by the retention job.
+     */
+    ARCHIVED
 }
