@@ -56,6 +56,7 @@
   --success: #34d399;
   --warning: #fbbf24;
   --error: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.1);
   --info: #60a5fa;
   --scrollbar-track: #07090d;
   --scrollbar-thumb: #26313d;
@@ -83,6 +84,7 @@
   --success: #059669;
   --warning: #b45309;
   --error: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.08);
   --info: #2563eb;
   --scrollbar-track: #e2e8f0;
   --scrollbar-thumb: #94a3b8;
@@ -127,6 +129,58 @@ button { cursor: pointer; }
   -webkit-backdrop-filter: blur(20px);
 }
 .cine-border { border: 1px solid var(--border); }
+
+/* Floating assistant dock: respects mobile safe areas and stays clear of the
+   footer copyright band without covering primary actions. */
+.cine-chat-dock {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .cine-chat-dock {
+    right: 1.75rem;
+    bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Premium navigation surfaces. Theme-aware and deliberately restrained. */
+.cine-nav-surface {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 30px rgba(2, 8, 23, 0.18);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+:root[data-theme="light"] .cine-nav-surface {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+.cine-icon-button {
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: color .2s ease, background-color .2s ease, border-color .2s ease;
+}
+.cine-icon-button:hover {
+  color: var(--brand);
+  background: var(--hover);
+  border-color: var(--border);
+}
+.cine-popover {
+  background: color-mix(in srgb, var(--elevated) 96%, transparent);
+  border-color: var(--border);
+  box-shadow: 0 18px 48px rgba(2, 8, 23, 0.32);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+:root[data-theme="light"] .cine-popover {
+  background: var(--elevated);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.12);
+}
 .cine-shine { position: relative; overflow: hidden; }
 .cine-shine::after {
   content: "";
@@ -1009,7 +1063,7 @@ button { cursor: pointer; }
 
 .cine-footer-link:hover,
 .cine-footer-link:focus-visible {
-  color: #67e8f9;
+  color: var(--brand);
   transform: translateX(2px);
   outline: none;
 }
@@ -1019,9 +1073,9 @@ button { cursor: pointer; }
 
 .cine-footer-benefit:hover,
 .cine-footer-benefit:focus-visible { transform: translateY(-1px); }
-.cine-footer-contact svg { color: rgba(103,232,249,.6); transition: color .2s ease; }
+.cine-footer-contact svg { color: var(--brand); transition: color .2s ease; }
 .cine-footer-contact:hover svg,
-.cine-footer-contact:focus-visible svg { color: #00D9FF; }
+.cine-footer-contact:focus-visible svg { color: var(--brand-hover); }
 
 /* Rewards & Offers feature card */
 @keyframes cine-gift-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
@@ -1030,12 +1084,13 @@ button { cursor: pointer; }
 .cine-rewards-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(34,211,238,.32);
-  border-radius: 14px;
-  padding: 8px 10px;
-  background: #0a1120;
-  box-shadow: 0 0 14px rgba(22,119,255,.12);
+  background: color-mix(in srgb, var(--surface-soft) 55%, var(--surface));
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--border));
+  box-shadow: 0 8px 22px rgba(2, 8, 23, 0.12);
   transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+:root[data-theme="light"] .cine-rewards-card {
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
 }
 
 .cine-rewards-card::after {

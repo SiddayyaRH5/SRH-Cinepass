@@ -25,50 +25,45 @@ const exploreLinks = [
 ];
 
 const benefits = [
-  { label: "Secure booking", icon: ShieldCheck },
-  { label: "Live seat status", icon: Zap },
-  { label: "Instant confirmation", icon: CheckCircle2 },
+  { label: "Secure Booking", icon: ShieldCheck },
+  { label: "Live Seat Status", icon: Zap },
+  { label: "Instant Confirmation", icon: CheckCircle2 },
 ];
 
 export default function Footer() {
   return (
-    <footer className="cine-footer mt-12 border-t border-white/[.07] bg-[#040609]">
-      <div className="mx-auto max-w-[1440px] px-5 py-4 sm:px-8 md:py-8 lg:px-12">
-        <div className="grid gap-3 md:grid-cols-[1.5fr_1fr_1fr] md:gap-10">
-          {/* Column 1: brand */}
+    <footer className="cine-footer mt-12 border-t border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)]">
+      <div className="mx-auto max-w-[1440px] px-5 py-10 sm:px-8 lg:px-12">
+        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr] lg:gap-10">
+          {/* Brand */}
           <div className="animate-cine-rise" style={{ animationDelay: "40ms" }}>
             <div className="cine-footer-logo group inline-flex">
               <BrandLogo variant="footer" />
             </div>
-
-            <p className="mt-1.5 max-w-md text-[11px] leading-4 text-white/45 md:text-xs md:leading-5">
+            <p className="mt-4 max-w-sm text-sm leading-6 text-[var(--text-secondary)]">
               Your cinema, simplified. Discover movies, choose your theatre,
               pick the perfect seats and carry your ticket wherever the story
               takes you.
             </p>
-
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-5 flex flex-wrap gap-2">
               {benefits.map(({ label, icon: Icon }) => (
                 <span
                   key={label}
-                  className="cine-footer-benefit group inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[.03] px-1.5 py-0.5 text-[9px] text-white/50 transition-colors duration-200 hover:border-cyan-300/40 hover:bg-cyan-300/[.06] hover:text-cyan-100 md:px-2 md:py-1 md:text-[11px]"
+                  className="cine-footer-benefit inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors duration-200 hover:border-[var(--brand)] hover:text-[var(--brand)]"
                 >
-                  <Icon
-                    size={11}
-                    className="text-cyan-300/70 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:text-cyan-200"
-                  />
+                  <Icon size={13} className="text-[var(--brand)]" />
                   {label}
                 </span>
               ))}
             </div>
           </div>
 
-          {/* Column 2: explore */}
+          {/* Explore */}
           <div className="animate-cine-rise" style={{ animationDelay: "100ms" }}>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-300">
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[.18em] text-[var(--brand)]">
               Explore
             </p>
-            <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 text-[12px] text-white/55 md:grid-cols-1 md:text-sm">
+            <div className="grid gap-2.5 text-sm text-[var(--text-secondary)] sm:grid-cols-2 md:grid-cols-1">
               {exploreLinks.map(([label, to]) => (
                 <Link key={to} to={to} className="cine-footer-link w-fit">
                   {label}
@@ -77,59 +72,63 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Column 3: need help + rewards feature */}
+          {/* Need help */}
           <div className="animate-cine-rise" style={{ animationDelay: "160ms" }}>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-300">
-              Need help?
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[.18em] text-[var(--brand)]">
+              Need Help
             </p>
-            <div className="grid gap-1.5 text-[12px] text-white/55 md:text-sm">
+            <div className="grid gap-3 text-sm text-[var(--text-secondary)]">
               <a
                 href="mailto:Siddusrh@gmail.com"
-                className="cine-footer-contact flex items-center gap-2.5 hover:text-cyan-200"
+                className="cine-footer-contact flex items-center gap-2.5 transition hover:text-[var(--brand)]"
               >
-                <Mail size={13} className="transition-colors duration-200" />
+                <Mail size={15} className="text-[var(--brand)]" />
                 Siddusrh@gmail.com
+              </a>
+              <a
+                href="tel:+918088285205"
+                className="cine-footer-contact flex items-center gap-2.5 transition hover:text-[var(--brand)]"
+              >
+                <Phone size={15} className="text-[var(--brand)]" />
+                +91 80882 85205
               </a>
               <Link
                 to="/support"
-                className="cine-footer-contact flex items-center gap-2.5 hover:text-cyan-200"
+                className="cine-footer-contact flex items-center gap-2.5 transition hover:text-[var(--brand)]"
               >
-                <LifeBuoy size={13} className="text-cyan-300/70" />
+                <LifeBuoy size={15} className="text-[var(--brand)]" />
                 Support Centre
               </Link>
-              <a
-                href="tel:+918088285205"
-                className="cine-footer-contact flex items-center gap-2.5 hover:text-cyan-200"
-              >
-                <Phone size={13} className="transition-colors duration-200" />
-                +91 80882 85205
-              </a>
-              <span className="flex items-center gap-2.5">
-                <Ticket size={13} className="text-cyan-300/60" />
+              <p className="mt-1 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                <Ticket size={14} className="text-[var(--brand)]" />
                 Movie tickets, made simple.
-              </span>
+              </p>
             </div>
+          </div>
 
-            {/* Compact, animated Rewards & Offers feature */}
+          {/* Rewards & Offers */}
+          <div className="animate-cine-rise" style={{ animationDelay: "220ms" }}>
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[.18em] text-[var(--brand)]">
+              Rewards &amp; Offers
+            </p>
             <Link
               to="/rewards"
-              className="cine-rewards-card group mt-2 block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              className="cine-rewards-card group block rounded-xl border p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               aria-label="Explore Rewards and Offers"
             >
-              <span className="cine-rewards-accent absolute left-0 top-0 h-full w-[3px]" aria-hidden="true" />
-              <div className="flex items-center gap-3">
-                <span className="cine-rewards-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-cyan-300/30 bg-cyan-300/10 text-cyan-200">
-                  <Gift size={18} />
+              <div className="relative flex items-start gap-3">
+                <span className="cine-rewards-icon grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--brand-subtle)] text-[var(--brand)]">
+                  <Gift size={19} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold text-white">
-                    Rewards &amp; Offers
+                  <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                    Earn on every booking
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-4 text-white/50">
-                    Earn points, unlock rewards and enjoy exclusive offers.
+                  <span className="mt-1 block text-xs leading-5 text-[var(--text-secondary)]">
+                    Collect points, redeem rewards and unlock member-only offers.
                   </span>
-                  <span className="mt-1 block text-[11px] font-semibold text-cyan-300">
-                    Explore rewards →
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand)]">
+                    Explore rewards <ArrowUpRight size={13} />
                   </span>
                 </span>
               </div>
@@ -137,20 +136,12 @@ export default function Footer() {
           </div>
         </div>
 
-        <div
-          className="cine-footer-rule mt-3 h-px w-full md:mt-5"
-          style={{ animationDelay: "200ms" }}
-        />
+        <div className="cine-footer-rule mt-8 h-px w-full" />
 
-        <div
-          className="mt-2 flex flex-col justify-between gap-1 text-[10px] text-white/30 animate-cine-rise sm:flex-row md:mt-4"
-          style={{ animationDelay: "220ms" }}
-        >
-          <span>
-            © {new Date().getFullYear()} SRH CinePass. All rights reserved.
-          </span>
-          <span className="flex items-center gap-1">
-            Built for the big screen <ArrowUpRight size={11} />
+        <div className="mt-5 flex flex-col justify-between gap-2 text-xs text-[var(--text-muted)] sm:flex-row">
+          <span>© {new Date().getFullYear()} SRH CinePass. All rights reserved.</span>
+          <span className="inline-flex items-center gap-1">
+            Built for the big screen <ArrowUpRight size={12} />
           </span>
         </div>
       </div>

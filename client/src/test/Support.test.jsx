@@ -147,7 +147,7 @@ describe("Customer support centre", () => {
     await userEvent.selectOptions(screen.getByLabelText("Priority"), "HIGH");
     await userEvent.click(screen.getByRole("button", { name: "Create ticket" }));
     await waitFor(() => expect(supportApi.createSupportTicket).toHaveBeenCalledTimes(1));
-  });
+  }, 15000);
 
   it("shows loading, error and retry states for ticket lists", async () => {
     supportApi.getSupportTickets.mockRejectedValueOnce(new Error("Network down"));

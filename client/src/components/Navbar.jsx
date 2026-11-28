@@ -16,48 +16,33 @@ import {
   User,
   X,
 } from "lucide-react";
+
 import BrandLogo from "./BrandLogo";
 import ThemeToggle from "./ThemeToggle";
 import LocationSelector from "./LocationSelector";
 import { useAuth } from "../context/AuthContext";
 
 const links = [
-  {
-    to: "/",
-    label: "Home",
-    icon: House,
-  },
-  {
-    to: "/movies",
-    label: "Movies",
-    icon: Clapperboard,
-  },
-  {
-    to: "/theaters",
-    label: "Theatres",
-    icon: Building2,
-  },
-  {
-    to: "/favorite",
-    label: "Watchlist",
-    icon: Heart,
-  },
-  {
-    to: "/rewards",
-    label: "Rewards",
-    icon: Award,
-  },
-  {
-    to: "/support",
-    label: "Support",
-    icon: LifeBuoy,
-  },
+  { to: "/", label: "Home", icon: House },
+  { to: "/movies", label: "Movies", icon: Clapperboard },
+  { to: "/theaters", label: "Theatres", icon: Building2 },
+  { to: "/favorite", label: "Watchlist", icon: Heart },
+  { to: "/rewards", label: "Rewards", icon: Award },
+  { to: "/support", label: "Support", icon: LifeBuoy },
 ];
+
+const navLinkClass = ({ isActive }) =>
+  `relative rounded-lg px-3.5 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+    isActive
+      ? "bg-[var(--brand-subtle)] text-[var(--brand)]"
+      : "text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text-primary)]"
+  }`;
 
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const profileRef = React.useRef(null);
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
@@ -70,14 +55,30 @@ export default function Navbar() {
     setSearchOpen(false);
   }, [location.pathname]);
 
-  const submitSearch = (e) => {
-    e.preventDefault();
+  React.useEffect(() => {
+    if (!profileOpen) return undefined;
 
-    const value = search.trim();
-
-    if (value) {
-      navigate(`/movies?search=${encodeURIComponent(value)}`);
+    function onPointerDown(event) {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
     }
+    function onKeyDown(event) {
+      if (event.key === "Escape") setProfileOpen(false);
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [profileOpen]);
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const value = search.trim();
+    if (value) navigate(`/movies?search=${encodeURIComponent(value)}`);
   };
 
   const handleLogout = () => {
@@ -90,703 +91,275 @@ export default function Navbar() {
   return (
     <header
       data-testid="global-navbar"
-      className="
-        fixed
-        inset-x-0
-        top-0
-        z-[100]
-        px-3
-        py-3
-        sm:px-5
-        lg:px-8
-      "
+      className="fixed inset-x-0 top-0 z-[100] px-3 py-3 sm:px-6 lg:px-8"
     >
-      {/* =====================================================
-          MAIN NAVBAR
-      ===================================================== */}
       <div
-        className="
-          mx-auto
-          flex
-          h-[68px]
-          max-w-[1440px]
-          items-center
-          gap-3
-          rounded-2xl
-          border
-          border-white/[.09]
-          bg-[#070a0f]/80
-          px-3
-          shadow-2xl
-          backdrop-blur-xl
-          sm:px-5
-        "
+        className={`cine-nav-surface mx-auto flex h-16 max-w-[1440px] items-center gap-3 rounded-2xl px-3 sm:px-4 lg:h-[68px] lg:px-5`}
       >
-        {/* ===================================================
-            LOGO
-        =================================================== */}
         <Link
           to="/"
-          className="
-            group
-            shrink-0
-            transition
-            hover:scale-[1.02]
-          "
+          className="group shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-transform hover:scale-[1.02]"
+          aria-label="SRH CinePass home"
         >
           <BrandLogo variant="navbar" />
         </Link>
 
-        {/* ===================================================
-            DESKTOP NAVIGATION
-        =================================================== */}
-        <nav
-          className="
-            mx-auto
-            hidden
-            items-center
-            gap-1
-            lg:flex
-          "
-        >
+        <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Main navigation">
           {links.map(({ to, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `
-                  relative
-                  rounded-xl
-                  px-4
-                  py-2.5
-                  text-sm
-                  transition
-
-                  ${
-                    isActive
-                      ? "bg-white/[.07] text-cyan-300"
-                      : "text-white/65 hover:bg-white/[.05] hover:text-white"
-                  }
-                `
-              }
-            >
+            <NavLink key={to} to={to} className={navLinkClass}>
               {label}
             </NavLink>
           ))}
         </nav>
 
-        {/* ===================================================
-            RIGHT SIDE
-        =================================================== */}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
 
-          {/* THEME TOGGLE */}
-          <ThemeToggle className="hidden sm:inline-flex" />
-
-          {/* =================================================
-              SEARCH
-          ================================================= */}
           <div
-            className={`
-              flex
-              items-center
-              overflow-hidden
-              transition-all
-              duration-300
-
-              ${
-                searchOpen
-                  ? "w-48 sm:w-64"
-                  : "w-10"
-              }
-            `}
+            className={`flex items-center overflow-hidden transition-all duration-300 max-[379px]:hidden ${
+              searchOpen ? "w-44 sm:w-60" : "w-10"
+            }`}
           >
-            {searchOpen && (
-              <form
-                onSubmit={submitSearch}
-                className="
-                  relative
-                  w-full
-                  animate-cine-scale
-                "
-              >
+            {searchOpen ? (
+              <form onSubmit={submitSearch} className="relative w-full animate-cine-scale">
                 <Search
                   size={16}
-                  className="
-                    absolute
-                    left-3
-                    top-1/2
-                    -translate-y-1/2
-                    text-white/35
-                  "
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                 />
-
                 <input
                   autoFocus
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search movies..."
-                  className="
-                    h-10
-                    w-full
-                    rounded-full
-                    border
-                    border-white/10
-                    bg-white/[.06]
-                    pl-9
-                    pr-9
-                    text-sm
-                    text-white
-                    outline-none
-                    placeholder:text-white/30
-                    focus:border-cyan-400/50
-                  "
+                  aria-label="Search movies"
+                  className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input)] pl-9 pr-9 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--brand)]"
                 />
-
                 <button
                   type="button"
+                  aria-label="Close search"
                   onClick={() => {
                     setSearchOpen(false);
                     setSearch("");
                   }}
-                  className="
-                    absolute
-                    right-2
-                    top-1/2
-                    -translate-y-1/2
-                    rounded-full
-                    p-1
-                    text-white/40
-                    hover:text-white
-                  "
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
                 >
                   <X size={15} />
                 </button>
               </form>
-            )}
-
-            {!searchOpen && (
+            ) : (
               <button
                 type="button"
+                aria-label="Search movies"
                 onClick={() => setSearchOpen(true)}
-                className="
-                  grid
-                  h-10
-                  w-10
-                  place-items-center
-                  rounded-full
-                  text-white/75
-                  hover:bg-white/[.06]
-                  hover:text-cyan-300
-                "
+                className="cine-icon-button grid h-10 w-10 place-items-center rounded-xl"
               >
-                <Search size={21} />
+                <Search size={19} />
               </button>
             )}
           </div>
 
-          {/* =================================================
-              DESKTOP LOCATION
-          ================================================= */}
           <div className="hidden sm:block">
             <LocationSelector />
           </div>
 
-          {/* =================================================
-              PROFILE
-          ================================================= */}
           {isAuthenticated ? (
-            <div className="relative">
-
+            <div className="relative" ref={profileRef}>
               <button
                 type="button"
-                onClick={() =>
-                  setProfileOpen((v) => !v)
-                }
-                className="
-                  flex
-                  items-center
-                  gap-2
-                  rounded-full
-                  border
-                  border-white/10
-                  bg-white/[.05]
-                  p-1.5
-                  pr-2.5
-                  transition
-                  hover:border-cyan-400/30
-                "
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+                aria-label="Account menu"
+                onClick={() => setProfileOpen((value) => !value)}
+                className={`flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-1 pr-2 transition hover:border-[var(--brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+                  profileOpen ? "border-[var(--brand)]" : ""
+                }`}
               >
-                <span
-                  className="
-                    grid
-                    h-9
-                    w-9
-                    place-items-center
-                    rounded-full
-                    bg-gradient-to-br
-                    from-cyan-300
-                    to-blue-600
-                    text-black
-                  "
-                >
-                  <User size={18} />
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 text-[#031015]">
+                  <User size={16} />
                 </span>
-
-                <span
-                  className="
-                    hidden
-                    max-w-24
-                    truncate
-                    text-sm
-                    font-medium
-                    sm:block
-                  "
-                >
+                <span className="hidden max-w-24 truncate text-sm font-medium text-[var(--text-primary)] sm:block">
                   {user?.name || "Account"}
                 </span>
-
                 <ChevronDown
                   size={14}
-                  className={`
-                    text-white/45
-                    transition
-                    ${
-                      profileOpen
-                        ? "rotate-180"
-                        : ""
-                    }
-                  `}
+                  className={`text-[var(--text-muted)] transition-transform ${
+                    profileOpen ? "rotate-180" : ""
+                  }`}
                 />
               </button>
 
-              {/* =================================================
-                  PROFILE DROPDOWN
-              ================================================= */}
               {profileOpen && (
                 <div
-                  className="
-                    absolute
-                    right-0
-                    top-[calc(100%+10px)]
-                    w-64
-                    overflow-hidden
-                    rounded-2xl
-                    border
-                    border-white/10
-                    bg-[#0d1119]/95
-                    shadow-2xl
-                    backdrop-blur-xl
-                    animate-cine-scale
-                  "
+                  role="menu"
+                  className="cine-popover absolute right-0 top-[calc(100%+10px)] z-50 w-64 animate-cine-scale rounded-xl border p-1.5"
                 >
-                  <div
-                    className="
-                      border-b
-                      border-white/10
-                      p-4
-                    "
-                  >
-                    <p className="truncate font-semibold">
+                  <div className="border-b border-[var(--border)] px-3 py-3">
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
                       {user?.name}
                     </p>
-
-                    <p className="truncate text-xs text-white/40">
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                       {user?.email}
                     </p>
-
-                    <span
-                      className="
-                        mt-2
-                        inline-block
-                        rounded-full
-                        bg-cyan-400/10
-                        px-2.5
-                        py-1
-                        text-[10px]
-                        font-semibold
-                        uppercase
-                        tracking-wider
-                        text-cyan-300
-                      "
-                    >
+                    <span className="mt-2 inline-block rounded-md bg-[var(--brand-subtle)] px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--brand)]">
                       {user?.role || "USER"}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate("/My-Bookings")
-                    }
-                    className="
-                      flex
-                      w-full
-                      items-center
-                      gap-3
-                      px-4
-                      py-3.5
-                      text-sm
-                      text-white/75
-                      hover:bg-white/[.06]
-                      hover:text-white
-                    "
-                  >
-                    <Ticket size={17} />
-                    My Bookings
-                  </button>
+                  <div className="py-1">
+                    <MenuItem icon={Ticket} label="My Bookings" onClick={() => navigate("/My-Bookings")} />
+                    {user?.role === "THEATRE_OWNER" && (
+                      <MenuItem
+                        icon={Building2}
+                        label="Theatre Verification"
+                        onClick={() => navigate("/theatre-verification")}
+                      />
+                    )}
+                    {user?.role === "ADMIN" && (
+                      <MenuItem icon={User} label="Admin Dashboard" onClick={() => navigate("/admin")} />
+                    )}
+                    {(user?.role === "STAFF" || user?.role === "ADMIN") && (
+                      <MenuItem icon={ScanLine} label="Ticket Scanner" onClick={() => navigate("/staff/scanner")} />
+                    )}
+                  </div>
 
-                  {user?.role === "THEATRE_OWNER" && (
-  <button
-    type="button"
-    onClick={() => navigate("/theatre-verification")}
-    className="
-      flex
-      w-full
-      items-center
-      gap-3
-      px-4
-      py-3.5
-      text-sm
-      text-white/75
-      hover:bg-white/[.06]
-      hover:text-white
-    "
-  >
-    <Building2 size={17} />
-    Theatre Verification
-  </button>
-)}
-
-                  {user?.role === "ADMIN" && (
+                  <div className="border-t border-[var(--border)] pt-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        navigate("/admin")
-                      }
-                      className="
-                        flex
-                        w-full
-                        items-center
-                        gap-3
-                        px-4
-                        py-3.5
-                        text-sm
-                        text-white/75
-                        hover:bg-white/[.06]
-                        hover:text-white
-                      "
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--error)] transition hover:bg-[var(--danger-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
                     >
-                      <User size={17} />
-                      Admin Dashboard
+                      <LogOut size={16} />
+                      Logout
                     </button>
-                  )}
-
-                  {(user?.role === "STAFF" ||
-                    user?.role === "ADMIN") && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate("/staff/scanner")
-                      }
-                      className="
-                        flex
-                        w-full
-                        items-center
-                        gap-3
-                        px-4
-                        py-3.5
-                        text-sm
-                        text-white/75
-                        hover:bg-white/[.06]
-                        hover:text-white
-                      "
-                    >
-                      <ScanLine size={17} />
-                      Ticket Scanner
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="
-                      flex
-                      w-full
-                      items-center
-                      gap-3
-                      border-t
-                      border-white/10
-                      px-4
-                      py-3.5
-                      text-sm
-                      text-red-300
-                      hover:bg-red-500/10
-                    "
-                  >
-                    <LogOut size={17} />
-                    Logout
-                  </button>
+                  </div>
                 </div>
               )}
             </div>
           ) : (
-            /* =================================================
-               DESKTOP LOGIN / SIGNUP
-            ================================================= */
-            <div
-              className="
-                hidden
-                items-center
-                gap-2
-                sm:flex
-              "
-            >
+            <div className="hidden items-center gap-2 sm:flex">
               <Link
                 to="/login"
-                className="
-                  rounded-full
-                  border
-                  border-white/15
-                  px-4
-                  py-2
-                  text-sm
-                  text-white/80
-                  transition
-                  hover:border-cyan-400/40
-                  hover:text-white
-                "
+                className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 Login
               </Link>
-
               <Link
                 to="/signup"
-                className="
-                  rounded-full
-                  bg-cyan-400
-                  px-4
-                  py-2
-                  text-sm
-                  font-semibold
-                  text-slate-950
-                  transition
-                  hover:bg-cyan-300
-                  hover:shadow-[0_0_25px_rgba(18,207,232,.2)]
-                "
+                className="rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-[#031015] transition hover:bg-[var(--brand-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 Sign Up
               </Link>
             </div>
           )}
 
-          {/* MOBILE THEME TOGGLE */}
-          <ThemeToggle className="sm:hidden" />
+          <div className="sm:hidden">
+            <ThemeToggle />
+          </div>
 
-          {/* =================================================
-              MOBILE MENU BUTTON
-          ================================================= */}
           <button
             type="button"
-            onClick={() =>
-              setMobileOpen((v) => !v)
-            }
-            className="
-              grid
-              h-10
-              w-10
-              place-items-center
-              rounded-full
-              border
-              border-white/10
-              text-white
-              transition
-              hover:border-cyan-400/30
-              hover:text-cyan-300
-              lg:hidden
-            "
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            onClick={() => {
+              setProfileOpen(false);
+              setMobileOpen((value) => !value);
+            }}
+            className="cine-icon-button grid h-10 w-10 place-items-center rounded-xl lg:hidden"
           >
-            {mobileOpen ? (
-              <X size={21} />
-            ) : (
-              <Menu size={21} />
-            )}
+            {mobileOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
         </div>
       </div>
 
-      {/* =====================================================
-          MOBILE MENU
-      ===================================================== */}
       {mobileOpen && (
-        <div
-          className="
-            mx-auto
-            mt-2
-            max-w-[1440px]
-            rounded-2xl
-            border
-            border-white/10
-            bg-[#090c12]/95
-            p-4
-            shadow-2xl
-            backdrop-blur-xl
-            animate-cine-scale
-
-            max-md:px-4
-            max-md:py-4
-          "
+        <nav
+          aria-label="Mobile navigation"
+          className="mx-auto mt-2 max-w-[1440px] animate-cine-scale rounded-xl border border-[var(--border)] bg-[var(--elevated)] p-3 shadow-xl"
         >
-
-          {/* =================================================
-              MOBILE LOCATION
-          ================================================= */}
-          <div
-            className="
-              mb-4
-              flex
-              justify-center
-              sm:hidden
-            "
-          >
+          <div className="mb-3 flex justify-center sm:hidden">
             <LocationSelector />
           </div>
 
-          {/* =================================================
-              MOBILE NAVIGATION
-          ================================================= */}
-          <div className="grid gap-1">
+          <form onSubmit={submitSearch} className="mb-3 flex gap-2 sm:hidden">
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search movies..."
+              aria-label="Search movies"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input)] px-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--brand)]"
+            />
+            <button
+              type="submit"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--brand)] text-[#031015]"
+              aria-label="Submit search"
+            >
+              <Search size={17} />
+            </button>
+          </form>
 
+          <div className="grid gap-1">
             {links.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 className={({ isActive }) =>
-                  `
-                    flex
-                    w-full
-                    items-center
-                    justify-center
-                    gap-3
-                    rounded-xl
-                    px-4
-                    py-3.5
-                    text-center
-                    text-[15px]
-                    font-medium
-                    transition
-
-                    ${
-                      isActive
-                        ? "bg-white/[.07] text-cyan-300"
-                        : "text-white/70 hover:bg-white/[.06] hover:text-white"
-                    }
-                  `
+                  `flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition ${
+                    isActive
+                      ? "bg-[var(--brand-subtle)] text-[var(--brand)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text-primary)]"
+                  }`
                 }
               >
-                {Icon ? (
-                  <Icon
-                    size={18}
-                    strokeWidth={1.8}
-                    className="shrink-0"
-                  />
-                ) : null}
-
+                {Icon ? <Icon size={18} strokeWidth={1.8} className="shrink-0" /> : null}
                 <span>{label}</span>
               </NavLink>
             ))}
-
           </div>
 
-          {/* =================================================
-              MOBILE LOGIN / SIGNUP
-          ================================================= */}
-          {!isAuthenticated && (
-            <div
-              className="
-                mt-4
-                grid
-                grid-cols-2
-                gap-2
-                border-t
-                border-white/10
-                pt-4
-              "
-            >
+          {!isAuthenticated ? (
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--border)] pt-3">
               <Link
                 to="/login"
-                className="
-                  flex
-                  items-center
-                  justify-center
-                  rounded-xl
-                  border
-                  border-white/10
-                  py-3
-                  text-center
-                  text-sm
-                  transition
-                  hover:bg-white/[.05]
-                "
+                className="rounded-lg border border-[var(--border)] py-2.5 text-center text-sm text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
               >
                 Login
               </Link>
-
               <Link
                 to="/signup"
-                className="
-                  flex
-                  items-center
-                  justify-center
-                  rounded-xl
-                  bg-cyan-400
-                  py-3
-                  text-center
-                  text-sm
-                  font-semibold
-                  text-black
-                  transition
-                  hover:bg-cyan-300
-                "
+                className="rounded-lg bg-[var(--brand)] py-2.5 text-center text-sm font-semibold text-[#031015] transition hover:bg-[var(--brand-hover)]"
               >
                 Sign Up
               </Link>
             </div>
-          )}
-
-          {/* =================================================
-              MOBILE LOGOUT
-          ================================================= */}
-          {isAuthenticated && (
+          ) : (
             <button
               type="button"
               onClick={handleLogout}
-              className="
-                mt-4
-                flex
-                w-full
-                items-center
-                justify-center
-                gap-2
-                rounded-xl
-                border
-                border-red-400/10
-                bg-red-500/10
-                py-3.5
-                text-center
-                text-sm
-                text-red-300
-                transition
-                hover:bg-red-500/15
-              "
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border)] py-2.5 text-sm text-[var(--error)] transition hover:bg-[var(--danger-soft)]"
             >
-              <LogOut size={17} />
-
+              <LogOut size={16} />
               Logout
             </button>
           )}
-        </div>
+        </nav>
       )}
     </header>
+  );
+}
+
+function MenuItem({ icon: Icon, label, onClick }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--text-secondary)] transition hover:bg-[var(--hover)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+    >
+      <Icon size={16} className="text-[var(--text-muted)]" />
+      {label}
+    </button>
   );
 }

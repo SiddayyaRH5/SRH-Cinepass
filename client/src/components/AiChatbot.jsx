@@ -174,22 +174,22 @@ export default function AiChatbot() {
   const launcherLabel = open ? "Close AI assistant" : "Open AI assistant";
 
   return (
-    <div data-testid="ai-chatbot" className="fixed bottom-5 right-4 z-[70] flex flex-col items-end gap-3 sm:bottom-7 sm:right-7">
+    <div data-testid="ai-chatbot" className="cine-chat-dock">
       {open && (
         <section
           role="dialog"
           aria-label="SRH CinePass AI assistant"
-          className="animate-cine-scale flex h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-primary/25 bg-[#080b10]/95 shadow-2xl shadow-primary/10 backdrop-blur-xl"
+          className="animate-cine-scale flex h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--elevated)] shadow-2xl shadow-[color-mix(in_srgb,var(--brand)_12%,transparent)] backdrop-blur-xl"
         >
-          <header className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-primary/15 to-transparent px-4 py-3">
+          <header className="flex items-center justify-between border-b border-[var(--border)] bg-gradient-to-r from-[var(--brand-subtle)] to-transparent px-4 py-3">
             <div className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/15 text-primary">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--brand-subtle)] text-[var(--brand)]">
                 <Bot size={18} />
               </span>
               <div>
                 <p className="text-sm font-semibold">CinePass Assistant</p>
-                <p className="flex items-center gap-1 text-[10px] text-white/45">
-                  <Sparkles size={10} className="text-primary" /> AI powered · here to help
+                <p className="flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
+                  <Sparkles size={10} className="text-[var(--brand)]" /> AI powered · here to help
                 </p>
               </div>
             </div>
@@ -198,7 +198,7 @@ export default function AiChatbot() {
                 type="button"
                 aria-label="Clear conversation"
                 onClick={clearConversation}
-                className="grid h-8 w-8 place-items-center rounded-full text-white/50 transition hover:bg-white/[.06] hover:text-white"
+                className="grid h-8 w-8 place-items-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text-primary)]"
               >
                 <Trash2 size={15} />
               </button>
@@ -206,7 +206,7 @@ export default function AiChatbot() {
                 type="button"
                 aria-label="Close assistant"
                 onClick={() => setOpen(false)}
-                className="grid h-8 w-8 place-items-center rounded-full text-white/50 transition hover:bg-white/[.06] hover:text-white"
+                className="grid h-8 w-8 place-items-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--hover)] hover:text-[var(--text-primary)]"
               >
                 <X size={17} />
               </button>
@@ -214,13 +214,13 @@ export default function AiChatbot() {
           </header>
 
           <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-            <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-white/[.05] px-4 py-3 text-sm leading-6 text-white/80">
+            <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-[var(--surface-soft)] px-4 py-3 text-sm leading-6 text-[var(--text-secondary)]">
               {GREETING}
             </div>
 
             {messages.length === 0 && (
               <div className="pt-1">
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-white/35">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--text-muted)]">
                   Suggested questions
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -229,7 +229,7 @@ export default function AiChatbot() {
                       key={question}
                       type="button"
                       onClick={() => sendMessage(question)}
-                      className="rounded-full border border-white/10 bg-white/[.02] px-3 py-1.5 text-left text-[11px] text-white/65 transition hover:border-primary/40 hover:text-primary"
+                      className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-1.5 text-left text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
                     >
                       {question}
                     </button>
@@ -246,14 +246,14 @@ export default function AiChatbot() {
                   <div
                     className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 ${
                       isUser
-                        ? "rounded-tr-sm bg-primary/15 text-cyan-50"
+                        ? "rounded-tr-sm bg-[var(--brand-subtle)] text-cyan-50"
                         : isError
                           ? "rounded-tl-sm border border-rose-400/25 bg-rose-400/[.07] text-rose-100"
-                          : "rounded-tl-sm bg-white/[.05] text-white/80"
+                          : "rounded-tl-sm bg-[var(--surface-soft)] text-[var(--text-secondary)]"
                     }`}
                   >
                     {message.content}
-                    <span className="mt-1 flex items-center justify-end gap-1 text-[9px] text-white/30">
+                    <span className="mt-1 flex items-center justify-end gap-1 text-[9px] text-[var(--text-muted)]">
                       <Clock3 size={9} /> {formatTime(message.createdAt)}
                     </span>
                   </div>
@@ -262,22 +262,22 @@ export default function AiChatbot() {
             })}
 
             {chatMutation.isPending && (
-              <div className="flex items-center gap-2 text-xs text-white/45" aria-live="polite">
-                <Loader2 size={14} className="animate-spin text-primary" /> CinePass is typing…
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]" aria-live="polite">
+                <Loader2 size={14} className="animate-spin text-[var(--brand)]" /> CinePass is typing…
               </div>
             )}
 
             {handoff && (
               <form
-                className="space-y-2 rounded-2xl border border-primary/25 bg-primary/[.05] p-3"
+                className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--brand-subtle)] p-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const description = handoffForm.description.trim();
                   if (description) handoffMutation.mutate(description);
                 }}
               >
-                <p className="text-xs font-semibold text-primary">Talk to Customer Support</p>
-                <label className="block text-[10px] text-white/50" htmlFor="chatbot-handoff-category">
+                <p className="text-xs font-semibold text-[var(--brand)]">Talk to Customer Support</p>
+                <label className="block text-[10px] text-[var(--text-muted)]" htmlFor="chatbot-handoff-category">
                   Category
                 </label>
                 <select
@@ -286,7 +286,7 @@ export default function AiChatbot() {
                   onChange={(event) =>
                     setHandoffForm((previous) => ({ ...previous, category: event.target.value }))
                   }
-                  className="w-full rounded-lg border border-white/10 bg-[#0d1017] px-2 py-1.5 text-xs"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--input)] px-2 py-1.5 text-xs"
                 >
                   <option value="BOOKING">Booking Issue</option>
                   <option value="PAYMENT">Payment Issue</option>
@@ -297,7 +297,7 @@ export default function AiChatbot() {
                   <option value="TECHNICAL">Technical Issue</option>
                   <option value="OTHER">Other</option>
                 </select>
-                <label className="block text-[10px] text-white/50" htmlFor="chatbot-handoff-description">
+                <label className="block text-[10px] text-[var(--text-muted)]" htmlFor="chatbot-handoff-description">
                   Briefly describe your issue
                 </label>
                 <textarea
@@ -310,20 +310,20 @@ export default function AiChatbot() {
                   rows={3}
                   maxLength={4000}
                   required
-                  className="w-full resize-none rounded-lg border border-white/10 bg-white/[.04] px-2 py-1.5 text-xs"
+                  className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2 py-1.5 text-xs"
                 />
                 <div className="flex gap-2">
                   <button
                     type="submit"
                     disabled={handoffMutation.isPending || !handoffForm.description.trim()}
-                    className="rounded-full bg-primary px-4 py-1.5 text-[11px] font-semibold text-ink disabled:opacity-50"
+                    className="rounded-full bg-[var(--brand)] px-4 py-1.5 text-[11px] font-semibold text-[#031015] disabled:opacity-50"
                   >
                     {handoffMutation.isPending ? "Creating…" : "Create ticket"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setHandoff(false)}
-                    className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-white/60"
+                    className="rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)]"
                   >
                     Cancel
                   </button>
@@ -345,14 +345,14 @@ export default function AiChatbot() {
                     },
                   ]);
                 }}
-                className="rounded-full border border-primary/30 px-3 py-1.5 text-[11px] text-primary transition hover:bg-primary/10"
+                className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--brand)] transition hover:bg-[var(--brand-subtle)]"
               >
                 Talk to Customer Support
               </button>
               <Link
                 to="/support/tickets"
                 onClick={() => setOpen(false)}
-                className="rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-white/55 hover:text-white"
+                className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 Track my tickets
               </Link>
@@ -360,7 +360,7 @@ export default function AiChatbot() {
           </div>
 
           <form
-            className="flex items-center gap-2 border-t border-white/10 bg-white/[.015] p-3"
+            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--surface-soft)] p-3"
             onSubmit={(event) => {
               event.preventDefault();
               sendMessage(input);
@@ -372,13 +372,13 @@ export default function AiChatbot() {
               onChange={(event) => setInput(event.target.value)}
               maxLength={2000}
               placeholder={isAuthenticated ? "Ask me anything…" : "Sign in to chat…"}
-              className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[.04] px-3.5 py-2 text-sm outline-none focus:border-primary/50"
+              className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-2 text-sm outline-none focus:border-[var(--brand)]"
             />
             <button
               type="submit"
               aria-label="Send message"
               disabled={chatMutation.isPending || !input.trim()}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-ink transition hover:bg-primary-dull disabled:opacity-50"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-[#031015] transition hover:bg-[var(--brand-hover)] disabled:opacity-50"
             >
               <Send size={15} />
             </button>
@@ -392,7 +392,7 @@ export default function AiChatbot() {
         aria-label={launcherLabel}
         aria-expanded={open}
         onClick={() => setOpen((previous) => !previous)}
-        className="group flex h-14 items-center gap-2 rounded-full border border-primary/30 bg-primary px-4 text-ink shadow-lg shadow-primary/25 transition hover:scale-[1.03] hover:bg-primary-dull sm:h-14 sm:px-5"
+        className="group flex h-12 items-center gap-2 rounded-xl border border-[var(--brand)] bg-[var(--brand)] px-3.5 text-[#031015] shadow-lg shadow-[color-mix(in_srgb,var(--brand)_22%,transparent)] transition hover:-translate-y-0.5 hover:bg-[var(--brand-hover)] sm:h-12 sm:px-4"
       >
         {open ? <ChevronDown size={20} /> : <MessageCircle size={20} />}
         <span className="hidden text-sm font-semibold sm:inline">

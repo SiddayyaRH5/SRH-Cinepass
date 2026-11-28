@@ -79,7 +79,7 @@ export default function Home() {
   const poster = hero?.backdropUrl || hero?.posterUrl;
 
   return (
-    <main className="min-h-screen bg-[#05070b]">
+    <main className="min-h-screen bg-[var(--page)]">
 
       {/* =========================================================
           HERO
@@ -90,9 +90,8 @@ export default function Home() {
           cine-dark-hero
           relative
           overflow-hidden
-          pt-[115px]
-          sm:pt-[120px]
-          lg:pt-[125px]
+          pt-[var(--cine-nav-offset)]
+          pb-16
         "
       >
 
