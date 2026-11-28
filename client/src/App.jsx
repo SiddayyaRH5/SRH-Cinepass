@@ -49,6 +49,7 @@ const TheatreVerificationAdmin = React.lazy(() => import("./pages/Admin/TheatreV
 const StaffManagement = React.lazy(() => import("./pages/Admin/StaffManagement"));
 const Automation = React.lazy(() => import("./pages/Admin/Automation"));
 const SupportManagement = React.lazy(() => import("./pages/Admin/SupportManagement"));
+const AdminRefunds = React.lazy(() => import("./pages/Admin/Refunds"));
 
 import { LocationProvider } from "./lib/LocationContext";
 import { useAuth } from "./context/AuthContext";
@@ -409,6 +410,11 @@ function Shell() {
             element={<SupportManagement />}
           />
 
+          <Route
+            path="refunds"
+            element={<AdminRefunds />}
+          />
+
         </Route>
 
 
@@ -513,9 +519,9 @@ export default function App() {
           duration: 3500,
 
           style: {
-            background: "#111722",
-            color: "#fff",
-            border: "1px solid rgba(255,255,255,.1)",
+            background: "var(--elevated)",
+            color: "var(--text-primary)",
+            border: "1px solid var(--border)",
             borderRadius: "14px",
           },
         }}

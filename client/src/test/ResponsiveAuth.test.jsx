@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import AuthExperience from "../components/AuthExperience";
 import AuthLayout from "../components/AuthLayout";
 import { AuthProvider } from "../context/AuthContext";
+import { ThemeProvider } from "../context/ThemeContext";
 import Login from "../pages/Login";
 import Signup from "../pages/Signup";
 
@@ -14,11 +15,13 @@ const SLIDES = ["Welcome back to CinePass.", "Continue your movie journey."];
 function renderPage(component) {
   return render(
     <AuthProvider>
-      <MemoryRouter>
-        <AuthLayout mode="login">
-          {component}
-        </AuthLayout>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <AuthLayout mode="login">
+            {component}
+          </AuthLayout>
+        </MemoryRouter>
+      </ThemeProvider>
     </AuthProvider>
   );
 }

@@ -1,5 +1,30 @@
 import { apiFetch } from "./api";
 
+// CANCELLATION / REFUNDS
+export const getCancellationPreview = (bookingId, ticketIds = []) => {
+  const query = ticketIds.length
+    ? `?${ticketIds.map((id) => `ticketIds=${id}`).join("&")}`
+    : "";
+  return apiFetch(`/api/bookings/${bookingId}/cancellation-preview${query}`);
+};
+
+export const cancelBookingTickets = (bookingId, payload, idempotencyKey) =>
+  apiFetch(`/api/bookings/${bookingId}/cancel`, {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+  });
+
+export const getBookingRefund = (bookingId) =>
+  apiFetch(`/api/bookings/${bookingId}/refund`);
+
+// ADMIN REFUNDS
+export const getAdminRefunds = (status = "") =>
+  apiFetch(`/api/admin/refunds${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+
+export const reconcileAdminRefund = (id) =>
+  apiFetch(`/api/admin/refunds/${id}/reconcile`, { method: "POST" });
+
 // CUSTOMER SUPPORT
 export const createSupportTicket = (payload) =>
   apiFetch("/api/support/tickets", {

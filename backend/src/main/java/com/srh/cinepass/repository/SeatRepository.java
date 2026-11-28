@@ -21,6 +21,8 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     // Get all seats belonging to a show.
     List<Seat> findByShowId(Long showId);
 
+    Optional<Seat> findByShowIdAndSeatNumber(Long showId, String seatNumber);
+
     // Get seats in a consistent order for the seat layout.
     List<Seat> findByShowIdOrderByIdAsc(Long showId);
 

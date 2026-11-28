@@ -256,18 +256,21 @@ class TicketIssuanceTests extends TicketTestSupport {
         User staff = createUser("Double Staff", "STAFF");
         Movie movie = createMovie("Heat");
         Show show = createShow(movie, showTimeWithinAdmissionWindow());
-        Ticket ticket = issueTicket(createConfirmedBooking(customer, show));
+        Booking booking = createConfirmedBooking(customer, show);
+        Ticket ticket = issueTicket(booking);
+        String seat = booking.getSeatNumbers().get(0);
 
-        TicketVerificationResponse first = verificationService.verify(
-                ticket.getVerificationToken(),
-                staff);
-        TicketVerificationResponse second = verificationService.verify(
-                ticket.getVerificationToken(),
-                staff);
+        TicketVerificationResponse first = verificationService.admitSeat(
+                ticket.getVerificationToken(), seat, null, staff);
+        TicketVerificationResponse second = verificationService.admitSeat(
+                ticket.getVerificationToken(), seat, null, staff);
 
-        assertThat(first.result()).isEqualTo(VerificationResult.VALID.name());
+        assertThat(first.result()).isEqualTo(VerificationResult.ADMITTED.name());
         assertThat(second.result()).isEqualTo(VerificationResult.ALREADY_USED.name());
-        assertThat(second.message()).isEqualTo("Ticket Already Used");
+        assertThat(second.message()).contains("already admitted");
+        // Only the selected seat was admitted; the other seat stays valid.
+        assertThat(tickets.findById(ticket.getId()).orElseThrow().getStatus())
+                .isEqualTo(TicketStatus.BOOKED);
     }
 
     @Test

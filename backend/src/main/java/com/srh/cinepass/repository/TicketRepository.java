@@ -17,6 +17,19 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findByBookingId(Long bookingId);
 
+    /** Non-locking lookup used to discover the booking before taking row locks. */
+    Optional<Ticket> findByVerificationToken(String verificationToken);
+
+    List<Ticket> findAllByBookingId(Long bookingId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Ticket t WHERE t.id = :id")
+    Optional<Ticket> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Ticket t WHERE t.booking.id = :bookingId")
+    List<Ticket> findAllByBookingIdForUpdate(@Param("bookingId") Long bookingId);
+
     boolean existsByBookingId(Long bookingId);
 
     boolean existsByVerificationToken(String verificationToken);

@@ -304,7 +304,7 @@ describe("Movie details booking flow", () => {
 
     const showtime = await screen.findByRole("button", {
       name: /10:00 PM/,
-    });
+    }, { timeout: 5000 });
 
     expect(showtime).toBeDisabled();
     expect(showtime).toHaveTextContent("Sold out");

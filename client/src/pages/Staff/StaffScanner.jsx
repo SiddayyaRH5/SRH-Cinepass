@@ -24,6 +24,7 @@ import {
   formatTime,
 } from "../../lib/formatters";
 import {
+  admitTicketSeat,
   isWellFormedTicketToken,
   verifyTicket,
 } from "../../lib/tickets";
@@ -76,8 +77,23 @@ function cameraErrorMessage(error) {
   return "The camera could not be started. Check browser permission and try again, or use manual entry.";
 }
 
+function seatViews(result) {
+  if (Array.isArray(result?.seats) && result.seats.length) return result.seats;
+  return (result?.seatNumbers || []).map((seatNumber) => ({
+    seatNumber,
+    status: "ACTIVE",
+    admittedAt: null,
+  }));
+}
+
 const RESULT_TONES = {
   VALID: {
+    card: "border-emerald-400/30 bg-emerald-400/[.08]",
+    icon: "text-emerald-300",
+    title: "text-emerald-200",
+    Icon: CheckCircle2,
+  },
+  ADMITTED: {
     card: "border-emerald-400/30 bg-emerald-400/[.08]",
     icon: "text-emerald-300",
     title: "text-emerald-200",
@@ -146,6 +162,10 @@ export default function StaffScanner() {
   const [manualToken, setManualToken] = React.useState("");
   const [result, setResult] = React.useState(null);
   const [processing, setProcessing] = React.useState(false);
+  const [verificationToken, setVerificationToken] = React.useState("");
+  const [selectedSeat, setSelectedSeat] = React.useState("");
+  const [admitting, setAdmitting] = React.useState(false);
+  const [admissionError, setAdmissionError] = React.useState("");
 
   const stopScanner = React.useCallback(async () => {
     const scanner = scannerRef.current;
@@ -233,12 +253,15 @@ export default function StaffScanner() {
       processingRef.current = true;
       setProcessing(true);
       setResult(null);
+      setSelectedSeat("");
+      setAdmissionError("");
 
       try {
         const data = await verifyTicket(token);
 
         if (mountedRef.current) {
           setResult(data);
+          setVerificationToken(token);
         }
 
         pauseScanner();
@@ -271,6 +294,37 @@ export default function StaffScanner() {
     },
     [pauseScanner]
   );
+
+  const confirmAdmission = React.useCallback(async () => {
+    if (!verificationToken || !selectedSeat || admitting) return;
+
+    setAdmitting(true);
+    setAdmissionError("");
+
+    const requestId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`;
+
+    try {
+      const data = await admitTicketSeat(verificationToken, selectedSeat, requestId);
+
+      if (mountedRef.current) {
+        setResult(data);
+        setSelectedSeat("");
+      }
+    } catch (error) {
+      if (mountedRef.current) {
+        setAdmissionError(
+          error.status === 429
+            ? "Too many admission attempts. Please wait a moment and retry."
+            : error.message || "Admission could not be confirmed. Retry safely."
+        );
+      }
+    } finally {
+      if (mountedRef.current) setAdmitting(false);
+    }
+  }, [admitting, selectedSeat, verificationToken]);
 
   const startScanner = React.useCallback(async () => {
     if (scannerRef.current || cameraState === "starting") return;
@@ -624,8 +678,10 @@ export default function StaffScanner() {
                       icon={Users}
                       label="Seats"
                       value={
-                        result.seatNumbers?.length
-                          ? result.seatNumbers.join(", ")
+                        seatViews(result).length
+                          ? seatViews(result)
+                              .map((seat) => `${seat.seatNumber} (${seat.status})`)
+                              .join(", ")
                           : null
                       }
                     />
@@ -661,9 +717,59 @@ export default function StaffScanner() {
                 )}
 
                 {result.result === "VALID" && (
-                  <div className="mt-5 rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-xs leading-5 text-emerald-100/80">
-                    Admission recorded atomically. This ticket cannot be used
-                    again.
+                  <div className="mt-5 rounded-xl border border-white/10 bg-white/[.02] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-white/45">
+                      Select one seat to admit
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {seatViews(result).map((seat) => {
+                        const eligible = seat.status === "ACTIVE";
+                        const active = selectedSeat === seat.seatNumber;
+
+                        return (
+                          <button
+                            key={seat.seatNumber}
+                            type="button"
+                            disabled={!eligible || admitting}
+                            aria-pressed={active}
+                            aria-label={`Admit seat ${seat.seatNumber} (${seat.status})`}
+                            onClick={() => setSelectedSeat(seat.seatNumber)}
+                            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                              !eligible
+                                ? seat.status === "CANCELLED"
+                                  ? "border-red-400/30 bg-red-400/10 text-red-200/70 line-through"
+                                  : "border-amber-400/20 bg-amber-400/10 text-amber-200/70"
+                                : active
+                                  ? "border-cyan-300 bg-cyan-300 text-slate-950"
+                                  : "border-white/15 text-white/70 hover:border-cyan-300/40"
+                            }`}
+                          >
+                            {seat.seatNumber} · {seat.status.toLowerCase()}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {admissionError && (
+                      <p role="alert" className="mt-3 text-xs text-red-200">
+                        {admissionError}
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={confirmAdmission}
+                      disabled={!selectedSeat || admitting}
+                      className="mt-4 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:opacity-50"
+                    >
+                      {admitting ? "Confirming admission…" : "Confirm admission"}
+                    </button>
+
+                    <p className="mt-2 text-[11px] leading-4 text-white/35">
+                      Only the selected seat is admitted. Cancelled and used
+                      seats are rejected by the server.
+                    </p>
                   </div>
                 )}
               </div>
@@ -676,8 +782,9 @@ export default function StaffScanner() {
                 </p>
 
                 <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-white/30">
-                  Scan a QR code or enter a token manually. A green result is
-                  shown only after the server marks the ticket as USED.
+                  Scan a QR code or enter a token manually, then select the
+                  single seat being admitted. Every admission is verified by
+                  the server.
                 </p>
               </div>
             )}

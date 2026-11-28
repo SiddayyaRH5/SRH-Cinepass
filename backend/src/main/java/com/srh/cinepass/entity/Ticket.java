@@ -60,6 +60,15 @@ public class Ticket {
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
+    @Column(name = "allocated_amount_paise")
+    private Long allocatedAmountPaise;
+
+    @Column(name = "cancellation_id")
+    private Long cancellationId;
+
+    @Column(name = "seat_number", length = 20)
+    private String seatNumber;
+
     /** Guards against lost updates even if a database lock is not honoured. */
     @Version
     @Column(nullable = false)
@@ -145,6 +154,30 @@ public class Ticket {
 
     public void setCancelledAt(LocalDateTime cancelledAt) {
         this.cancelledAt = cancelledAt;
+    }
+
+    public Long getAllocatedAmountPaise() {
+        return allocatedAmountPaise;
+    }
+
+    public void setAllocatedAmountPaise(Long allocatedAmountPaise) {
+        this.allocatedAmountPaise = allocatedAmountPaise;
+    }
+
+    public Long getCancellationId() {
+        return cancellationId;
+    }
+
+    public void setCancellationId(Long cancellationId) {
+        this.cancellationId = cancellationId;
+    }
+
+    public String getSeatNumber() {
+        return seatNumber;
+    }
+
+    public void setSeatNumber(String seatNumber) {
+        this.seatNumber = seatNumber;
     }
 
     public Long getVersion() {

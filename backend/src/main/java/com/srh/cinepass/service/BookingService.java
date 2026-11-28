@@ -14,6 +14,8 @@ import com.srh.cinepass.service.RewardService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -324,6 +326,23 @@ public class BookingService {
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Booking for this order was not found"));
 
+                LocalDateTime now = LocalDateTime.now(clock);
+
+                /*
+                 * A cancelled booking must never be resurrected by a late or
+                 * duplicate payment webhook. Captured money is parked for
+                 * manual review instead of re-booking released seats.
+                 */
+                if (STATUS_CANCELLED.equals(booking.getStatus())
+                        && booking.getCancellationStatus() != null
+                        && !"NONE".equalsIgnoreCase(booking.getCancellationStatus())) {
+                        return markPaymentForManualReview(
+                                        booking,
+                                        paymentId,
+                                        "Payment captured after the booking was cancelled",
+                                        now);
+                }
+
                 // Make repeated verification requests safe.
                 if (STATUS_CONFIRMED.equals(booking.getStatus())) {
 
@@ -337,8 +356,6 @@ public class BookingService {
                 if (STATUS_PAYMENT_REVIEW.equals(booking.getStatus())) {
                         return booking;
                 }
-
-                LocalDateTime now = LocalDateTime.now(clock);
 
                 List<Seat> seats;
 
@@ -409,6 +426,12 @@ public class BookingService {
 
                 Booking saved = bookingRepository.saveAndFlush(booking);
 
+                long capturedPaise = BigDecimal.valueOf(saved.getTotalAmount())
+                        .multiply(BigDecimal.valueOf(100))
+                        .setScale(0, RoundingMode.HALF_UP)
+                        .longValueExact();
+                saved.setCapturedAmountPaise(capturedPaise);
+
                 // Consume any reserved reward points and credit earned points.
                 if (saved.getRewardRedemptionId() != null) {
                     rewardService.consumeReservedPoints(saved.getRewardRedemptionId());
@@ -421,6 +444,8 @@ public class BookingService {
                  * the idempotent payment-verification call can be retried.
                  */
                 ticketService.issueForConfirmedBooking(saved);
+                ticketService.allocatePaymentAndSeats(
+                        saved.getId(), capturedPaise, saved.getSeatNumbers());
 
                 return saved;
         }

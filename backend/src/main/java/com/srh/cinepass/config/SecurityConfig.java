@@ -224,7 +224,8 @@ public class SecurityConfig {
                                 "Authorization",
                                 "Content-Type",
                                 "Accept",
-                                "Origin"));
+                                "Origin",
+                                "Idempotency-Key"));
 
                 configuration.setExposedHeaders(List.of("Authorization"));
                 configuration.setAllowCredentials(true);

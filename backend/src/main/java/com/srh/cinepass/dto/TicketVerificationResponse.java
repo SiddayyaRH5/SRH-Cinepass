@@ -25,6 +25,8 @@ public record TicketVerificationResponse(
         String customerName,
         LocalDateTime verifiedAt,
         String verifiedBy,
-        String bookingStatus
+        String bookingStatus,
+        List<SeatAdmissionView> seats,
+        String selectedSeat
 ) {
 }

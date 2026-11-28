@@ -1,7 +1,9 @@
 package com.srh.cinepass.service;
 
+import com.srh.cinepass.dto.SeatAdmissionView;
 import com.srh.cinepass.dto.TicketResponse;
 import com.srh.cinepass.entity.Booking;
+import com.srh.cinepass.entity.BookingCancellationUnit;
 import com.srh.cinepass.entity.Ticket;
 import com.srh.cinepass.entity.TicketStatus;
 import com.srh.cinepass.entity.User;
@@ -9,6 +11,8 @@ import com.srh.cinepass.exception.TicketAccessDeniedException;
 import com.srh.cinepass.exception.TicketNotFoundException;
 import com.srh.cinepass.exception.TicketOperationException;
 import com.srh.cinepass.repository.BookingRepository;
+import com.srh.cinepass.repository.BookingCancellationUnitRepository;
+import com.srh.cinepass.repository.TicketAdmissionRepository;
 import com.srh.cinepass.repository.TicketRepository;
 import com.srh.cinepass.repository.UserRepository;
 import com.srh.cinepass.util.SeatLabels;
@@ -21,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class TicketService {
@@ -28,27 +33,36 @@ public class TicketService {
     private static final int MAX_TOKEN_GENERATION_ATTEMPTS = 5;
 
     private final TicketRepository ticketRepository;
+    private final TicketAdmissionRepository admissionRepository;
+    private final BookingCancellationUnitRepository cancellationUnitRepository;
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final SecureTicketTokenService tokenService;
     private final QrCodeService qrCodeService;
+    private final RefundCalculator refundCalculator;
     private final Clock clock;
     private final int admissionClosesMinutesAfter;
 
     public TicketService(
             TicketRepository ticketRepository,
+            TicketAdmissionRepository admissionRepository,
+            BookingCancellationUnitRepository cancellationUnitRepository,
             BookingRepository bookingRepository,
             UserRepository userRepository,
             SecureTicketTokenService tokenService,
             QrCodeService qrCodeService,
+            RefundCalculator refundCalculator,
             Clock clock,
             @Value("${app.tickets.admission-closes-minutes-after:30}") int admissionClosesMinutesAfter) {
 
         this.ticketRepository = ticketRepository;
+        this.admissionRepository = admissionRepository;
+        this.cancellationUnitRepository = cancellationUnitRepository;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
         this.tokenService = tokenService;
         this.qrCodeService = qrCodeService;
+        this.refundCalculator = refundCalculator;
         this.clock = clock;
         this.admissionClosesMinutesAfter = Math.max(0, admissionClosesMinutesAfter);
     }
@@ -103,6 +117,54 @@ public class TicketService {
         ticket.setCreatedAt(LocalDateTime.now(clock));
 
         return ticketRepository.saveAndFlush(ticket);
+    }
+
+    @Transactional
+    public void allocatePaymentAndSeats(
+            Long bookingId, long capturedAmountPaise, List<String> seatNumbers) {
+
+        if (capturedAmountPaise <= 0 || seatNumbers == null || seatNumbers.isEmpty()) {
+            return;
+        }
+        if (!cancellationUnitRepository.findAllByBookingId(bookingId).isEmpty()) {
+            return;
+        }
+
+        int count = seatNumbers.size();
+        long base = capturedAmountPaise / count;
+        long remainder = capturedAmountPaise % count;
+
+        List<Long> seatAmounts = new ArrayList<>(count);
+        List<BookingCancellationUnit> units = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            BookingCancellationUnit unit = new BookingCancellationUnit();
+            unit.setBookingId(bookingId);
+            unit.setSeatNumber(seatNumbers.get(i));
+            unit.setAllocatedAmountPaise(base + (i < remainder ? 1 : 0));
+            seatAmounts.add(unit.getAllocatedAmountPaise());
+            units.add(unit);
+        }
+
+        /* Distribute the booking ceiling once, at confirmation time. The stored
+         * per-seat amounts always sum to refundCalculator.refundableCeilingPaise(). */
+        List<Long> refundable = refundCalculator.allocateRefundPaise(seatAmounts, capturedAmountPaise);
+        for (int i = 0; i < count; i++) {
+            units.get(i).setRefundableAmountPaise(refundable.get(i));
+        }
+        cancellationUnitRepository.saveAllAndFlush(units);
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> remainingSeatNumbers(Long bookingId) {
+        List<BookingCancellationUnit> units =
+                cancellationUnitRepository.findAllByBookingId(bookingId);
+        if (units.isEmpty()) {
+            return null;
+        }
+        return units.stream()
+                .filter(unit -> "ACTIVE".equalsIgnoreCase(unit.getStatus()))
+                .map(BookingCancellationUnit::getSeatNumber)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -225,8 +287,13 @@ public class TicketService {
 
         List<String> seats = new ArrayList<>();
 
-        if (booking != null && booking.getSeatNumbers() != null) {
-            booking.getSeatNumbers()
+        List<String> effectiveSeats = booking != null && booking.getId() != null
+                ? remainingSeatNumbers(booking.getId()) : null;
+        List<String> sourceSeats = effectiveSeats != null
+                ? effectiveSeats : (booking != null ? booking.getSeatNumbers() : null);
+
+        if (sourceSeats != null) {
+            sourceSeats
                     .stream()
                     .map(SeatLabels::toDisplayLabel)
                     .forEach(seats::add);
@@ -252,7 +319,40 @@ public class TicketService {
                         : seats.size(),
                 booking != null ? booking.getBookingDate() : null,
                 ticket.getCreatedAt(),
-                ticket.getVerifiedAt());
+                ticket.getVerifiedAt(),
+                seatAdmissionViews(booking));
+    }
+
+    /** Full seat-status projection for customer ticket screens. */
+    private List<SeatAdmissionView> seatAdmissionViews(Booking booking) {
+        if (booking == null || booking.getId() == null) return List.of();
+
+        List<BookingCancellationUnit> units =
+                cancellationUnitRepository.findAllByBookingId(booking.getId());
+        var admissions = admissionRepository.findAllByBookingIdOrderByIdAsc(booking.getId());
+        List<SeatAdmissionView> views = new ArrayList<>();
+
+        if (units.isEmpty()) {
+            Set<String> legacy = booking.getSeatNumbers() == null
+                    ? Set.of() : new java.util.LinkedHashSet<>(booking.getSeatNumbers());
+            for (String seat : legacy) views.add(seatView(seat, "ACTIVE", admissions));
+            return views;
+        }
+        for (BookingCancellationUnit unit : units) {
+            views.add(seatView(unit.getSeatNumber(), unit.getStatus(), admissions));
+        }
+        return views;
+    }
+
+    private SeatAdmissionView seatView(
+            String seat, String unitStatus, List<com.srh.cinepass.entity.TicketAdmission> admissions) {
+        com.srh.cinepass.entity.TicketAdmission admitted = admissions.stream()
+                .filter(row -> seat.equalsIgnoreCase(row.getSeatNumber()))
+                .findFirst().orElse(null);
+        return new SeatAdmissionView(
+                seat,
+                admitted != null ? "ADMITTED" : unitStatus,
+                admitted == null ? null : admitted.getAdmittedAt());
     }
 
     private Ticket findAuthorizedTicket(Long ticketId, User user) {

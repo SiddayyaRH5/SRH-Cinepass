@@ -115,17 +115,21 @@ class TicketApiSecurityTests extends TicketTestSupport {
     }
 
     @Test
-    void staffCanVerifyATicketOnlyOnce() throws Exception {
+    void verificationIsReadOnlyAndAdmissionRequiresAnExplicitSeat() throws Exception {
         User customer = createUser("Guest Customer", "USER");
         User staff = createUser("Gate Staff", "STAFF");
         Movie movie = createMovie("Whiplash");
         Show show = createShow(movie, showTimeWithinAdmissionWindow());
-        Ticket ticket = issueTicket(createConfirmedBooking(customer, show));
+        Booking booking = createConfirmedBooking(customer, show);
+        Ticket ticket = issueTicket(booking);
+        String seat = booking.getSeatNumbers().get(0);
+
+        String summary = verifyBody(ticket.getVerificationToken());
 
         mockMvc.perform(post("/api/staff/tickets/verify")
                         .header("Authorization", bearer(staff))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(verifyBody(ticket.getVerificationToken())))
+                        .content(summary))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result").value("VALID"))
                 .andExpect(jsonPath("$.message").value("Ticket Verified Successfully"))
@@ -133,13 +137,32 @@ class TicketApiSecurityTests extends TicketTestSupport {
                 .andExpect(jsonPath("$.customerName").value("Guest Customer"))
                 .andExpect(jsonPath("$.verificationToken").doesNotExist());
 
+        // Scanning twice does not admit anything by itself.
         mockMvc.perform(post("/api/staff/tickets/verify")
                         .header("Authorization", bearer(staff))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(verifyBody(ticket.getVerificationToken())))
+                        .content(summary))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.result").value("ALREADY_USED"))
-                .andExpect(jsonPath("$.message").value("Ticket Already Used"));
+                .andExpect(jsonPath("$.result").value("VALID"));
+
+        String admitBody = String.format(
+                "{\"verificationToken\":\"%s\",\"seatNumber\":\"%s\",\"requestId\":\"req-1\"}",
+                ticket.getVerificationToken(), seat);
+
+        mockMvc.perform(post("/api/staff/tickets/admit")
+                        .header("Authorization", bearer(staff))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(admitBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("ADMITTED"))
+                .andExpect(jsonPath("$.selectedSeat").value(seat));
+
+        mockMvc.perform(post("/api/staff/tickets/admit")
+                        .header("Authorization", bearer(staff))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(admitBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("ALREADY_USED"));
     }
 
     @Test

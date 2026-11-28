@@ -87,6 +87,7 @@ export default function Home() {
 
       <section
         className="
+          cine-dark-hero
           relative
           overflow-hidden
           pt-[115px]

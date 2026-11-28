@@ -10,6 +10,7 @@ import AuthFooter from "../components/AuthFooter";
 import AuthLayout from "../components/AuthLayout";
 import App from "../App";
 import { AuthProvider } from "../context/AuthContext";
+import { ThemeProvider } from "../context/ThemeContext";
 
 vi.mock("../pages/Login", () => ({ default: () => <div>Login page</div> }));
 vi.mock("../pages/Signup", () => ({ default: () => <div>Signup page</div> }));
@@ -24,9 +25,11 @@ function renderApp(path) {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <App />
-        </MemoryRouter>
+        <ThemeProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </ThemeProvider>
       </AuthProvider>
     </QueryClientProvider>
   );
@@ -137,11 +140,13 @@ describe("shared authentication layout pieces", () => {
 
   it("wraps auth content in a single in-flow navigation bar", () => {
     render(
-      <MemoryRouter>
-        <AuthLayout mode="signup">
-          <div>Auth content</div>
-        </AuthLayout>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <AuthLayout mode="signup">
+            <div>Auth content</div>
+          </AuthLayout>
+        </MemoryRouter>
+      </ThemeProvider>
     );
 
     expect(screen.getByText("Auth content")).toBeInTheDocument();

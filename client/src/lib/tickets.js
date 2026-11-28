@@ -90,6 +90,44 @@ export async function verifyTicket(verificationToken) {
   return data;
 }
 
+/** Admit exactly one seat. requestId makes a retried submission idempotent. */
+export async function admitTicketSeat(verificationToken, seatNumber, requestId) {
+  const token = localStorage.getItem("cinepassToken");
+
+  const response = await fetch(apiUrl("/api/staff/tickets/admit"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ verificationToken, seatNumber, requestId }),
+  });
+
+  let data = null;
+
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    if (data?.result) return data;
+    const error = new Error(data?.message || `Seat admission failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+export const getAdmissionHistory = (verificationToken) =>
+  apiFetch(
+    `/api/staff/tickets/admissions?verificationToken=${encodeURIComponent(
+      verificationToken
+    )}`
+  );
+
 // ADMIN STAFF MANAGEMENT
 export const getStaffAccounts = () => apiFetch("/api/admin/staff");
 

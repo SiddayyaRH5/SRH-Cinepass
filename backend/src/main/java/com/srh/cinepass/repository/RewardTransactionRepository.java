@@ -12,4 +12,6 @@ public interface RewardTransactionRepository extends JpaRepository<RewardTransac
     Optional<RewardTransaction> findByIdempotencyKey(String idempotencyKey);
     List<RewardTransaction> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
     boolean existsByReferenceTypeAndReferenceId(String referenceType, String referenceId);
+
+    List<RewardTransaction> findByReferenceTypeAndReferenceId(String referenceType, String referenceId);
 }

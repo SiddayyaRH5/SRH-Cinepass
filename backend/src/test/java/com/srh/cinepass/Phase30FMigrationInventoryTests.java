@@ -1,0 +1,76 @@
+package com.srh.cinepass;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Static migration inventory checks. Not MySQL runtime validation. */
+class Phase30FMigrationInventoryTests {
+
+    private static final Path DIR = Path.of("database", "migrations");
+
+    private String sql(String file) throws IOException {
+        return Files.readString(DIR.resolve(file));
+    }
+
+    @Test
+    void migrationsAreOrderedAndComplete() throws IOException {
+        List<String> names = Files.list(DIR)
+                .map(path -> path.getFileName().toString())
+                .filter(name -> name.endsWith(".sql"))
+                .sorted()
+                .toList();
+
+        assertThat(names).startsWith(
+                "000_core_schema.sql",
+                "001_create_tickets.sql",
+                "002_payment_recovery_and_webhook_events.sql",
+                "003_show_generation_and_lifecycle.sql");
+        assertThat(names).endsWith(
+                "012_seat_admissions.sql",
+                "013_reward_ledger_index.sql",
+                "014_reward_redemption_booking_unique.sql");
+    }
+
+    @Test
+    void baselineCreatesEveryPreviouslyHibernateOnlyTable() throws IOException {
+        String baseline = sql("000_core_schema.sql");
+        for (String table : List.of(
+                "users", "locations", "movie", "theatres", "shows", "seats",
+                "bookings", "booking_seats", "theatre_verifications")) {
+            assertThat(baseline).contains("CREATE TABLE IF NOT EXISTS " + table);
+        }
+        assertThat(baseline).contains("uk_bookings_razorpay_order");
+        assertThat(baseline).contains("uk_shows_movie_theatre_time");
+    }
+
+    @Test
+    void additiveMigrationsContainNoDestructiveStatements() throws IOException {
+        List<String> names = Files.list(DIR)
+                .map(path -> path.getFileName().toString())
+                .filter(name -> name.endsWith(".sql"))
+                .toList();
+        for (String name : names) {
+            String content = sql(name).lines()
+                    .filter(line -> !line.trim().startsWith("--"))
+                    .reduce("", (a, b) -> a + "\n" + b)
+                    .toUpperCase();
+            assertThat(content).as(name).doesNotContain("DROP TABLE", "TRUNCATE", "DELETE FROM");
+        }
+    }
+
+    @Test
+    void rewardLedgerIndexAndRedemptionUniquenessAreExplicit() throws IOException {
+        assertThat(sql("013_reward_ledger_index.sql"))
+                .contains("idx_reward_transactions_ref")
+                .contains("reference_type, reference_id");
+        assertThat(sql("014_reward_redemption_booking_unique.sql"))
+                .contains("uk_reward_redemptions_booking")
+                .contains("HAVING COUNT(*) > 1");
+    }
+}

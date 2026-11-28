@@ -4,7 +4,11 @@ import com.srh.cinepass.dto.LoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
 import com.srh.cinepass.dto.SignupRequest;
 import com.srh.cinepass.entity.User;
+import com.srh.cinepass.exception.RateLimitExceededException;
+import com.srh.cinepass.service.ActionRateLimiter;
 import com.srh.cinepass.service.AuthService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -16,9 +20,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final ActionRateLimiter rateLimiter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, ActionRateLimiter rateLimiter) {
         this.authService = authService;
+        this.rateLimiter = rateLimiter;
     }
 
     // ============================
@@ -27,7 +33,10 @@ public class AuthController {
 
     @PostMapping("/signup")
     public ResponseEntity<?> signup(
-            @RequestBody SignupRequest request) {
+            @RequestBody SignupRequest request,
+            HttpServletRequest httpRequest) {
+
+        rateLimiter.checkSignup(remoteAddress(httpRequest));
 
         try {
 
@@ -58,7 +67,12 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(
-            @RequestBody LoginRequest request) {
+            @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+
+        String identity = (request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase())
+                + "|" + remoteAddress(httpRequest);
+        rateLimiter.checkLogin(identity);
 
         try {
 
@@ -103,5 +117,19 @@ public class AuthController {
                         user.getRole()
                 )
         );
+    }
+
+    private String remoteAddress(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<?> rateLimited(RateLimitExceededException exception) {
+        return ResponseEntity.status(429)
+                .body(java.util.Map.of("message", "Too many attempts. Please try again shortly."));
     }
 }

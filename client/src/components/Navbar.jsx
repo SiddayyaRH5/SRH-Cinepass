@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import BrandLogo from "./BrandLogo";
+import ThemeToggle from "./ThemeToggle";
 import LocationSelector from "./LocationSelector";
 import { useAuth } from "../context/AuthContext";
 
@@ -178,6 +179,9 @@ export default function Navbar() {
             RIGHT SIDE
         =================================================== */}
         <div className="ml-auto flex items-center gap-2">
+
+          {/* THEME TOGGLE */}
+          <ThemeToggle className="hidden sm:inline-flex" />
 
           {/* =================================================
               SEARCH
@@ -575,6 +579,9 @@ export default function Navbar() {
               </Link>
             </div>
           )}
+
+          {/* MOBILE THEME TOGGLE */}
+          <ThemeToggle className="sm:hidden" />
 
           {/* =================================================
               MOBILE MENU BUTTON

@@ -22,6 +22,11 @@ RUN mvn -B -s /root/.m2/settings.xml clean package -DskipTests
 # Runtime stage: slim Java 21 runtime image.
 FROM eclipse-temurin:21-jre
 
+# mysql client is required by scripts/run-migrations.sh in the migration job.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends default-mysql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=build /app/target/cinepass-0.0.1-SNAPSHOT.jar app.jar

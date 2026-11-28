@@ -78,6 +78,12 @@ public class Booking {
     @Column(name = "reward_coupon_code", length = 40)
     private String rewardCouponCode;
 
+    @Column(name = "captured_amount_paise")
+    private Long capturedAmountPaise;
+
+    @Column(name = "cancellation_status", nullable = false, length = 20)
+    private String cancellationStatus = "NONE";
+
     public Booking() {
     }
 
@@ -220,4 +226,10 @@ public class Booking {
 
     public String getRewardCouponCode() { return rewardCouponCode; }
     public void setRewardCouponCode(String rewardCouponCode) { this.rewardCouponCode = rewardCouponCode; }
+
+    public Long getCapturedAmountPaise() { return capturedAmountPaise; }
+    public void setCapturedAmountPaise(Long capturedAmountPaise) { this.capturedAmountPaise = capturedAmountPaise; }
+
+    public String getCancellationStatus() { return cancellationStatus; }
+    public void setCancellationStatus(String cancellationStatus) { this.cancellationStatus = cancellationStatus; }
 }

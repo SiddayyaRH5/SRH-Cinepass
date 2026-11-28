@@ -128,6 +128,13 @@ public abstract class TicketTestSupport {
     protected RazorpayWebhookEventRepository webhookEventRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.UnmatchedRefundEventRepository
+            unmatchedRefundEventRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.TicketAdmissionRepository ticketAdmissionRepository;
+
+    @Autowired
     protected com.srh.cinepass.repository.ShowGenerationLeaseRepository
             showGenerationLeaseRepository;
 
@@ -151,6 +158,15 @@ public abstract class TicketTestSupport {
     protected com.srh.cinepass.repository.AiConversationRepository aiConversationRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.BookingCancellationRepository bookingCancellationRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.BookingRefundRepository bookingRefundRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.BookingCancellationUnitRepository bookingCancellationUnitRepository;
+
+    @Autowired
     protected MutableClock testClock;
 
     @BeforeEach
@@ -164,12 +180,17 @@ public abstract class TicketTestSupport {
         supportMessageRepository.deleteAll();
         supportNotificationRepository.deleteAll();
         supportTicketRepository.deleteAll();
+        ticketAdmissionRepository.deleteAll();
+        bookingRefundRepository.deleteAll();
+        bookingCancellationRepository.deleteAll();
+        bookingCancellationUnitRepository.deleteAll();
         rewardRedemptionRepository.deleteAll();
         rewardTransactionRepository.deleteAll();
         rewardAccountRepository.deleteAll();
         referralRepository.deleteAll();
         rewardCouponRepository.deleteAll();
         webhookEventRepository.deleteAll();
+        unmatchedRefundEventRepository.deleteAll();
         theatreVerificationRepository.deleteAll();
         ticketRepository.deleteAll();
         bookingRepository.deleteAll();

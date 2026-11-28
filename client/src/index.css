@@ -7,17 +7,98 @@
   --color-ink: #05070b;
 }
 
+/* Semantic theme tokens. Decorative brand colours stay constant; only
+   surfaces, text and state colours change between themes. */
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-elevated: var(--elevated);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-input-border: var(--input-border);
+  --color-focus-ring: var(--focus-ring);
+  --color-hover-surface: var(--hover);
+  --color-overlay: var(--overlay);
+  --color-state-success: var(--success);
+  --color-state-warning: var(--warning);
+  --color-state-error: var(--error);
+  --color-state-info: var(--info);
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #05070b;
+  --surface: #080b10;
+  --surface-soft: rgba(255, 255, 255, 0.04);
+  --elevated: #0a0e13;
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(255, 255, 255, 0.65);
+  --text-muted: rgba(255, 255, 255, 0.4);
+  --brand: #12cfe8;
+  --brand-hover: #67e8f9;
+  --brand-subtle: rgba(18, 207, 232, 0.1);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --input: rgba(255, 255, 255, 0.04);
+  --input-border: rgba(255, 255, 255, 0.1);
+  --focus-ring: rgba(34, 211, 238, 0.6);
+  --hover: rgba(255, 255, 255, 0.06);
+  --overlay: rgba(3, 5, 7, 0.85);
+  --success: #34d399;
+  --warning: #fbbf24;
+  --error: #fb7185;
+  --info: #60a5fa;
+  --scrollbar-track: #07090d;
+  --scrollbar-thumb: #26313d;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f4f8fb;
+  --surface: #ffffff;
+  --surface-soft: rgba(15, 23, 42, 0.04);
+  --elevated: #ffffff;
+  --text-primary: #0b1724;
+  --text-secondary: rgba(11, 23, 36, 0.72);
+  --text-muted: rgba(11, 23, 36, 0.52);
+  --brand: #0891b2;
+  --brand-hover: #06b6d4;
+  --brand-subtle: rgba(8, 145, 178, 0.09);
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --input: #ffffff;
+  --input-border: rgba(15, 23, 42, 0.16);
+  --focus-ring: rgba(8, 145, 178, 0.55);
+  --hover: rgba(15, 23, 42, 0.05);
+  --overlay: rgba(241, 245, 249, 0.92);
+  --success: #059669;
+  --warning: #b45309;
+  --error: #e11d48;
+  --info: #2563eb;
+  --scrollbar-track: #e2e8f0;
+  --scrollbar-thumb: #94a3b8;
+}
+
 :root {
   font-family: "Outfit", sans-serif;
-  color: #f8fafc;
-  background: #05070b;
+  color: var(--text-primary);
+  background: var(--page);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; background: #05070b; }
-body { margin: 0; min-width: 320px; background: #05070b; }
+html { scroll-behavior: smooth; background: var(--page); }
+body { margin: 0; min-width: 320px; background: var(--page); color: var(--text-primary); }
 button, a, input { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: rgba(18,207,232,.28); color: white; }
@@ -40,12 +121,12 @@ button { cursor: pointer; }
 }
 .cine-glow { box-shadow: 0 0 80px rgba(18,207,232,.12); }
 .cine-glass {
-  background: rgba(13,16,23,.72);
-  border: 1px solid rgba(255,255,255,.09);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid var(--border);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
-.cine-border { border: 1px solid rgba(255,255,255,.09); }
+.cine-border { border: 1px solid var(--border); }
 .cine-shine { position: relative; overflow: hidden; }
 .cine-shine::after {
   content: "";
@@ -798,6 +879,93 @@ button { cursor: pointer; }
   .cine-auth-particles { display: none; }
   .cine-auth-feature { opacity: 1; }
   .cine-auth-prop--reel i { animation: none !important; }
+}
+
+/* ============================================================
+   LIGHT THEME ADAPTATIONS
+
+   The application was built dark-first. These scoped rules adapt the
+   existing dark utility classes to semantic light tokens so every route
+   becomes readable without replacing the established design system.
+   Dark mode is unaffected because these rules only apply under
+   data-theme="light".
+============================================================ */
+:root[data-theme="light"] {
+  --cine-footer-logo-filter: none;
+}
+
+:root[data-theme="light"] :where(
+  .text-white,
+  .text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45,
+  .text-white\/50, .text-white\/55, .text-white\/60, .text-white\/65,
+  .text-white\/70, .text-white\/75, .text-white\/80, .text-white\/85,
+  .text-white\/90
+) { color: var(--text-primary); }
+
+:root[data-theme="light"] :where(
+  .text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45,
+  .text-white\/50, .text-white\/55, .text-white\/60
+) { color: var(--text-muted); }
+
+:root[data-theme="light"] :where(
+  .text-white\/65, .text-white\/70, .text-white\/75, .text-white\/80,
+  .text-white\/85, .text-white\/90
+) { color: var(--text-secondary); }
+
+:root[data-theme="light"] [class*="bg-[#05070b]"],
+:root[data-theme="light"] [class*="bg-[#040609]"],
+:root[data-theme="light"] [class*="bg-[#030507]"],
+:root[data-theme="light"] [class*="bg-[#070a0f]"],
+:root[data-theme="light"] [class*="bg-[#080b10]"],
+:root[data-theme="light"] [class*="bg-[#080b0f]"],
+:root[data-theme="light"] [class*="bg-[#0a0e13]"],
+:root[data-theme="light"] [class*="bg-[#070c14]"],
+:root[data-theme="light"] [class*="bg-[#0b0f16]"],
+:root[data-theme="light"] [class*="bg-[#090c12]"],
+:root[data-theme="light"] [class*="bg-[#0d1118]"] {
+  background-color: var(--surface);
+}
+
+:root[data-theme="light"] [class*="bg-white/"] {
+  background-color: var(--surface-soft);
+}
+
+:root[data-theme="light"] [class*="border-white/"] {
+  border-color: var(--border);
+}
+
+:root[data-theme="light"] [class*="hover:bg-white/"]:hover {
+  background-color: var(--hover);
+}
+
+:root[data-theme="light"] [class*="hover:border-white/"]:hover {
+  border-color: var(--border-strong);
+}
+
+:root[data-theme="light"] [class*="placeholder:text-white/"]::placeholder {
+  color: var(--text-muted);
+}
+
+/* The Home hero keeps a deliberately dark cinematic backdrop in light mode,
+   so its foreground must stay light even though body text is dark. */
+:root[data-theme="light"] .cine-dark-hero,
+:root[data-theme="light"] .cine-dark-hero :where(h1, p, span, a, button) {
+  color: #f8fafc;
+}
+
+:root[data-theme="light"] ::selection {
+  background: var(--brand-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+:root[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--brand);
 }
 
 /* ============================================================

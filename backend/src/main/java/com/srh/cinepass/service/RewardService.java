@@ -30,6 +30,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -211,7 +213,8 @@ public class RewardService {
     @Transactional
     public void creditPointsForBooking(Booking booking) {
         if (booking == null || booking.getId() == null) return;
-        if (!"CONFIRMED".equalsIgnoreCase(booking.getStatus())) return;
+        if (!"CONFIRMED".equalsIgnoreCase(booking.getStatus())
+                || !"PAID".equalsIgnoreCase(booking.getPaymentStatus())) return;
         if (booking.getTotalAmount() == null || booking.getTotalAmount() < minBookingAmount) return;
 
         String idempotencyKey = "EARN:BOOKING:" + booking.getId();
@@ -354,6 +357,10 @@ public class RewardService {
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Optional<RewardRedemption> existing = redemptionRepository.findByIdempotencyKey(idempotencyKey);
             if (existing.isPresent()) return existing.get();
+        }
+
+        if (bookingId != null && redemptionRepository.findByBookingId(bookingId).isPresent()) {
+            throw new IllegalArgumentException("Reward points are already reserved for this booking");
         }
 
         RewardAccount account = getOrCreateAccountForUpdate(userId);
@@ -814,5 +821,180 @@ public class RewardService {
     @Transactional
     public RewardRedemption applyPointsToBooking(Long userId, int points, Long bookingId, String idempotencyKey) {
         return reservePoints(userId, points, bookingId, idempotencyKey);
+    }
+
+    // ============================================================
+    // Cancellation reversals
+    // ============================================================
+
+    @Transactional
+    public void reverseEarnedPointsForTickets(
+            Long bookingId, int cancelledTickets, int totalTickets, String suffix) {
+
+        if (bookingId == null || cancelledTickets <= 0 || totalTickets <= 0) return;
+
+        String earnKey = "EARN:BOOKING:" + bookingId;
+        String reversalKey = "REVERSAL:BOOKING:" + bookingId + ":" + suffix;
+        if (transactionRepository.findByIdempotencyKey(reversalKey).isPresent()) return;
+
+        RewardTransaction earn = transactionRepository.findByIdempotencyKey(earnKey).orElse(null);
+        if (earn == null || earn.getPoints() <= 0) return;
+
+        /*
+         * Target-led accounting: compute the cumulative amount that SHOULD have
+         * been reversed after this many cancelled seats, then apply only the
+         * delta. This makes the final total independent of cancellation order
+         * and avoids per-request rounding drift.
+         */
+        int cumulative = Math.min(Math.max(cancelledTickets, 0), totalTickets);
+        int target = proportional(earn.getPoints(), cumulative, totalTickets);
+        int alreadyReversed = pointsByType(bookingId, "REVERSAL");
+        int reversal = Math.min(target - alreadyReversed,
+                Math.max(0, earn.getPoints() - alreadyReversed));
+        if (reversal <= 0) return;
+
+        RewardAccount account = getOrCreateAccountForUpdate(earn.getUserId());
+        int debited = Math.min(reversal, account.getAvailablePoints());
+        if (debited <= 0) return;
+        account.setAvailablePoints(account.getAvailablePoints() - debited);
+        account.setLifetimePoints(Math.max(0, account.getLifetimePoints() - debited));
+        account.setTier(computeTier(account.getLifetimePoints()));
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(earn.getUserId());
+        tx.setType("REVERSAL");
+        tx.setPoints(-debited);
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Earned points reversed for cancelled tickets of booking #" + bookingId);
+        tx.setReferenceType("BOOKING");
+        tx.setReferenceId(String.valueOf(bookingId));
+        tx.setIdempotencyKey(reversalKey);
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+    }
+
+    @Transactional
+    public void restoreRedeemedPointsForTickets(
+            Long bookingId, int cancelledTickets, int totalTickets, String suffix) {
+
+        if (bookingId == null || cancelledTickets <= 0 || totalTickets <= 0) return;
+
+        String restoreKey = "REDEEM_RESTORE:BOOKING:" + bookingId + ":" + suffix;
+        if (transactionRepository.findByIdempotencyKey(restoreKey).isPresent()) return;
+
+        RewardRedemption redemption = redemptionRepository.findByBookingId(bookingId).orElse(null);
+        if (redemption == null
+                || redemption.getPointsSpent() <= 0
+                || !"CONSUMED".equalsIgnoreCase(redemption.getStatus())) {
+            return;
+        }
+
+        int cumulative = Math.min(Math.max(cancelledTickets, 0), totalTickets);
+        int target = proportional(redemption.getPointsSpent(), cumulative, totalTickets);
+        int alreadyRestored = pointsByType(bookingId, "REDEEM_RESTORE");
+        int restore = Math.min(target - alreadyRestored,
+                Math.max(0, redemption.getPointsSpent() - alreadyRestored));
+        if (restore <= 0) return;
+
+        RewardAccount account = getOrCreateAccountForUpdate(redemption.getUserId());
+        account.setAvailablePoints(account.getAvailablePoints() + restore);
+        account.setUpdatedAt(LocalDateTime.now(clock));
+        accountRepository.save(account);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(redemption.getUserId());
+        tx.setType("REDEEM_RESTORE");
+        tx.setPoints(restore);
+        tx.setBalanceAfter(account.getAvailablePoints());
+        tx.setReason("Redeemed points restored for cancelled tickets of booking #" + bookingId);
+        tx.setReferenceType("BOOKING");
+        tx.setReferenceId(String.valueOf(bookingId));
+        tx.setIdempotencyKey(restoreKey);
+        tx.setCreatedAt(LocalDateTime.now(clock));
+        transactionRepository.save(tx);
+    }
+
+    @Transactional
+    public void restoreCouponForFullCancellation(Long bookingId, String suffix) {
+        if (bookingId == null) return;
+
+        String restoreKey = "COUPON_RESTORE:BOOKING:" + bookingId + ":" + suffix;
+        if (transactionRepository.findByIdempotencyKey(restoreKey).isPresent()) return;
+
+        // Lock the redemption and coupon rows so concurrent cancellations cannot
+        // restore the same coupon usage twice.
+        RewardRedemption redemption = redemptionRepository
+                .findByBookingIdForUpdate(bookingId).orElse(null);
+        if (redemption == null
+                || redemption.getCouponCode() == null
+                || redemption.getCouponCode().isBlank()
+                || !"CONSUMED".equalsIgnoreCase(redemption.getStatus())) {
+            return;
+        }
+
+        RewardCoupon coupon = couponRepository
+                .findByCodeForUpdate(redemption.getCouponCode()).orElse(null);
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        // The usage being released belongs to THIS booking and must not count
+        // against the global limit while evaluating eligibility.
+        int usageAfterRelease = coupon == null ? 0 : Math.max(0, coupon.getCurrentRedemptions() - 1);
+        if (coupon == null
+                || !coupon.isActive()
+                || (coupon.getExpiresAt() != null && !coupon.getExpiresAt().isAfter(now))
+                || (coupon.getMaxRedemptions() != null
+                        && usageAfterRelease >= coupon.getMaxRedemptions())) {
+            return;
+        }
+
+        long userRedemptions = redemptionRepository
+                .findByCouponCodeAndUserId(coupon.getCode(), redemption.getUserId())
+                .stream()
+                .filter(row -> "CONSUMED".equalsIgnoreCase(row.getStatus()))
+                // The redemption being released by THIS cancellation must not
+                // count against the user's own limit.
+                .filter(row -> !java.util.Objects.equals(row.getId(), redemption.getId()))
+                .count();
+        if (userRedemptions >= maxCouponRedemptionsPerUser) {
+            return;
+        }
+
+        coupon.setCurrentRedemptions(Math.max(0, coupon.getCurrentRedemptions() - 1));
+        couponRepository.saveAndFlush(coupon);
+
+        redemption.setStatus("RELEASED");
+        redemption.setUpdatedAt(now);
+        redemptionRepository.saveAndFlush(redemption);
+
+        RewardTransaction tx = new RewardTransaction();
+        tx.setUserId(redemption.getUserId());
+        tx.setType("COUPON_RESTORE");
+        tx.setPoints(0);
+        tx.setBalanceAfter(getOrCreateAccount(redemption.getUserId()).getAvailablePoints());
+        tx.setReason("Coupon restored after full booking cancellation #" + bookingId);
+        tx.setReferenceType("BOOKING");
+        tx.setReferenceId(String.valueOf(bookingId));
+        tx.setIdempotencyKey(restoreKey);
+        tx.setCreatedAt(now);
+        transactionRepository.save(tx);
+    }
+
+    private int proportional(int total, int part, int whole) {
+        if (whole <= 0) return 0;
+        return BigDecimal.valueOf(total)
+                .multiply(BigDecimal.valueOf(part))
+                .divide(BigDecimal.valueOf(whole), 0, RoundingMode.HALF_UP)
+                .intValueExact();
+    }
+
+    /** Absolute points already recorded for a booking and ledger type. */
+    private int pointsByType(Long bookingId, String type) {
+        return transactionRepository.findByReferenceTypeAndReferenceId(
+                        "BOOKING", String.valueOf(bookingId)).stream()
+                .filter(tx -> type.equalsIgnoreCase(tx.getType()))
+                .mapToInt(tx -> Math.abs(tx.getPoints()))
+                .sum();
     }
 }

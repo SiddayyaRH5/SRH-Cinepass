@@ -30,6 +30,7 @@ public record TicketResponse(
         Integer quantity,
         LocalDateTime bookingTimestamp,
         LocalDateTime issuedAt,
-        LocalDateTime verifiedAt
+        LocalDateTime verifiedAt,
+        List<SeatAdmissionView> seats
 ) {
 }

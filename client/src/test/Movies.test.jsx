@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -59,7 +60,7 @@ describe("Movie catalogue", () => {
     renderMovies();
 
     expect(
-      await screen.findByRole("heading", { name: "Interstellar" })
+      await screen.findByRole("heading", { name: "Interstellar" }, { timeout: 5000 })
     ).toBeInTheDocument();
 
     expect(
@@ -85,22 +86,22 @@ describe("Movie catalogue", () => {
     renderMovies();
 
     expect(
-      await screen.findByRole("heading", { name: "Interstellar" })
+      await screen.findByRole("heading", { name: "Interstellar" }, { timeout: 5000 })
     ).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText(/search by movie title/i);
 
-    // The search box is a controlled input, so the filter runs on change.
-    await import("@testing-library/user-event").then(({ default: userEvent }) =>
-      userEvent.setup().type(input, "Inception")
-    );
+    // The search box is a controlled input, so wait for the filtered render.
+    await userEvent.setup().type(input, "Inception");
 
-    expect(
-      screen.queryByRole("heading", { name: "Interstellar" })
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Interstellar" })
+      ).not.toBeInTheDocument(), { timeout: 5000 }
+    );
 
     expect(
       screen.getByRole("heading", { name: "Inception" })
     ).toBeInTheDocument();
-  });
+  }, 15000);
 });

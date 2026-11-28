@@ -1,5 +1,7 @@
 package com.srh.cinepass.controller;
 
+import com.srh.cinepass.dto.SeatAdmissionView;
+import com.srh.cinepass.dto.TicketAdmissionRequest;
 import com.srh.cinepass.dto.TicketVerificationRequest;
 import com.srh.cinepass.dto.TicketVerificationResponse;
 import com.srh.cinepass.dto.VerificationResult;
@@ -51,6 +53,50 @@ public class StaffTicketController {
         return ResponseEntity.status(status)
                 .cacheControl(CacheControl.noStore())
                 .body(result);
+    }
+
+    /** Read-only seat-state inspection. Never admits a seat. */
+    @PostMapping("/admission-summary")
+    public ResponseEntity<TicketVerificationResponse> admissionSummary(
+            @Valid @RequestBody TicketVerificationRequest request,
+            Authentication authentication) {
+
+        User staff = currentStaff(authentication);
+        rateLimiter.check(staff.getId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(verificationService.verify(request.verificationToken(), staff));
+    }
+
+    /** Admits exactly one seat with idempotent retry protection. */
+    @PostMapping("/admit")
+    public ResponseEntity<TicketVerificationResponse> admit(
+            @Valid @RequestBody TicketAdmissionRequest request,
+            Authentication authentication) {
+
+        User staff = currentStaff(authentication);
+        rateLimiter.check(staff.getId());
+
+        TicketVerificationResponse result = verificationService.admitSeat(
+                request.verificationToken(), request.seatNumber(), request.requestId(), staff);
+
+        HttpStatus status = VerificationResult.INVALID.name().equals(result.result())
+                || VerificationResult.CANCELLED.name().equals(result.result())
+                ? HttpStatus.BAD_REQUEST : HttpStatus.OK;
+
+        return ResponseEntity.status(status)
+                .cacheControl(CacheControl.noStore())
+                .body(result);
+    }
+
+    @GetMapping("/admissions")
+    public ResponseEntity<java.util.List<SeatAdmissionView>> admissions(
+            @RequestParam String verificationToken,
+            Authentication authentication) {
+
+        User staff = currentStaff(authentication);
+        rateLimiter.check(staff.getId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(verificationService.admissionHistory(verificationToken, staff));
     }
 
     private User currentStaff(Authentication authentication) {

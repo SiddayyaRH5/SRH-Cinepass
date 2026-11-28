@@ -343,6 +343,34 @@ export default function Ticket() {
                 />
               </div>
 
+              {Array.isArray(ticket.seats) && ticket.seats.length > 0 && (
+                <div className="mt-6 rounded-2xl border border-white/10 bg-white/[.02] p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[.22em] text-white/35">
+                    Seat status
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {ticket.seats.map((seat) => {
+                      const status = String(seat.status || "ACTIVE").toUpperCase();
+                      const tone =
+                        status === "CANCELLED"
+                          ? "border-red-400/30 bg-red-400/10 text-red-200 line-through"
+                          : status === "ADMITTED"
+                            ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
+                            : "border-cyan-300/25 bg-cyan-300/10 text-cyan-100";
+
+                      return (
+                        <span
+                          key={`${seat.seatNumber}-${status}`}
+                          className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${tone}`}
+                        >
+                          {seat.seatNumber} · {status.toLowerCase()}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-8 flex flex-col justify-between gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center">
                 <div>
                   <p className="ticket-label text-[10px] uppercase tracking-[.22em] text-white/30">

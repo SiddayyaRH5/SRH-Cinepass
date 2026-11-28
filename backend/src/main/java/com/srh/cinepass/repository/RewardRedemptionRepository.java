@@ -23,5 +23,9 @@ public interface RewardRedemptionRepository extends JpaRepository<RewardRedempti
 
     List<RewardRedemption> findByUserIdOrderByCreatedAtDesc(Long userId);
     Optional<RewardRedemption> findByBookingId(Long bookingId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM RewardRedemption r WHERE r.bookingId = :bookingId")
+    Optional<RewardRedemption> findByBookingIdForUpdate(@Param("bookingId") Long bookingId);
     List<RewardRedemption> findByStatusAndExpiresAtBefore(String status, java.time.LocalDateTime before);
 }

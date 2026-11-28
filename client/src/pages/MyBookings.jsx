@@ -10,6 +10,7 @@ import {
   IndianRupee,
   Ticket,
   Loader2,
+  XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { getMyBookings } from "../lib/api";
@@ -21,6 +22,7 @@ import {
   formatTime,
 } from "../lib/formatters";
 import { useAuth } from "../context/AuthContext";
+import CancellationDialog from "../components/CancellationDialog";
 
 /* ============================================================
    TICKET STATUS LABELS
@@ -326,6 +328,7 @@ export default function MyBookings() {
 
 function Booking({ booking: b, ticket }) {
   const navigate = useNavigate();
+  const [cancelOpen, setCancelOpen] = React.useState(false);
 
   const s = b.show || {};
   const m = s.movie || {};
@@ -570,6 +573,17 @@ function Booking({ booking: b, ticket }) {
             {/* ACTIONS + TOTAL */}
 
             <div className="flex flex-wrap items-center gap-4">
+              {String(b.status || "").toUpperCase() === "CONFIRMED" && (
+                <button
+                  type="button"
+                  onClick={() => setCancelOpen(true)}
+                  className="flex items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs font-medium text-white/60 transition hover:border-cyan-300/40 hover:text-cyan-200"
+                >
+                  <XCircle size={15} />
+                  Cancel tickets
+                </button>
+              )}
+
               {canViewTicket && (
                 <button
                   type="button"
@@ -616,6 +630,10 @@ function Booking({ booking: b, ticket }) {
           </div>
         </div>
       </div>
+
+      {cancelOpen && (
+        <CancellationDialog booking={b} onClose={() => setCancelOpen(false)} />
+      )}
     </article>
   );
 }

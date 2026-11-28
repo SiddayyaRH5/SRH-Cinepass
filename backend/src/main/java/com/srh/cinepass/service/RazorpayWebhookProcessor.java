@@ -2,7 +2,10 @@ package com.srh.cinepass.service;
 
 import com.srh.cinepass.dto.WebhookResult;
 import com.srh.cinepass.entity.Booking;
+import com.srh.cinepass.entity.BookingRefund;
 import com.srh.cinepass.exception.InvalidWebhookPayloadException;
+import com.srh.cinepass.exception.RefundEventNotReadyException;
+import com.srh.cinepass.repository.BookingRefundRepository;
 import com.srh.cinepass.repository.BookingRepository;
 
 import org.json.JSONException;
@@ -30,17 +33,28 @@ public class RazorpayWebhookProcessor {
     private static final String EVENT_PAYMENT_CAPTURED = "payment.captured";
     private static final String EVENT_ORDER_PAID = "order.paid";
     private static final String EVENT_PAYMENT_FAILED = "payment.failed";
+    private static final String EVENT_REFUND_PROCESSED = "refund.processed";
+    private static final String EVENT_REFUND_FAILED = "refund.failed";
     private static final String CURRENCY_INR = "INR";
 
     private final BookingRepository bookingRepository;
     private final BookingService bookingService;
+    private final BookingRefundRepository refundRepository;
+    private final RefundStateService refundStateService;
+    private final UnmatchedRefundEventService unmatchedRefundEvents;
 
     public RazorpayWebhookProcessor(
             BookingRepository bookingRepository,
-            BookingService bookingService) {
+            BookingService bookingService,
+            BookingRefundRepository refundRepository,
+            RefundStateService refundStateService,
+            UnmatchedRefundEventService unmatchedRefundEvents) {
 
         this.bookingRepository = bookingRepository;
         this.bookingService = bookingService;
+        this.refundRepository = refundRepository;
+        this.refundStateService = refundStateService;
+        this.unmatchedRefundEvents = unmatchedRefundEvents;
     }
 
     public WebhookResult process(String eventId, String eventType, JSONObject event) {
@@ -49,6 +63,11 @@ public class RazorpayWebhookProcessor {
 
         if (payload == null) {
             throw new InvalidWebhookPayloadException("Webhook payload is missing");
+        }
+
+        if (EVENT_REFUND_PROCESSED.equals(eventType)
+                || EVENT_REFUND_FAILED.equals(eventType)) {
+            return processRefundEvent(eventId, eventType, payload);
         }
 
         if (EVENT_PAYMENT_FAILED.equals(eventType)) {
@@ -136,6 +155,82 @@ public class RazorpayWebhookProcessor {
                 "Payment confirmed",
                 confirmed.getId(),
                 eventId);
+    }
+
+    private WebhookResult processRefundEvent(
+            String eventId, String eventType, JSONObject payload) {
+
+        JSONObject wrapper = payload.optJSONObject("refund");
+        JSONObject refundJson = wrapper == null ? null : wrapper.optJSONObject("entity");
+
+        if (refundJson == null) {
+            throw new InvalidWebhookPayloadException(
+                    "The refund event is missing the refund entity");
+        }
+
+        String providerRefundId = trimToNull(refundJson.optString("id", ""));
+        if (providerRefundId == null) {
+            throw new InvalidWebhookPayloadException("The refund event is missing the refund ID");
+        }
+
+        String paymentId = trimToNull(refundJson.optString("payment_id", ""));
+        String currency = trimToNull(refundJson.optString("currency", ""));
+        String status = trimToNull(refundJson.optString("status", ""));
+        Long amount = optLong(refundJson, "amount");
+
+        String expectedStatus = EVENT_REFUND_PROCESSED.equals(eventType) ? "processed" : "failed";
+        if (status == null || !expectedStatus.equalsIgnoreCase(status)) {
+            return WebhookResult.rejected(
+                    "Refund event status does not match the event type", null, eventId);
+        }
+        if (currency != null && !CURRENCY_INR.equalsIgnoreCase(currency)) {
+            return WebhookResult.rejected(
+                    "Refund currency does not match the booking", null, eventId);
+        }
+
+        BookingRefund local = refundRepository.findByRazorpayRefundId(providerRefundId).orElse(null);
+        if (local == null) {
+            /*
+             * The provider can deliver the webhook before our dispatch thread
+             * persists the refund ID. Queue the signed event durably and return
+             * a retryable failure — never acknowledge a financial event we have
+             * not safely applied.
+             */
+            unmatchedRefundEvents.store(
+                    eventId, providerRefundId, paymentId, amount, currency,
+                    status, truncate(refundJson.toString()));
+            throw new RefundEventNotReadyException(
+                    "Refund record is not ready for provider refund " + providerRefundId);
+        }
+
+        if (amount != null && amount != local.getRefundAmountPaise()) {
+            return WebhookResult.rejected(
+                    "Refund amount does not match the local refund",
+                    local.getBookingId(), eventId);
+        }
+        if (paymentId != null && !paymentId.equals(local.getRazorpayPaymentId())) {
+            return WebhookResult.rejected(
+                    "Refund payment does not match the local refund",
+                    local.getBookingId(), eventId);
+        }
+
+        boolean applied;
+        if (EVENT_REFUND_PROCESSED.equals(eventType)) {
+            applied = refundStateService.markProcessed(local.getId(), refundJson.toString());
+            return WebhookResult.processed(
+                    applied ? "Refund processed" : "Refund event already applied",
+                    local.getBookingId(), eventId);
+        }
+
+        applied = refundStateService.markFailed(
+                local.getId(), "Razorpay reported the refund as failed");
+        return WebhookResult.processed(
+                applied ? "Refund failed" : "Refund event already applied",
+                local.getBookingId(), eventId);
+    }
+
+    private String truncate(String value) {
+        return value == null || value.length() <= 1000 ? value : value.substring(0, 1000);
     }
 
     private PaymentDetails capturedPaymentDetails(JSONObject payload) {

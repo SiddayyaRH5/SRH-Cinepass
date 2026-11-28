@@ -4,6 +4,7 @@ import { House, Clapperboard, Building2, LifeBuoy } from "lucide-react";
 
 import BrandLogo from "./BrandLogo";
 import AuthFooter from "./AuthFooter";
+import ThemeToggle from "./ThemeToggle";
 
 const LINKS = [
   { to: "/", label: "Home", icon: House },
@@ -56,6 +57,8 @@ export default function AuthLayout({ children, mode = "login" }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+
             {isSignup ? (
               <Link
                 to="/login"
