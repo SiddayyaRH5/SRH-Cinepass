@@ -13,6 +13,8 @@ import {
 
 import {
   getShows,
+  getArchivedShows,
+  getShowRetentionStatus,
   deleteShow,
   updateShow,
   getMovies,
@@ -43,6 +45,11 @@ export default function ListShows() {
 
   const [error, setError] = React.useState("");
 
+  const [includeArchived, setIncludeArchived] =
+    React.useState(false);
+  const [retention, setRetention] =
+    React.useState(null);
+
   const [editMovieId, setEditMovieId] = React.useState("");
   const [editLocationId, setEditLocationId] = React.useState("");
   const [editTheatreId, setEditTheatreId] = React.useState("");
@@ -55,7 +62,9 @@ export default function ListShows() {
       setLoading(true);
       setError("");
 
-      const data = await getShows();
+      const data = includeArchived
+        ? await getArchivedShows()
+        : await getShows();
 
       setShows(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -90,7 +99,14 @@ export default function ListShows() {
 
   React.useEffect(() => {
     loadShows();
+  }, [includeArchived]);
+
+  React.useEffect(() => {
     loadInitialData();
+
+    getShowRetentionStatus()
+      .then((data) => setRetention(data || null))
+      .catch(() => setRetention(null));
   }, []);
 
   const openEdit = async (show) => {
@@ -275,6 +291,31 @@ export default function ListShows() {
         text2="Shows"
       />
 
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+        <span>
+          {includeArchived
+            ? "Viewing archived shows (history preserved)."
+            : "Viewing active and upcoming shows."}
+          {retention
+            ? ` Retention: ${retention.retentionDays} days · ${
+                retention.enabled ? "enabled" : "disabled"
+              }${
+                retention.lastRunAt
+                  ? ` · Last run ${formatDate(retention.lastRunAt.slice(0, 10))}`
+                  : ""
+              }`
+            : ""}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => setIncludeArchived((value) => !value)}
+          className="rounded-full border border-[var(--border-strong)] px-4 py-2 font-medium text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+        >
+          {includeArchived ? "Back to active shows" : "Inspect archived shows"}
+        </button>
+      </div>
+
       {error && (
         <div className="mt-6 flex items-center justify-between rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-200">
           <span>{error}</span>
@@ -321,6 +362,10 @@ export default function ListShows() {
 
                   <th className="px-5 py-4">
                     Price
+                  </th>
+
+                  <th className="px-5 py-4">
+                    Status
                   </th>
 
                   <th className="px-5 py-4 text-right">
@@ -399,6 +444,10 @@ export default function ListShows() {
                       )}
                     </td>
 
+                    <td className="px-5 py-4 text-white/60">
+                      {show.status || "SCHEDULED"}
+                    </td>
+
                     <td className="px-5 py-4">
 
                       <div className="flex justify-end gap-2">
@@ -408,7 +457,10 @@ export default function ListShows() {
                           onClick={() =>
                             openEdit(show)
                           }
-                          className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[.03] text-white/50 transition hover:border-cyan-300/20 hover:bg-cyan-300/10 hover:text-cyan-200"
+                          disabled={
+                            show.status === "ARCHIVED"
+                          }
+                          className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[.03] text-white/50 transition hover:border-cyan-300/20 hover:bg-cyan-300/10 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-30"
                           title="Edit show"
                         >
                           <Pencil size={16} />
@@ -420,7 +472,8 @@ export default function ListShows() {
                             setShowToDelete(show)
                           }
                           disabled={
-                            deletingId === show.id
+                            deletingId === show.id ||
+                            show.status === "ARCHIVED"
                           }
                           className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[.03] text-white/50 transition hover:border-red-400/20 hover:bg-red-400/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
                           title="Delete show"

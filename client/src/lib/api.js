@@ -103,6 +103,13 @@ export const getShows = () =>
 export const getShow = (id) =>
   apiFetch(`/api/shows/${id}`);
 
+// Archived shows are retained for history and inspected separately.
+export const getArchivedShows = () =>
+  apiFetch("/api/admin/shows/archived");
+
+export const getShowRetentionStatus = () =>
+  apiFetch("/api/admin/shows/retention");
+
 // Movie-based discovery: city -> theatre -> date -> showtime.
 export const getMovieCities = (movieId) =>
   apiFetch(`/api/shows/discover/movies/${movieId}/cities`);

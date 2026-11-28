@@ -21,6 +21,9 @@ const EMPTY_FORM = {
   password: "",
 };
 
+const INPUT_CLASS =
+  "w-full rounded-xl border border-[var(--input-border)] bg-[var(--input)] px-3.5 py-3 text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--focus-ring)]";
+
 export default function StaffManagement() {
   const [staff, setStaff] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
@@ -84,15 +87,17 @@ export default function StaffManagement() {
       />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[380px_1fr]">
-        <section className="h-fit rounded-2xl border border-white/10 bg-[#0b1017] p-5 sm:p-6">
+        <section className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-300/10 text-cyan-300">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--brand-subtle)] text-[var(--brand-text)]">
               <UserPlus size={19} />
             </span>
 
-            <div>
-              <h2 className="text-sm font-semibold">Add staff access</h2>
-              <p className="text-xs text-white/35">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                Add staff access
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
                 Existing customers can be promoted.
               </p>
             </div>
@@ -106,7 +111,7 @@ export default function StaffManagement() {
                 required
                 maxLength={120}
                 placeholder="Theatre staff name"
-                className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-3 text-sm text-white outline-none placeholder:text-white/25 focus:border-cyan-300/40"
+                className={INPUT_CLASS}
               />
             </Field>
 
@@ -118,7 +123,7 @@ export default function StaffManagement() {
                 required
                 maxLength={190}
                 placeholder="staff@cinema.com"
-                className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-3 text-sm text-white outline-none placeholder:text-white/25 focus:border-cyan-300/40"
+                className={INPUT_CLASS}
               />
             </Field>
 
@@ -131,11 +136,11 @@ export default function StaffManagement() {
                 maxLength={120}
                 autoComplete="new-password"
                 placeholder="At least 8 characters"
-                className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-3 text-sm text-white outline-none placeholder:text-white/25 focus:border-cyan-300/40"
+                className={INPUT_CLASS}
               />
             </Field>
 
-            <p className="text-[11px] leading-5 text-white/30">
+            <p className="text-[11px] leading-5 text-[var(--text-muted)]">
               For an existing customer, the password can be left blank to keep
               their current password. Passwords are hashed and never returned
               by the API.
@@ -156,11 +161,13 @@ export default function StaffManagement() {
           </form>
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-[#0b1017] p-5 sm:p-6">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-semibold">Authorised staff</h2>
-              <p className="mt-1 text-xs text-white/35">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                Authorised staff
+              </h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
                 These accounts can open /staff/scanner.
               </p>
             </div>
@@ -169,7 +176,7 @@ export default function StaffManagement() {
               type="button"
               onClick={loadStaff}
               disabled={loading}
-              className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-white/55 transition hover:border-cyan-300/30 hover:text-white disabled:opacity-40"
+              className="flex shrink-0 items-center gap-2 rounded-full border border-[var(--border)] px-3 py-2 text-xs text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
               Refresh
@@ -177,55 +184,55 @@ export default function StaffManagement() {
           </div>
 
           {error && (
-            <p className="mt-5 rounded-xl border border-red-400/20 bg-red-400/[.06] p-3 text-xs text-red-200">
+            <p className="mt-5 rounded-xl border border-[var(--error)] bg-[var(--danger-soft)] p-3 text-xs text-[var(--error)]">
               {error}
             </p>
           )}
 
           {loading ? (
-            <div className="mt-10 flex items-center justify-center gap-2 py-10 text-sm text-white/35">
+            <div className="mt-10 flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
               <Loader2 className="animate-spin" size={18} />
               Loading staff...
             </div>
           ) : staff.length ? (
-            <div className="mt-5 divide-y divide-white/[.07]">
+            <div className="mt-5 divide-y divide-[var(--border)]">
               {staff.map((member) => (
                 <div
                   key={member.id}
                   className="flex items-center justify-between gap-4 py-4"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[.05] text-cyan-300">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-soft)] text-[var(--brand-text)]">
                       <UserCog size={18} />
                     </span>
 
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
+                      <p className="truncate text-sm font-medium text-[var(--text-primary)]">
                         {member.name}
                       </p>
 
-                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-white/35">
-                        <Mail size={12} />
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[var(--text-muted)]">
+                        <Mail size={12} className="shrink-0" />
                         {member.email}
                       </p>
                     </div>
                   </div>
 
-                  <span className="shrink-0 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-cyan-200">
+                  <span className="shrink-0 rounded-full border border-[var(--border)] bg-[var(--brand-subtle)] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--brand-text)]">
                     {member.role}
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-10 rounded-xl border border-dashed border-white/10 p-8 text-center">
-              <UserCog size={30} className="mx-auto text-white/20" />
+            <div className="mt-10 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
+              <UserCog size={30} className="mx-auto text-[var(--text-muted)]" />
 
-              <p className="mt-3 text-sm text-white/50">
+              <p className="mt-3 text-sm text-[var(--text-secondary)]">
                 No staff accounts yet
               </p>
 
-              <p className="mt-1 text-xs text-white/30">
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
                 Add an account using the form to enable scanner access.
               </p>
             </div>
@@ -239,7 +246,7 @@ export default function StaffManagement() {
 function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-[10px] uppercase tracking-[.18em] text-white/35">
+      <span className="mb-2 block text-[10px] uppercase tracking-[.18em] text-[var(--text-muted)]">
         {label}
       </span>
 
