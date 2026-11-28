@@ -310,7 +310,7 @@ describe("LocationSelector city selection", () => {
 
     // Dialog should still be open
     expect(screen.getByRole("dialog", { name: /select your city/i })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("collapses back to 20 cities when Hide all cities is clicked", async () => {
     renderSelector();

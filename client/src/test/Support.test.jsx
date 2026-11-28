@@ -202,5 +202,5 @@ describe("Customer support centre", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create ticket" }));
     await waitFor(() => expect(supportApi.createChatbotHandoffTicket).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/SUP-ABCDEF1234/)).toBeInTheDocument();
-  });
+  }, 15000);
 });

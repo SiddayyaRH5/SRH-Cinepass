@@ -36,7 +36,7 @@ export default function RecommendationCarousel({
     >
       <div className="mb-4 flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.25em] text-cyan-300 sm:text-xs">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.25em] text-[var(--brand)] sm:text-xs">
             <Sparkles size={13} className="shrink-0" />
             {eyebrow}
           </p>
@@ -49,7 +49,7 @@ export default function RecommendationCarousel({
           </h2>
 
           {subtitle && (
-            <p className="mt-1 text-xs leading-5 text-white/40 sm:text-sm">
+            <p className="mt-1 text-xs leading-5 text-[var(--text-muted)] sm:text-sm">
               {subtitle}
             </p>
           )}
@@ -70,14 +70,14 @@ export default function RecommendationCarousel({
               aria-hidden="true"
               className="w-[150px] shrink-0 animate-pulse sm:w-40 lg:w-44"
             >
-              <div className="aspect-[2/3] rounded-xl border border-white/[.06] bg-white/[.05]" />
-              <div className="mt-2 h-3 rounded bg-white/[.05]" />
-              <div className="mt-1.5 h-2 w-2/3 rounded bg-white/[.04]" />
+              <div className="aspect-[2/3] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]" />
+              <div className="mt-2 h-3 rounded bg-[var(--surface-soft)]" />
+              <div className="mt-1.5 h-2 w-2/3 rounded bg-[var(--surface-soft)]" />
             </div>
           ))}
         </div>
       ) : movies.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-white/[.03] px-5 py-8 text-center text-sm text-white/40">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center text-sm text-[var(--text-muted)]">
           {emptyText}
         </div>
       ) : (

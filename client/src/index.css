@@ -18,6 +18,7 @@
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
   --color-brand: var(--brand);
+  --color-brand-text: var(--brand-text);
   --color-brand-hover: var(--brand-hover);
   --color-brand-subtle: var(--brand-subtle);
   --color-line: var(--border);
@@ -42,8 +43,9 @@
   --elevated: #0a0e13;
   --text-primary: #f8fafc;
   --text-secondary: rgba(255, 255, 255, 0.65);
-  --text-muted: rgba(255, 255, 255, 0.4);
+  --text-muted: rgba(255, 255, 255, 0.62);
   --brand: #12cfe8;
+  --brand-text: #12cfe8;
   --brand-hover: #67e8f9;
   --brand-subtle: rgba(18, 207, 232, 0.1);
   --border: rgba(255, 255, 255, 0.1);
@@ -60,6 +62,31 @@
   --info: #60a5fa;
   --scrollbar-track: #07090d;
   --scrollbar-thumb: #26313d;
+
+  /* Digital ticket — cinematic dark surface */
+  --ticket-surface: #0b1017;
+  --ticket-panel: rgba(255, 255, 255, 0.025);
+  --ticket-entry: linear-gradient(180deg, rgba(34, 211, 238, 0.1), rgba(11, 16, 23, 0));
+  --ticket-border: rgba(255, 255, 255, 0.12);
+  --ticket-divider: rgba(255, 255, 255, 0.16);
+  --ticket-text: rgba(248, 250, 252, 0.86);
+  --ticket-muted: rgba(255, 255, 255, 0.55);
+  --ticket-label: rgba(255, 255, 255, 0.5);
+  --ticket-accent: #67e8f9;
+  --ticket-note: rgba(255, 255, 255, 0.03);
+  --ticket-shadow: 0 30px 90px rgba(0, 0, 0, 0.35);
+  --ticket-success-bg: rgba(52, 211, 153, 0.1);
+  --ticket-success-text: #6ee7b7;
+  --ticket-success-border: rgba(52, 211, 153, 0.25);
+  --ticket-neutral-bg: rgba(255, 255, 255, 0.08);
+  --ticket-neutral-text: rgba(255, 255, 255, 0.72);
+  --ticket-neutral-border: rgba(255, 255, 255, 0.16);
+  --ticket-danger-bg: rgba(251, 113, 133, 0.1);
+  --ticket-danger-text: #fda4af;
+  --ticket-danger-border: rgba(251, 113, 133, 0.25);
+  --ticket-warning-bg: rgba(251, 191, 36, 0.1);
+  --ticket-warning-text: #fcd34d;
+  --ticket-warning-border: rgba(251, 191, 36, 0.25);
 }
 
 :root[data-theme="light"] {
@@ -70,8 +97,10 @@
   --elevated: #ffffff;
   --text-primary: #0b1724;
   --text-secondary: rgba(11, 23, 36, 0.72);
-  --text-muted: rgba(11, 23, 36, 0.52);
+  --text-muted: rgba(11, 23, 36, 0.68);
   --brand: #0891b2;
+  /* Darker cyan for text on light surfaces; #0891b2 is only ~3.7:1 on white. */
+  --brand-text: #0b6479;
   --brand-hover: #06b6d4;
   --brand-subtle: rgba(8, 145, 178, 0.09);
   --border: rgba(15, 23, 42, 0.12);
@@ -88,6 +117,31 @@
   --info: #2563eb;
   --scrollbar-track: #e2e8f0;
   --scrollbar-thumb: #94a3b8;
+
+  /* Digital ticket — clean, elevated light pass */
+  --ticket-surface: #ffffff;
+  --ticket-panel: #f8fbfd;
+  --ticket-entry: linear-gradient(180deg, #e6f7fb, #f8fcff);
+  --ticket-border: rgba(15, 23, 42, 0.14);
+  --ticket-divider: rgba(15, 23, 42, 0.2);
+  --ticket-text: #0b1724;
+  --ticket-muted: rgba(11, 23, 36, 0.72);
+  --ticket-label: rgba(11, 23, 36, 0.62);
+  --ticket-accent: #0b6479;
+  --ticket-note: #f1f7fa;
+  --ticket-shadow: 0 24px 64px rgba(15, 23, 42, 0.13);
+  --ticket-success-bg: rgba(5, 150, 105, 0.1);
+  --ticket-success-text: #047857;
+  --ticket-success-border: rgba(5, 150, 105, 0.3);
+  --ticket-neutral-bg: rgba(15, 23, 42, 0.06);
+  --ticket-neutral-text: #334155;
+  --ticket-neutral-border: rgba(15, 23, 42, 0.18);
+  --ticket-danger-bg: rgba(225, 29, 72, 0.08);
+  --ticket-danger-text: #be123c;
+  --ticket-danger-border: rgba(225, 29, 72, 0.26);
+  --ticket-warning-bg: rgba(180, 83, 9, 0.09);
+  --ticket-warning-text: #9a3412;
+  --ticket-warning-border: rgba(180, 83, 9, 0.28);
 }
 
 :root {
@@ -103,6 +157,41 @@ html { scroll-behavior: smooth; background: var(--page); }
 body { margin: 0; min-width: 320px; background: var(--page); color: var(--text-primary); }
 button, a, input { font: inherit; }
 button { cursor: pointer; }
+
+/* Native form controls must follow the active theme, including opened
+   <option> lists which are rendered by the browser outside the page flow. */
+input, textarea, select { color: var(--text-primary); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* Native selects honour the active theme, including the OS-rendered popup. */
+select {
+  color-scheme: inherit;
+  background-color: var(--input);
+  color: var(--text-primary);
+  border-color: var(--input-border);
+}
+select option,
+select optgroup {
+  background-color: var(--elevated);
+  color: var(--text-primary);
+}
+select option:checked,
+select option:hover {
+  background-color: #0e7490;
+  color: #ffffff;
+}
+:root[data-theme="light"] select option,
+:root[data-theme="light"] select optgroup {
+  background-color: #ffffff;
+  color: #0b1724;
+}
+:root[data-theme="light"] select option:checked,
+:root[data-theme="light"] select option:hover {
+  background-color: #0b6479;
+  color: #ffffff;
+}
+select:disabled { opacity: .6; cursor: not-allowed; }
+select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 ::selection { background: rgba(18,207,232,.28); color: white; }
 
 ::-webkit-scrollbar { width: 8px; }
@@ -950,6 +1039,7 @@ button { cursor: pointer; }
 
 :root[data-theme="light"] :where(
   .text-white,
+  .text-white\/20, .text-white\/25,
   .text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45,
   .text-white\/50, .text-white\/55, .text-white\/60, .text-white\/65,
   .text-white\/70, .text-white\/75, .text-white\/80, .text-white\/85,
@@ -957,6 +1047,7 @@ button { cursor: pointer; }
 ) { color: var(--text-primary); }
 
 :root[data-theme="light"] :where(
+  .text-white\/20, .text-white\/25,
   .text-white\/30, .text-white\/35, .text-white\/40, .text-white\/45,
   .text-white\/50, .text-white\/55, .text-white\/60
 ) { color: var(--text-muted); }
@@ -965,6 +1056,15 @@ button { cursor: pointer; }
   .text-white\/65, .text-white\/70, .text-white\/75, .text-white\/80,
   .text-white\/85, .text-white\/90
 ) { color: var(--text-secondary); }
+
+/* Cyan/yellow accents are tuned for dark surfaces; map them to the
+   theme-aware brand token in light mode (cinematic heroes opt out below). */
+:root[data-theme="light"] :where(
+  .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400
+) { color: var(--brand-text); }
+:root[data-theme="light"] [class~="text-[var(--brand)]"] { color: var(--brand-text); }
+:root[data-theme="light"] :where(.text-rose-200, .text-red-300) { color: var(--error); }
+:root[data-theme="light"] [class*="bg-black/"] { color: #f8fafc; }
 
 :root[data-theme="light"] [class*="bg-[#05070b]"],
 :root[data-theme="light"] [class*="bg-[#040609]"],
@@ -976,7 +1076,12 @@ button { cursor: pointer; }
 :root[data-theme="light"] [class*="bg-[#070c14]"],
 :root[data-theme="light"] [class*="bg-[#0b0f16]"],
 :root[data-theme="light"] [class*="bg-[#090c12]"],
-:root[data-theme="light"] [class*="bg-[#0d1118]"] {
+:root[data-theme="light"] [class*="bg-[#0d1118]"],
+:root[data-theme="light"] [class*="bg-[#0d1017]"],
+:root[data-theme="light"] [class*="bg-[#0d1119]"],
+:root[data-theme="light"] [class*="bg-[#0c1017]"],
+:root[data-theme="light"] [class*="bg-[#10151e]"],
+:root[data-theme="light"] [class*="bg-[#0b0f15]"] {
   background-color: var(--surface);
 }
 
@@ -1159,6 +1264,80 @@ button { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ============================================================
+   DIGITAL TICKET (screen — theme-aware surfaces)
+============================================================ */
+.ticket-card {
+  background: var(--ticket-surface);
+  border-color: var(--ticket-border);
+  box-shadow: var(--ticket-shadow);
+  color: var(--ticket-text);
+  overflow-wrap: anywhere;
+}
+
+.ticket-panel { background: var(--ticket-panel); color: var(--ticket-text); }
+
+.ticket-entry-panel {
+  background: var(--ticket-entry);
+  border-color: var(--ticket-border);
+  color: var(--ticket-text);
+}
+
+.ticket-divider { border-color: var(--ticket-divider); }
+.ticket-note {
+  background: var(--ticket-note);
+  border-color: var(--ticket-border);
+  color: var(--ticket-muted);
+}
+.ticket-label { color: var(--ticket-label); }
+.ticket-muted { color: var(--ticket-muted); }
+.ticket-accent { color: var(--ticket-accent); }
+
+.ticket-status {
+  border: 1px solid var(--ticket-border);
+  background: var(--ticket-neutral-bg);
+  color: var(--ticket-neutral-text);
+}
+.ticket-status--success {
+  background: var(--ticket-success-bg);
+  border-color: var(--ticket-success-border);
+  color: var(--ticket-success-text);
+}
+.ticket-status--danger {
+  background: var(--ticket-danger-bg);
+  border-color: var(--ticket-danger-border);
+  color: var(--ticket-danger-text);
+}
+.ticket-status--warning {
+  background: var(--ticket-warning-bg);
+  border-color: var(--ticket-warning-border);
+  color: var(--ticket-warning-text);
+}
+
+.ticket-seat {
+  border: 1px solid var(--ticket-border);
+  background: var(--ticket-neutral-bg);
+  color: var(--ticket-neutral-text);
+}
+.ticket-seat--danger {
+  background: var(--ticket-danger-bg);
+  border-color: var(--ticket-danger-border);
+  color: var(--ticket-danger-text);
+}
+.ticket-seat--success {
+  background: var(--ticket-success-bg);
+  border-color: var(--ticket-success-border);
+  color: var(--ticket-success-text);
+}
+
+.ticket-qr-frame { background: #ffffff; }
+.ticket-qr {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  image-rendering: auto;
 }
 
 /* ============================================================

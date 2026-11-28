@@ -44,8 +44,8 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
           overflow-hidden
           rounded-xl
           border
-          border-white/[.08]
-          bg-white/[.03]
+          border-[var(--border)]
+          bg-[var(--surface)]
           transition
           duration-500
 
@@ -67,7 +67,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
             relative
             aspect-[2/3]
             overflow-hidden
-            bg-white/[.04]
+            bg-[var(--surface-soft)]
           "
         >
           {poster ? (
@@ -96,7 +96,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
                 h-full
                 place-items-center
                 text-xs
-                text-white/20
+                text-[var(--text-muted)]
               "
             >
               No poster
@@ -130,8 +130,8 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               gap-1
               rounded-full
               border
-              border-white/10
-              bg-black/55
+              border-[var(--border)]
+              bg-[var(--elevated)]
               px-2
               py-1
               text-[10px]
@@ -221,7 +221,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               truncate
               text-sm
               font-semibold
-              text-white
+              text-[var(--text-primary)]
 
               sm:text-base
             "
@@ -236,7 +236,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               mt-0.5
               truncate
               text-[10px]
-              text-white/40
+              text-[var(--text-muted)]
 
               sm:mt-1
               sm:text-xs
@@ -248,7 +248,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
           </p>
 
           {reason && (
-            <p className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-cyan-200/70 sm:text-[11px]">
+            <p className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[var(--brand)] sm:text-[11px]">
               {reason}
             </p>
           )}
@@ -265,7 +265,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               justify-between
               gap-1
               text-[9px]
-              text-white/35
+              text-[var(--text-muted)]
 
               sm:mt-3
               sm:text-[11px]

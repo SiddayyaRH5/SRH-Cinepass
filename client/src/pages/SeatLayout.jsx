@@ -520,17 +520,17 @@ export default function SeatLayout() {
 
         <button
           onClick={() => navigate(-1)}
-          className="mb-6 flex items-center gap-2 text-sm text-white/45 transition hover:text-white"
+          className="mb-6 flex items-center gap-2 text-sm text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
         >
           <ArrowLeft size={17} />
           Back
         </button>
 
-        <div className="mb-7 rounded-2xl border border-white/10 bg-white/[.03] p-5 sm:p-6">
+        <div className="mb-7 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
 
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[.22em] text-cyan-300">
+              <p className="text-xs font-semibold uppercase tracking-[.22em] text-[var(--brand)]">
                 Select your seats
               </p>
 
@@ -538,7 +538,7 @@ export default function SeatLayout() {
                 {show.movie?.title || "Movie"}
               </h1>
 
-              <p className="mt-2 flex flex-wrap gap-3 text-sm text-white/40">
+              <p className="mt-2 flex flex-wrap gap-3 text-sm text-[var(--text-muted)]">
                 <span className="flex items-center gap-1">
                   <MapPin size={14} />
                   {show.theatre?.name || "Theatre"}
@@ -554,9 +554,9 @@ export default function SeatLayout() {
             </div>
 
             <div className="rounded-xl bg-cyan-300/10 px-4 py-3 text-right">
-              <p className="text-xs text-white/40">Ticket price</p>
+              <p className="text-xs text-[var(--text-muted)]">Ticket price</p>
 
-              <p className="text-xl font-semibold text-cyan-200">
+              <p className="text-xl font-semibold text-[var(--brand)]">
                 {money(price)}
               </p>
             </div>
@@ -585,18 +585,18 @@ export default function SeatLayout() {
 
         <div className="grid gap-8 xl:grid-cols-[1fr_330px]">
 
-          <div className="rounded-3xl border border-white/10 bg-white/[.02] p-5 sm:p-8">
+          <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8">
 
             <div className="mx-auto max-w-2xl">
 
               <div className="mb-2 h-2 rounded-[50%] bg-gradient-to-r from-transparent via-cyan-200/80 to-transparent blur-[1px]" />
 
-              <p className="mb-10 text-center text-[10px] font-semibold tracking-[.5em] text-white/35">
+              <p className="mb-10 text-center text-[10px] font-semibold tracking-[.5em] text-[var(--text-muted)]">
                 SCREEN
               </p>
 
               {seats.length === 0 ? (
-                <div className="rounded-xl border border-white/10 p-6 text-center text-sm text-white/50">
+                <div className="rounded-xl border border-[var(--border)] p-6 text-center text-sm text-[var(--text-secondary)]">
                   No seats are configured for this show yet.
                   Please contact the theatre administrator.
                 </div>
@@ -624,10 +624,10 @@ export default function SeatLayout() {
                           sm:rounded-lg sm:text-[10px]
                           ${
                             seat.booked
-                              ? "cursor-not-allowed bg-red-500/75 text-white/70"
+                              ? "cursor-not-allowed bg-red-500/75 text-[#ffffff]"
                               : active
                               ? "scale-105 bg-cyan-300 text-slate-950 shadow-[0_0_18px_rgba(18,207,232,.35)]"
-                              : "bg-white/[.08] text-white/45 hover:-translate-y-0.5 hover:bg-cyan-300/30 hover:text-cyan-100"
+                              : "bg-[var(--surface-soft)] text-[var(--text-secondary)] hover:-translate-y-0.5 hover:bg-cyan-300/30 hover:text-[var(--brand)]"
                           }
                         `}
                       >
@@ -646,10 +646,10 @@ export default function SeatLayout() {
                 </div>
               )}
 
-              <div className="mt-9 flex flex-wrap justify-center gap-5 text-xs text-white/40">
+              <div className="mt-9 flex flex-wrap justify-center gap-5 text-xs text-[var(--text-muted)]">
 
                 <span className="flex items-center gap-2">
-                  <i className="h-3 w-3 rounded bg-white/[.1]" />
+                  <i className="h-3 w-3 rounded bg-[var(--surface-soft)]" />
                   Available
                 </span>
 
@@ -667,38 +667,38 @@ export default function SeatLayout() {
             </div>
           </div>
 
-          <aside className="h-fit rounded-3xl border border-white/10 bg-[#0c1017] p-6 xl:sticky xl:top-24">
+          <aside className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 xl:sticky xl:top-24">
 
             <div className="mb-6 flex items-center gap-3">
 
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-300/10 text-cyan-300">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-300/10 text-[var(--brand)]">
                 <Ticket size={19} />
               </span>
 
               <div>
                 <p className="text-sm font-semibold">Booking summary</p>
-                <p className="text-xs text-white/35">Up to 5 seats</p>
+                <p className="text-xs text-[var(--text-muted)]">Up to 5 seats</p>
               </div>
 
             </div>
 
             <div className="space-y-4 text-sm">
 
-              <div className="flex justify-between text-white/45">
+              <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Selected</span>
 
-                <span className="text-white">
+                <span className="text-[var(--text-primary)]">
                   {selected.length} seat{selected.length !== 1 ? "s" : ""}
                 </span>
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3">
 
-                <p className="mb-2 text-[11px] uppercase tracking-wider text-white/30">
+                <p className="mb-2 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                   Seats
                 </p>
 
-                <p className="text-cyan-200">
+                <p className="text-[var(--brand)]">
                   {selected.length
                     ? selected.map(getSeatLabel).filter(Boolean).join(", ")
                     : "No seats selected"}
@@ -706,15 +706,15 @@ export default function SeatLayout() {
 
               </div>
 
-              <div className="flex justify-between border-t border-white/10 pt-4 text-white/45">
+              <div className="flex justify-between border-t border-[var(--border)] pt-4 text-[var(--text-secondary)]">
                 <span>Price / seat</span>
                 <span>{money(price)}</span>
               </div>
 
               <div className="flex items-end justify-between">
-                <span className="text-white/55">Total</span>
+                <span className="text-[var(--text-secondary)]">Total</span>
 
-                <span className="text-2xl font-semibold text-white">
+                <span className="text-2xl font-semibold text-[var(--text-primary)]">
                   {preview && preview.valid
                     ? money(preview.payableAmount)
                     : money(total)}
@@ -722,11 +722,11 @@ export default function SeatLayout() {
               </div>
 
               {isAuthenticated && rewardSummary && (
-                <div className="mt-4 rounded-xl border border-white/10 bg-white/[.03] p-3">
-                  <p className="mb-2 text-[11px] uppercase tracking-wider text-white/30">
+                <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3">
+                  <p className="mb-2 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                     Rewards
                   </p>
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-[var(--text-secondary)]">
                     Available: {rewardSummary.availablePoints} pts
                   </p>
                   <input
@@ -735,14 +735,14 @@ export default function SeatLayout() {
                     value={pointsInput}
                     onChange={(e) => setPointsInput(e.target.value)}
                     placeholder="Points to use"
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/[.04] px-3 py-1.5 text-sm text-white placeholder:text-white/30 focus:border-cyan-300/40 focus:outline-none"
+                    className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--input)] px-3 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-cyan-300/40 focus:outline-none"
                   />
                   <input
                     type="text"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
                     placeholder="Coupon code"
-                    className="mt-2 w-full rounded-lg border border-white/10 bg-white/[.04] px-3 py-1.5 text-sm text-white placeholder:text-white/30 focus:border-cyan-300/40 focus:outline-none"
+                    className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--input)] px-3 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-cyan-300/40 focus:outline-none"
                   />
                   {preview && !preview.valid && (
                     <p className="mt-2 text-[10px] text-red-300">
@@ -750,19 +750,19 @@ export default function SeatLayout() {
                     </p>
                   )}
                   {preview && preview.valid && (
-                    <div className="mt-2 space-y-1 text-[11px] text-white/60">
+                    <div className="mt-2 space-y-1 text-[11px] text-[var(--text-secondary)]">
                       {preview.pointsDiscount > 0 && (
                         <p>Points discount: {money(preview.pointsDiscount)}</p>
                       )}
                       {preview.couponDiscount > 0 && (
                         <p>Coupon discount: {money(preview.couponDiscount)}</p>
                       )}
-                      <p className="font-semibold text-cyan-200">
+                      <p className="font-semibold text-[var(--brand)]">
                         Payable: {money(preview.payableAmount)}
                       </p>
                     </div>
                   )}
-                  <p className="mt-2 text-[10px] text-white/30">
+                  <p className="mt-2 text-[10px] text-[var(--text-muted)]">
                     Discounts are calculated by the server at checkout.
                   </p>
                 </div>
@@ -795,7 +795,7 @@ export default function SeatLayout() {
               )}
             </button>
 
-            <p className="mt-4 flex gap-2 text-[11px] leading-5 text-white/30">
+            <p className="mt-4 flex gap-2 text-[11px] leading-5 text-[var(--text-muted)]">
               <Info size={14} className="mt-0.5 shrink-0" />
               Seats are temporarily reserved for 10 minutes while you complete payment. Booking confirmation happens only after server-side payment verification.
             </p>

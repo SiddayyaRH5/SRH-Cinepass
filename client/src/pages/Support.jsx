@@ -143,7 +143,7 @@ export default function Support() {
                 onChange={(event) => setSubject(event.target.value)}
                 maxLength={255}
                 placeholder="e.g. Payment deducted but ticket not issued"
-                className="w-full rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
+                className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input)] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
               />
               <FieldError message={errors.subject} />
             </div>
@@ -157,7 +157,7 @@ export default function Support() {
                   id="support-category"
                   value={category}
                   onChange={(event) => setCategory(event.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0d1017] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
+                  className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {SUPPORT_CATEGORIES.map((value) => (
                     <option key={value} value={value}>
@@ -174,7 +174,7 @@ export default function Support() {
                   id="support-priority"
                   value={priority}
                   onChange={(event) => setPriority(event.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0d1017] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
+                  className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {SUPPORT_PRIORITIES.map((value) => (
                     <option key={value} value={value}>
@@ -196,7 +196,7 @@ export default function Support() {
                 rows={6}
                 maxLength={4000}
                 placeholder="Describe the issue, include booking or ticket references if you have them."
-                className="w-full resize-y rounded-xl border border-white/10 bg-white/[.04] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
+                className="w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input)] px-3.5 py-2.5 text-sm outline-none transition focus:border-primary/60"
               />
               <FieldError message={errors.description} />
             </div>

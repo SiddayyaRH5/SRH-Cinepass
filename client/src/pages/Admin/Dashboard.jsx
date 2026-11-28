@@ -343,7 +343,7 @@ export default function Dashboard() {
           />
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid gap-3 lg:grid-cols-3">
           <Status
             label="Database"
             text="Connected"

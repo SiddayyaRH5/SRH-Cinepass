@@ -534,6 +534,7 @@ export default function MovieDetails() {
 
       <section
         className="
+          cine-dark-hero
           relative
           overflow-hidden
           pt-20
@@ -993,7 +994,7 @@ export default function MovieDetails() {
                 <button
                   type="button"
                   onClick={() => setShowAllCast((v) => !v)}
-                  className="text-xs text-cyan-300/70 transition hover:text-cyan-200"
+                  className="text-xs text-[var(--brand)] transition hover:text-[var(--brand-hover)]"
                 >
                   {showAllCast ? "Show less" : `Show all (${cast.length})`}
                 </button>
@@ -1010,7 +1011,7 @@ export default function MovieDetails() {
                     key={`${member.name}-${index}`}
                     className="overflow-hidden rounded-xl border border-white/10 bg-white/[.03]"
                   >
-                    <div className="flex h-[180px] w-full items-center justify-center overflow-hidden bg-black/20 sm:h-[200px]">
+                    <div className="flex h-[180px] w-full items-center justify-center overflow-hidden bg-[var(--surface-soft)] sm:h-[200px]">
                       {photo ? (
                         <img
                           src={photo}
