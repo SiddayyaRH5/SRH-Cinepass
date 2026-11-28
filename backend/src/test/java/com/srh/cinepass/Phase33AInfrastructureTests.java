@@ -1,0 +1,160 @@
+package com.srh.cinepass;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Static checks for the Phase 33A migration deployment infrastructure. */
+class Phase33AInfrastructureTests {
+
+    private static String read(String... parts) throws IOException {
+        Path path = Path.of(parts[0]);
+        for (int i = 1; i < parts.length; i++) {
+            path = path.resolve(parts[i]);
+        }
+        return Files.readString(path);
+    }
+
+    @Test
+    void runtimeImageContainsMigrationScriptsAndSql() throws IOException {
+        String docker = read("Dockerfile");
+
+        assertThat(docker)
+                .contains("COPY --from=build /app/target/cinepass-0.0.1-SNAPSHOT.jar app.jar")
+                .contains("COPY --from=build /app/scripts ./scripts")
+                .contains("COPY --from=build /app/database/migrations ./database/migrations")
+                .contains("COPY --from=build /app/database/migration-validation ./database/migration-validation");
+
+        // No secrets, build caches or unrelated tree may be copied into runtime.
+        String runtimeStage = docker.substring(
+                docker.indexOf("FROM eclipse-temurin:21-jre"));
+        assertThat(runtimeStage)
+                .doesNotContain(".env")
+                .doesNotContain("node_modules")
+                .doesNotContain("COPY . .");
+    }
+
+    @Test
+    void allSixteenMigrationsArePresentAndOrdered() throws IOException {
+        List<String> names = Files.list(Path.of("database", "migrations"))
+                .map(p -> p.getFileName().toString())
+                .filter(n -> n.endsWith(".sql"))
+                .sorted()
+                .toList();
+
+        assertThat(names).containsExactly(
+                "000_core_schema.sql",
+                "001_create_tickets.sql",
+                "002_payment_recovery_and_webhook_events.sql",
+                "003_show_generation_and_lifecycle.sql",
+                "004_movie_lifecycle_and_automation.sql",
+                "005_movie_cast_and_trailer.sql",
+                "006_recommendations.sql",
+                "007_rewards_and_loyalty.sql",
+                "008_support_tickets.sql",
+                "009_ai_conversations.sql",
+                "010_cancellations_and_refunds.sql",
+                "011_refund_integrity.sql",
+                "012_seat_admissions.sql",
+                "013_reward_ledger_index.sql",
+                "014_reward_redemption_booking_unique.sql",
+                "015_support_ticket_version.sql");
+
+        assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
+                .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");
+        assertThat(read("database", "migrations", "011_refund_integrity.sql"))
+                .contains("refundable_amount_paise")
+                .contains("version")
+                .contains("razorpay_unmatched_refund_events")
+                .contains("fk_refund_cancellation_unit");
+        assertThat(read("database", "migrations", "012_seat_admissions.sql"))
+                .contains("CREATE TABLE IF NOT EXISTS ticket_admissions")
+                .contains("fk_ticket_admission_unit");
+        assertThat(read("database", "migrations", "013_reward_ledger_index.sql"))
+                .contains("idx_reward_transactions_ref");
+        assertThat(read("database", "migrations", "014_reward_redemption_booking_unique.sql"))
+                .contains("uk_reward_redemptions_booking");
+        assertThat(read("database", "migrations", "015_support_ticket_version.sql"))
+                .contains("ALTER TABLE support_tickets ADD COLUMN version BIGINT NOT NULL DEFAULT 0")
+                .contains("INFORMATION_SCHEMA.COLUMNS")
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE");
+    }
+
+    @Test
+    void runnerUsesOnePersistentConnectionAndSessionScopedLock() throws IOException {
+        String runner = read("scripts", "run-migrations.sh");
+
+        assertThat(runner)
+                .contains("set -euo pipefail")
+                .contains("GET_LOCK(")
+                .contains("RELEASE_LOCK(")
+                .contains("MIGRATION_LOCK_TIMEOUT")
+                .contains("trap cleanup EXIT")
+                .contains("Checksum mismatch")
+                .contains("\"$MIGRATIONS_DIR\"/*.sql")
+                .contains("schema_migrations");
+
+        // Exactly one mysql client process is started for the whole run.
+        assertThat(runner.lines().filter(line -> line.contains("\"$MYSQL_BIN\"")).count())
+                .isEqualTo(1);
+        // No per-statement short-lived connections may remain.
+        assertThat(runner).doesNotContain("mysql_exec");
+        // --force would keep going after an SQL error.
+        assertThat(runner).doesNotContain("--force");
+        // Lock acquisition and release both travel over the persistent stdin fd.
+        assertThat(runner)
+                .contains("session_value \"GET_LOCK(")
+                .contains("session_value \"RELEASE_LOCK(")
+                .contains(">&3");
+    }
+
+    @Test
+    void renderConfigsKeepExpectedNamesAndHaveNoUnsupportedOrderingFields() throws IOException {
+        String job = read("..", "render-migration.yaml");
+        String web = read("..", "render.yaml");
+
+        assertThat(job)
+                .contains("type: job")
+                .contains("name: srh-cinepass-migrations")
+                .contains("startCommand: bash ./scripts/run-migrations.sh")
+                .contains("MIGRATION_DB_URL")
+                .contains("MIGRATION_DB_USER")
+                .contains("MIGRATION_DB_PASSWORD")
+                .doesNotContain("dependsOn")
+                .doesNotContain("preDeployCommand");
+
+        assertThat(web)
+                .contains("type: web")
+                .contains("name: srh-cinepass")
+                .contains("DB_URL")
+                .contains("DB_USERNAME")
+                .contains("DB_PASSWORD")
+                .doesNotContain("dependsOn")
+                .doesNotContain("preDeployCommand");
+    }
+
+    @Test
+    void releaseDocumentationRequiresManualMigrationFirstGate() throws IOException {
+        String report = read("..", "PHASE-33A-MIGRATION-INFRASTRUCTURE-REPAIR.md");
+        String validation = read("database", "migration-validation", "README.md");
+
+        assertThat(report)
+                .contains("migration job must complete successfully before")
+                .contains("manual")
+                .contains("MIGRATION_DB_URL")
+                .contains("DB_URL")
+                .contains("same database")
+                .doesNotContain("Render automatically gates");
+
+        assertThat(validation)
+                .contains("migration job must complete successfully before")
+                .contains("same database")
+                .contains("MIGRATION_LOCK_TIMEOUT")
+                .contains("stop the release");
+    }
+}

@@ -32,9 +32,9 @@ class Phase30FMigrationInventoryTests {
                 "002_payment_recovery_and_webhook_events.sql",
                 "003_show_generation_and_lifecycle.sql");
         assertThat(names).endsWith(
-                "012_seat_admissions.sql",
                 "013_reward_ledger_index.sql",
-                "014_reward_redemption_booking_unique.sql");
+                "014_reward_redemption_booking_unique.sql",
+                "015_support_ticket_version.sql");
     }
 
     @Test

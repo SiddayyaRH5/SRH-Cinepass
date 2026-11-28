@@ -1,3 +1,6 @@
+# Web service. Deploy/restart ONLY after the one-off migration job in
+# render-migration.yaml has completed successfully. Render does not enforce
+# this ordering automatically; it is an operator-controlled release gate.
 services:
   - type: web
     name: srh-cinepass

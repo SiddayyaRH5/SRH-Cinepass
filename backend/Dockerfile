@@ -31,6 +31,17 @@ WORKDIR /app
 
 COPY --from=build /app/target/cinepass-0.0.1-SNAPSHOT.jar app.jar
 
+# The one-off Render migration job uses this same image and executes
+# scripts/run-migrations.sh. The script resolves MIGRATIONS_DIR relative to
+# its own location, so scripts/ and database/migrations/ must be present in
+# the runtime image, not only in the build stage.
+COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/database/migrations ./database/migrations
+COPY --from=build /app/database/migration-validation ./database/migration-validation
+
+# Normalise the copied file mode (the build context originates on Windows).
+RUN chmod 755 ./scripts/run-migrations.sh
+
 EXPOSE 8080
 
 CMD ["sh", "-c", "exec java -jar app.jar"]

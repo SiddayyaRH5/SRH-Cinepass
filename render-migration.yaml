@@ -1,5 +1,13 @@
 # Render Blueprint for the one-off migration job.
-# Apply this job BEFORE starting/restarting the web service.
+#
+# MANUAL RELEASE GATE: Render does not automatically gate the web service on
+# this job. The operator must run this job, confirm "All migrations applied
+# successfully", and only then deploy/restart the web service. See
+# PHASE-33A-MIGRATION-INFRASTRUCTURE-REPAIR.md and
+# backend/database/migration-validation/README.md.
+#
+# MIGRATION_DB_* must target the SAME database as the web service's DB_*
+# variables. Use a dedicated least-privilege account with DDL privileges.
 # Do not supply production credentials in this file.
 services:
   - type: job

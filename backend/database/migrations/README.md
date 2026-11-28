@@ -20,6 +20,7 @@ directory:
 012_seat_admissions.sql
 013_reward_ledger_index.sql
 014_reward_redemption_booking_unique.sql
+015_support_ticket_version.sql
 ```
 
 `000` is mandatory on a fresh database: older migrations reference `bookings`,
@@ -38,6 +39,17 @@ WHERE booking_id IS NOT NULL
 GROUP BY booking_id
 HAVING c > 1;
 ```
+
+All 16 files above are discovered by `backend/scripts/run-migrations.sh` in
+filename order. The runner records a SHA-256 checksum per filename in
+`schema_migrations` and refuses to continue if a recorded checksum changes.
+It holds the `cinepass_schema_migrations` advisory lock on one persistent
+connection for the whole run.
+
+Duplicate/orphan checks must be reviewed with
+`backend/database/migration-validation/preflight.sql` before relying on the
+guarded constraints, especially `003`/`004` unique indexes and `011` foreign
+keys.
 
 After migrations are applied, start the application with Hibernate in
 validation mode (the default in `application.properties`; override locally
