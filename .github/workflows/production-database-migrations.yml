@@ -9,6 +9,11 @@
 #   2. migrate    - production migration execution (only when mode=execute,
 #                   and only after the protected environment is approved).
 #
+# Read-only checks use backend/scripts/production-db-checks.sh with
+# --protocol=TCP --ssl-mode=REQUIRED and a mode-0600 credentials file.
+# Identity and TLS share ONE mysql session via a single SHOW SESSION STATUS
+# query. No nested single-quoted bash -c strings are used in either workflow.
+#
 # A successful preflight does NOT automatically trigger migrations.
 #
 # Migration 011 (refund_integrity.sql) prohibits execution against
@@ -80,10 +85,17 @@ jobs:
           fi
           echo "All required secrets are present."
 
-      - name: Validate runner syntax
-        run: bash -n backend/scripts/run-migrations.sh
+      - name: Validate shell scripts
+        run: |
+          set -euo pipefail
+          bash -n backend/scripts/run-migrations.sh
+          bash -n backend/scripts/production-db-checks.sh
+          bash -n backend/scripts/tests/test-production-db-checks.sh
 
-      - name: Read-only identity and preflight (Dockerized MySQL 8.4 client)
+      - name: Run read-only check unit tests (simulated MySQL client)
+        run: bash backend/scripts/tests/test-production-db-checks.sh
+
+      - name: Read-only identity, TLS and preflight check
         env:
           PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
           PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
@@ -94,29 +106,7 @@ jobs:
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
-            bash -c '
-              set -euo pipefail
-              url="${PROD_DB_URL#jdbc:mysql://}"
-              url="${url%%\?*}"
-              hostport="${url%%/*}"
-              db="${url#*/}"
-              host="${hostport%%:*}"
-              port="${hostport##*:}"
-              [ "$port" = "$hostport" ] && port=3306
-              export MYSQL_PWD="${PROD_DB_PASSWORD}"
-              echo ":: Identity check"
-              mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                --ssl-mode=REQUIRED \
-                --protocol=TCP \
-                -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
-              echo ":: Running preflight.sql (read-only)"
-              mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                --database="$db" --default-character-set=utf8mb4 \
-                --ssl-mode=REQUIRED \
-                --protocol=TCP \
-                < /app/backend/database/migration-validation/preflight.sql
-            '
+            bash /app/backend/scripts/production-db-checks.sh migration-preflight
 
       - name: Baseline state check (read-only)
         env:
@@ -126,31 +116,10 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
-            bash -c '
-              set -euo pipefail
-              url="${PROD_DB_URL#jdbc:mysql://}"
-              url="${url%%\?*}"
-              hostport="${url%%/*}"
-              db="${url#*/}"
-              host="${hostport%%:*}"
-              port="${hostport##*:}"
-              [ "$port" = "$hostport" ] && port=3306
-              export MYSQL_PWD="${PROD_DB_PASSWORD}"
-              echo ":: schema_migrations existence"
-              mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                --ssl-mode=REQUIRED \
-                --protocol=TCP \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";"
-              echo ":: schema_migrations record count (0 if table missing)"
-              mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                --ssl-mode=REQUIRED \
-                --protocol=TCP \
-                -e "SELECT COUNT(*) FROM schema_migrations;" 2>/dev/null || echo "0 (table missing or inaccessible)"
-            '
+            bash /app/backend/scripts/production-db-checks.sh migration-baseline
 
       - name: Duplicate-blocker check (fail closed)
         env:
@@ -163,48 +132,7 @@ jobs:
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
-            bash -c '
-              set -euo pipefail
-              url="${PROD_DB_URL#jdbc:mysql://}"
-              url="${url%%\?*}"
-              hostport="${url%%/*}"
-              db="${url#*/}"
-              host="${hostport%%:*}"
-              port="${hostport##*:}"
-              [ "$port" = "$hostport" ] && port=3306
-              export MYSQL_PWD="${PROD_DB_PASSWORD}"
-              # For each table that exists, check for duplicate groups that would
-              # block conditional unique indexes. Fail if any rows are returned.
-              check() {
-                local table="$1" sql="$2"
-                local exists
-                exists=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                  --ssl-mode=REQUIRED \
-                  --protocol=TCP \
-                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
-                if [ "$exists" = "1" ]; then
-                  local rows
-                  rows=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
-                    --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                    --ssl-mode=REQUIRED \
-                    --protocol=TCP \
-                    -e "$sql" 2>/dev/null || true)
-                  if [ -n "$rows" ]; then
-                    echo "DUPLICATE BLOCKER in $table:" >&2
-                    echo "$rows" >&2
-                    exit 1
-                  fi
-                fi
-              }
-              check "reward_redemptions" "SELECT booking_id, COUNT(*) FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1;"
-              check "shows" "SELECT movie_id, theater_id, show_time, COUNT(*) FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1;"
-              check "movie" "SELECT tmdb_id, COUNT(*) FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1;"
-              check "booking_refunds" "SELECT allocation_key, COUNT(*) FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1;"
-              check "ticket_admissions" "SELECT admission_key, COUNT(*) FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1;"
-              check "ticket_admissions" "SELECT booking_id, seat_number, COUNT(*) FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1;"
-              echo ":: Duplicate-blocker check passed"
-            '
+            bash /app/backend/scripts/production-db-checks.sh duplicates
 
   migrate:
     name: Execute production migrations
@@ -230,39 +158,16 @@ jobs:
 
       - name: Re-check duplicate blockers (fail closed)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
-            bash -c '
-              set -euo pipefail
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
-              url="${url%%\?*}"
-              hostport="${url%%/*}"
-              db="${url#*/}"
-              host="${hostport%%:*}"
-              port="${hostport##*:}"
-              [ "$port" = "$hostport" ] && port=3306
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
-              for q in \
-                "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
-                "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
-                "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1" \
-                "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1" \
-                "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
-                "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1"; do
-                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                     --batch --skip-column-names --default-character-set=utf8mb4 --ssl-mode=REQUIRED --protocol=TCP -e "$q" 2>/dev/null | grep -q .; then
-                  echo "DUPLICATE BLOCKER detected: $q" >&2
-                  exit 1
-                fi
-              done
-              echo ":: Duplicate-blocker re-check passed"
-            '
+            bash /app/backend/scripts/production-db-checks.sh duplicates
 
       - name: Execute migrations via existing runner (Dockerized MySQL 8.4 client)
         env:

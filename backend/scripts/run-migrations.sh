@@ -48,9 +48,17 @@ ERR_LOG="$TMP_DIR/mysql.err"
 mkfifo "$IN_FIFO" "$OUT_FIFO"
 
 # ONE long-lived connection for version check, lock, migrations and release.
-MYSQL_PWD="$MIGRATION_DB_PASSWORD" "$MYSQL_BIN" \
+# Credentials go through a mode-0600 option file (removed with TMP_DIR by the
+# EXIT trap below) rather than a password environment variable, and the session
+# is explicitly TCP with TLS required so Aiven cannot be reached over plaintext.
+OPTFILE="$TMP_DIR/client.cnf"
+chmod 600 "$OPTFILE"
+printf '[client]\npassword=%s\n' "$MIGRATION_DB_PASSWORD" > "$OPTFILE"
+"$MYSQL_BIN" \
+  --defaults-extra-file="$OPTFILE" \
   --host "$HOST" --port "$PORT" --user "$MIGRATION_DB_USER" \
   --database "$DATABASE" --batch --skip-column-names --unbuffered \
+  --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
   --default-character-set=utf8mb4 \
   < "$IN_FIFO" > "$OUT_FIFO" 2> "$ERR_LOG" &
 MYSQL_PID=$!
