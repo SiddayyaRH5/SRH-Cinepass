@@ -91,9 +91,29 @@ jobs:
           bash -n backend/scripts/run-migrations.sh
           bash -n backend/scripts/production-db-checks.sh
           bash -n backend/scripts/tests/test-production-db-checks.sh
+          bash -n backend/scripts/verify-schema-objects.sh
+          bash -n backend/scripts/reconcile-baseline.sh
 
       - name: Run read-only check unit tests (simulated MySQL client)
-        run: bash backend/scripts/tests/test-production-db-checks.sh
+        run: |
+          set -euo pipefail
+          bash backend/scripts/tests/test-production-db-checks.sh
+          bash backend/scripts/tests/test-schema-reconciliation.sh
+
+      - name: Object-level schema verification (read-only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/verify-schema-objects.sh \
+              /app/backend/database/migration-validation/object-manifest.tsv \
+              /tmp/object-report.tsv /tmp/missing-objects.sql gate-repair
 
       - name: Read-only identity, TLS and preflight check
         env:
@@ -155,6 +175,29 @@ jobs:
             echo "baseline_reconciled must be true. Reconcile schema_migrations first." >&2
             exit 1
           fi
+
+      - name: Enforce complete truthful baseline (read-only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Refuses to proceed unless every object is verified AND the
+          # baseline has 17 checksum-correct rows. No partial baseline can
+          # reach a runner execution.
+          docker run --rm -i \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash -s <<'SCRIPT'
+          set -euo pipefail
+          bash /app/backend/scripts/verify-schema-objects.sh \
+            /app/backend/database/migration-validation/object-manifest.tsv \
+            /tmp/object-report.tsv /tmp/missing-objects.sql gate-complete
+          bash /app/backend/scripts/reconcile-baseline.sh \
+            /tmp/object-report.tsv /app/backend/database/migrations gate
+          SCRIPT
 
       - name: Re-check duplicate blockers (fail closed)
         env:

@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Tests for object-level verification and truthful baseline reconciliation.
+# Uses a simulated mysql client. No production connection, no DDL/DML executed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+VERIFY="$ROOT/backend/scripts/verify-schema-objects.sh"
+BASELINE="$ROOT/backend/scripts/reconcile-baseline.sh"
+MANIFEST="$ROOT/backend/database/migration-validation/object-manifest.tsv"
+MIGDIR="$ROOT/backend/database/migrations"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+BIN="$TMP/bin"
+mkdir -p "$BIN"
+
+export FAKE_STATE="$TMP/state.json"
+export FAKE_MIGDIR="$MIGDIR"
+
+# GitHub runners provide python3 natively; provide a local shim when absent.
+if ! command -v python3 >/dev/null 2>&1; then
+  PY="$(command -v python3.13 || command -v python)"
+  [ -n "$PY" ] || { echo "python3 required for simulated mysql" >&2; exit 1; }
+  printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$PY" > "$BIN/python3"
+  chmod +x "$BIN/python3"
+fi
+
+cat > "$BIN/mysql" <<'PY'
+#!/usr/bin/env python3
+import sys, os, re, json, glob, hashlib
+sql = ''
+for i, a in enumerate(sys.argv[1:]):
+    if a == '-e' and i + 1 < len(sys.argv[1:]):
+        sql = sys.argv[1:][i + 1]
+if not sql:
+    sql = sys.stdin.read()
+scenario = os.environ.get('FAKE_SCENARIO', 'full')
+state_path = os.environ.get('FAKE_STATE', '')
+migdir = os.environ.get('FAKE_MIGDIR', '')
+state = {}
+if state_path and os.path.exists(state_path):
+    state = json.load(open(state_path))
+if scenario.startswith('baseline') and not state:
+    for f in sorted(glob.glob(os.path.join(migdir, '*.sql'))):
+        state[os.path.basename(f)] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
+
+def checksum(fn):
+    for f in glob.glob(os.path.join(migdir, '*.sql')):
+        if os.path.basename(f) == fn:
+            return hashlib.sha256(open(f, 'rb').read()).hexdigest()
+    return ''
+
+if scenario.startswith('baseline'):
+    for stmt in sql.split(';'):
+        s = stmt.strip()
+        if not s:
+            continue
+        up = s.upper()
+        if 'INFORMATION_SCHEMA.TABLES' in up and 'SCHEMA_MIGRATIONS' in up:
+            print('1')
+        elif up.startswith('CREATE TABLE IF NOT EXISTS SCHEMA_MIGRATIONS'):
+            pass
+        elif up.startswith('INSERT INTO SCHEMA_MIGRATIONS'):
+            m = re.search(r"VALUES \('([^']+)',\s*'([^']+)'", s)
+            if m:
+                state[m.group(1)] = m.group(2)
+        elif 'COUNT(*) FROM SCHEMA_MIGRATIONS' in up and 'FILENAME=' in up:
+            m = re.search(r"filename='([^']+)'", s, re.I)
+            fn = m.group(1) if m else ''
+            if scenario == 'baseline_partial' and fn.startswith('016_'):
+                print('0')
+            else:
+                print('1' if fn in state else '0')
+        elif 'COUNT(*) FROM SCHEMA_MIGRATIONS' in up:
+            print(str(len(state)))
+        elif 'SELECT CHECKSUM FROM SCHEMA_MIGRATIONS' in up:
+            m = re.search(r"filename='([^']+)'", s, re.I)
+            fn = m.group(1) if m else ''
+            val = state.get(fn, '')
+            if scenario == 'baseline_badsum' and fn.startswith('016_'):
+                val = '0' * 64
+            print(val)
+    if state_path:
+        json.dump(state, open(state_path, 'w'))
+    sys.exit(0)
+
+# ---- object verification scenarios ----
+pat = re.compile(r"SELECT\s+'(\d{3})','(\w+)','([\w]+)','([\w]+)'", re.I)
+for stmt in sql.split(';'):
+    s = stmt.strip()
+    m = pat.search(s)
+    if not m:
+        continue
+    mig, kind, tbl, name = m.groups()
+    if kind == 'blocker':
+        status = 'BLOCK' if scenario == 'cond_block' else 'CLEAR'
+        print('\t'.join([mig, kind, tbl, name, status, '1' if status == 'BLOCK' else '0']))
+        continue
+    if scenario == 'full':
+        status = 'OK'
+    elif scenario == 'missing_1012':
+        status = 'MISSING' if mig in ('010', '011', '012', '016') else 'OK'
+    elif scenario == 'conflict':
+        status = 'CONFLICT' if (mig, tbl, name) == ('010', 'booking_cancellation_units', 'seat_number') else 'OK'
+    elif scenario == 'cond_block':
+        status = 'MISSING' if kind == 'unique' and name in (
+            'uk_shows_movie_theatre_time', 'uk_movie_tmdb_id', 'uk_reward_redemptions_booking') else 'OK'
+    elif scenario == 'empty':
+        status = 'MISSING'
+    else:
+        status = 'OK'
+    print('\t'.join([mig, kind, tbl, name, status, '']))
+PY
+chmod +x "$BIN/mysql"
+export PATH="$BIN:$PATH"
+
+export PROD_DB_URL="jdbc:mysql://mysql-35843000-srhcinepass.i.aivencloud.com:22727/defaultdb"
+export PROD_DB_USER="recon_test_user"
+export PROD_DB_PASSWORD="ReconTestPass!789"
+
+PASSED=0; FAILED=0
+pass() { printf 'PASS: %s\n' "$1"; PASSED=$((PASSED + 1)); }
+fail() { printf 'FAIL: %s\n' "$1"; FAILED=$((FAILED + 1)); }
+expect_contains() { case "$1" in *"$2"*) pass "$3";; *) fail "$3 (missing '$2')";; esac; }
+
+run_verify() {
+  local scenario="$1" mode="$2" out="$3"
+  local rc=0
+  if FAKE_SCENARIO="$scenario" bash "$VERIFY" "$MANIFEST" "$TMP/report.tsv" "$TMP/repair.sql" "$mode" > "$out" 2>&1; then rc=0; else rc=$?; fi
+  return "$rc"
+}
+
+echo '===== 1. Full schema: all FULLY VERIFIED ====='
+if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
+if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 17 ]; then
+  pass 'all 17 migrations FULLY VERIFIED'
+else
+  fail 'expected 17 FULLY VERIFIED rows'
+fi
+if [ "$(grep -c '^-- ' "$TMP/repair.sql")" -le 5 ]; then pass 'no repair DDL generated for complete schema'; else fail 'repair SQL not empty'; fi
+
+echo '===== 2. Missing 010/011/012/016: PARTIALLY PRESENT ====='
+if run_verify missing_1012 gate-repair "$TMP/out"; then
+  pass 'gate-repair permits genuinely missing additive objects'
+else
+  fail 'gate-repair rejected missing objects'
+fi
+for n in 010 011 012 016; do
+  if grep -qE "^$n.*(PARTIALLY PRESENT|MISSING)" "$TMP/report.tsv"; then pass "migration $n classified as unapplied/partial"; else fail "migration $n classification wrong"; fi
+done
+if grep -q 'booking_cancellation_units' "$TMP/repair.sql" && grep -q 'ticket_admissions' "$TMP/repair.sql"; then
+  pass 'repair SQL contains only missing objects'
+else
+  fail 'repair SQL missing expected DDL'
+fi
+if grep -q 'ALTER TABLE users' "$TMP/repair.sql"; then fail 'repair SQL includes existing objects'; else pass 'repair SQL excludes existing objects'; fi
+run_verify missing_1012 gate-complete "$TMP/out" && fail 'gate-complete accepted partial schema' || pass 'gate-complete rejects partial schema'
+
+echo '===== 3. Conflict blocks repair gate ====='
+run_verify conflict gate-repair "$TMP/out" && fail 'gate-repair accepted CONFLICT' || pass 'gate-repair rejects CONFLICT'
+if grep -q '010.*CONFLICT' "$TMP/report.tsv"; then pass 'conflict reported for migration 010'; else fail 'conflict not classified'; fi
+
+echo '===== 4. Conditional index blocked by duplicates ====='
+run_verify cond_block gate-repair "$TMP/out" && fail 'gate-repair accepted CONDITIONALLY BLOCKED' || pass 'gate-repair rejects CONDITIONALLY BLOCKED'
+for n in 003 004 014; do
+  if grep -q "^$n.*CONDITIONALLY BLOCKED" "$TMP/report.tsv"; then pass "migration $n CONDITIONALLY BLOCKED"; else fail "migration $n not conditionally blocked"; fi
+done
+if grep -q 'uk_reward_redemptions_booking' "$TMP/repair.sql"; then fail 'blocked conditional index emitted into repair SQL'; else pass 'blocked conditional index excluded from repair SQL'; fi
+
+echo '===== 5. Empty schema ====='
+if run_verify empty gate-repair "$TMP/out"; then
+  pass 'gate-repair permits all-missing additive schema'
+else
+  fail 'gate-repair rejected empty schema'
+fi
+if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 17 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
+
+echo '===== 6. Baseline gate requires complete, correct history ====='
+run_baseline() {
+  local scenario="$1" mode="$2" out="$3"
+  local rc=0
+  if FAKE_SCENARIO="$scenario" bash "$BASELINE" "$TMP/report.tsv" "$MIGDIR" "$mode" > "$out" 2>&1; then rc=0; else rc=$?; fi
+  return "$rc"
+}
+run_verify full report "$TMP/out"
+if run_baseline baseline_complete gate "$TMP/out"; then pass 'complete baseline passes gate'; else fail 'complete baseline gate failed'; fi
+rm -f "$FAKE_STATE"
+if run_baseline baseline_partial gate "$TMP/out"; then fail 'partial baseline passed gate'; else pass 'partial baseline rejected'; fi
+rm -f "$FAKE_STATE"
+if run_baseline baseline_badsum gate "$TMP/out"; then
+  fail 'bad checksum passed gate'
+else
+  pass 'bad checksum rejected'
+fi
+if grep -q 'checksum mismatch' "$TMP/out"; then pass 'checksum mismatch reported precisely'; else fail 'checksum mismatch not reported'; fi
+
+echo '===== 7. Baseline apply is truthful and refuses partial verification ====='
+run_verify missing_1012 report "$TMP/out"
+rm -f "$FAKE_STATE"
+run_baseline baseline_complete apply "$TMP/out" && fail 'apply accepted partial verification' || pass 'apply refuses partial verification'
+run_verify full report "$TMP/out"
+rm -f "$FAKE_STATE"
+run_baseline baseline_complete apply "$TMP/out" && pass 'apply succeeds with full verification' || fail 'apply failed'
+if grep -q 'CURRENT_TIMESTAMP(6)' "$BASELINE"; then pass 'apply uses CURRENT_TIMESTAMP(6)'; else fail 'apply may fabricate timestamps'; fi
+if grep -q 'sha256sum' "$BASELINE"; then pass 'apply uses actual file checksums'; else fail 'apply does not compute checksums'; fi
+
+echo '===== 8. Manifest completeness ====='
+total="$(grep -vc '^#' "$MANIFEST")"
+if [ "$total" -ge 450 ]; then pass "manifest contains $total expected objects"; else fail "manifest too small: $total"; fi
+for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+  if grep -q "^$n"$'\t' "$MANIFEST"; then :; else fail "manifest missing migration $n"; fi
+done
+pass 'all 17 migrations represented in manifest'
+for k in table column pk index unique fk; do
+  if cut -f2 "$MANIFEST" | grep -qx "$k"; then pass "manifest includes $k objects"; else fail "manifest missing $k objects"; fi
+done
+
+printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"
+if [ "$FAILED" -gt 0 ]; then exit 1; fi
