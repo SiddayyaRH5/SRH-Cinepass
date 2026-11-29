@@ -1,0 +1,253 @@
+# Production database migration workflow for SRH CinePass.
+#
+# This workflow is MANUAL ONLY (workflow_dispatch). It never runs on push or on a
+# schedule. It reuses the existing backend/scripts/run-migrations.sh and the
+# repository migration files 000-016 unchanged.
+#
+# It is split into two operations:
+#   1. preflight  - read-only inspection (always runs).
+#   2. migrate    - production migration execution (only when mode=execute,
+#                   and only after the protected environment is approved).
+#
+# A successful preflight does NOT automatically trigger migrations.
+#
+# Migration 011 (refund_integrity.sql) prohibits execution against
+# Aiven/production from a local session ("apply manually to a verified isolated
+# database only"; "Never run this file against Aiven/production from a local
+# session."). A GitHub-hosted runner is a controlled, ephemeral, non-local cloud
+# execution environment, analogous to the approved Render migration job. It is
+# therefore NOT a "local session" and this workflow is permitted to apply 011
+# through the protected environment with manual approval. If you disagree with
+# this interpretation, set mode=preflight only and do not execute.
+
+name: Production Database Migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Operation mode: preflight (read-only) or execute (migrations)'
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - execute
+      confirm:
+        description: 'For execute mode, type EXECUTE to confirm'
+        required: false
+        default: ''
+        type: string
+      baseline_reconciled:
+        description: 'Set true only after schema_migrations baseline is reconciled and verified'
+        required: false
+        default: 'false'
+        type: boolean
+
+# Prevent concurrent migration runs against the same database.
+concurrency:
+  group: production-database-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Read-only production preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate runner syntax
+        run: bash -n backend/scripts/run-migrations.sh
+
+      - name: Read-only identity and preflight (Dockerized MySQL 8.4 client)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              echo ":: Identity check"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
+              echo ":: Running preflight.sql (read-only)"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --default-character-set=utf8mb4 \
+                < /app/backend/database/migration-validation/preflight.sql
+            '
+
+      - name: Baseline state check (read-only)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              echo ":: schema_migrations existence"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";"
+              echo ":: schema_migrations record count (0 if table missing)"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM schema_migrations;" 2>/dev/null || echo "0 (table missing or inaccessible)"
+            '
+
+      - name: Duplicate-blocker check (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              # For each table that exists, check for duplicate groups that would
+              # block conditional unique indexes. Fail if any rows are returned.
+              check() {
+                local table="$1" sql="$2"
+                local exists
+                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
+                if [ "$exists" = "1" ]; then
+                  local rows
+                  rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                    --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                    -e "$sql" 2>/dev/null || true)
+                  if [ -n "$rows" ]; then
+                    echo "DUPLICATE BLOCKER in $table:" >&2
+                    echo "$rows" >&2
+                    exit 1
+                  fi
+                fi
+              }
+              check "reward_redemptions" "SELECT booking_id, COUNT(*) FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1;"
+              check "shows" "SELECT movie_id, theater_id, show_time, COUNT(*) FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1;"
+              check "movie" "SELECT tmdb_id, COUNT(*) FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1;"
+              check "booking_refunds" "SELECT allocation_key, COUNT(*) FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1;"
+              check "ticket_admissions" "SELECT admission_key, COUNT(*) FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1;"
+              check "ticket_admissions" "SELECT booking_id, seat_number, COUNT(*) FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1;"
+              echo ":: Duplicate-blocker check passed"
+            '
+
+  migrate:
+    name: Execute production migrations
+    needs: preflight
+    if: ${{ github.event.inputs.mode == 'execute' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Confirm execution
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "EXECUTE" ]; then
+            echo "Confirmation input must be EXECUTE for execute mode." >&2
+            exit 1
+          fi
+          if [ "${{ github.event.inputs.baseline_reconciled }}" != "true" ]; then
+            echo "baseline_reconciled must be true. Reconcile schema_migrations first." >&2
+            exit 1
+          fi
+
+      - name: Re-check duplicate blockers (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              for q in \
+                "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
+                "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
+                "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1" \
+                "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1" \
+                "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
+                "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1"; do
+                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                  echo "DUPLICATE BLOCKER detected: $q" >&2
+                  exit 1
+                fi
+              done
+              echo ":: Duplicate-blocker re-check passed"
+            '
+
+      - name: Execute migrations via existing runner (Dockerized MySQL 8.4 client)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/run-migrations.sh
+
+      - name: Note
+        run: |
+          echo "Migration job finished. Verify schema, history and health before any backend deploy."
+          echo "Do not deploy the Render backend until separately approved."

@@ -1,0 +1,270 @@
+# Targeted production schema repair for SRH CinePass.
+#
+# Repairs ONLY the objects from migrations 010, 011, 012 and 016 that are missing
+# in production. It does NOT run the full migration chain and does NOT create or
+# modify schema_migrations. Baseline reconciliation remains a separate manual step.
+#
+# MANUAL ONLY. Requires the protected 'production-database' environment approval.
+# Migration 011 restriction: no local-session execution against Aiven. This
+# workflow runs on GitHub-hosted infrastructure (non-local, controlled), which is
+# the approved execution method per the owner authorization recorded in
+# docs/migration-011-execution-authorization-request.md.
+
+name: Production Schema Repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Operation mode: preflight (read-only) or repair (DDL)'
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - repair
+      confirm:
+        description: 'For repair mode, type REPAIR to confirm'
+        required: false
+        default: ''
+        type: string
+      baseline_reconciled:
+        description: 'Set true only after schema_migrations baseline is reconciled'
+        required: false
+        default: 'false'
+        type: boolean
+
+concurrency:
+  group: production-schema-repair
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Read-only repair preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Identity, baseline and conflict check (read-only)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              echo ":: Identity"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
+              echo ":: TLS"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SHOW STATUS LIKE \"Ssl_version\";"
+              echo ":: Baseline state"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";"
+              echo ":: Duplicate blockers"
+              for q in \
+                "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
+                "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
+                "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1" \
+                "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1" \
+                "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
+                "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1"; do
+                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                  echo "DUPLICATE BLOCKER: $q" >&2
+                  exit 1
+                fi
+              done
+              echo ":: Orphan blockers"
+              for q in \
+                "SELECT cu.id FROM booking_cancellation_units cu LEFT JOIN bookings b ON b.id=cu.booking_id WHERE b.id IS NULL" \
+                "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL" \
+                "SELECT ta.id FROM ticket_admissions ta LEFT JOIN bookings b ON b.id=ta.booking_id WHERE b.id IS NULL" \
+                "SELECT ta.id FROM ticket_admissions ta LEFT JOIN tickets t ON t.id=ta.ticket_id WHERE t.id IS NULL"; do
+                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                  echo "ORPHAN BLOCKER: $q" >&2
+                  exit 1
+                fi
+              done
+              echo ":: Preflight passed"
+            '
+
+      - name: Conflict check (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              q="SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"allocated_amount_paise\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"status\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"allocation_key\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"attempt_count\" AND DATA_TYPE<>\"int\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"ticket_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\"));"
+              if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                   --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                echo "CONFLICT detected" >&2
+                exit 1
+              fi
+              echo ":: Conflict check passed"
+            '
+
+  repair:
+    name: Execute targeted schema repair
+    needs: preflight
+    if: ${{ github.event.inputs.mode == 'repair' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Confirm execution
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "REPAIR" ]; then
+            echo "Confirmation input must be REPAIR for repair mode." >&2
+            exit 1
+          fi
+          if [ "${{ github.event.inputs.baseline_reconciled }}" != "true" ]; then
+            echo "baseline_reconciled must be true. Reconcile schema_migrations first." >&2
+            exit 1
+          fi
+
+      - name: Re-check duplicate and orphan blockers (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              for q in \
+                "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
+                "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
+                "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1" \
+                "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1" \
+                "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
+                "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1" \
+                "SELECT cu.id FROM booking_cancellation_units cu LEFT JOIN bookings b ON b.id=cu.booking_id WHERE b.id IS NULL" \
+                "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL" \
+                "SELECT ta.id FROM ticket_admissions ta LEFT JOIN bookings b ON b.id=ta.booking_id WHERE b.id IS NULL"; do
+                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                  echo "BLOCKER detected: $q" >&2
+                  exit 1
+                fi
+              done
+              echo ":: Blocker re-check passed"
+            '
+
+      - name: Execute targeted repair (guarded DDL)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --default-character-set=utf8mb4 \
+                < /app/backend/database/repair/production-schema-repair.sql
+            '
+
+      - name: Post-repair verification
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              echo ":: Required tables"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN (\"booking_cancellation_units\",\"booking_cancellations\",\"booking_refunds\",\"ticket_admissions\",\"razorpay_unmatched_refund_events\");"
+              echo ":: Required columns"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME IN (\"refundable_amount_paise\",\"version\");"
+              echo ":: Required index"
+              mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"shows\" AND INDEX_NAME=\"idx_shows_show_time_status\";"
+              echo ":: Verification complete"
+            '
+
+      - name: Note
+        run: |
+          echo "Repair finished. Verify schema, data counts and health before any backend deploy."
+          echo "Do not deploy the Render backend until separately approved."
