@@ -136,8 +136,9 @@ jobs:
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SHOW STATUS LIKE 'Ssl_version';" 2>/dev/null) || true
-              if [[ "$ssl_output" == *$'\t'* ]]; then
-                ssl_version="${ssl_output#*$'\t'}"
+              _tab=$(printf '\t')
+              if [[ "$ssl_output" == *"$_tab"* ]]; then
+                ssl_version="${ssl_output#*"$_tab"}"
               else
                 ssl_version=""
               fi
@@ -146,8 +147,8 @@ jobs:
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SHOW STATUS LIKE 'Ssl_cipher';" 2>/dev/null) || true
-              if [[ "$ssl_output2" == *$'\t'* ]]; then
-                ssl_cipher="${ssl_output2#*$'\t'}"
+              if [[ "$ssl_output2" == *"$_tab"* ]]; then
+                ssl_cipher="${ssl_output2#*"$_tab"}"
               else
                 ssl_cipher=""
               fi
