@@ -135,12 +135,12 @@ jobs:
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SHOW STATUS LIKE 'Ssl_version';" 2>/dev/null | awk '{print $2}')
+                -e "SHOW STATUS LIKE 'Ssl_version';" 2>/dev/null | cut -f2)
               ssl_cipher=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SHOW STATUS LIKE 'Ssl_cipher';" 2>/dev/null | awk '{print $2}')
+                -e "SHOW STATUS LIKE 'Ssl_cipher';" 2>/dev/null | cut -f2)
               echo "Ssl_version: $ssl_version"
               echo "Ssl_cipher: $ssl_cipher"
               if [ -z "$ssl_version" ]; then
