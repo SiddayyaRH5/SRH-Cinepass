@@ -58,25 +58,43 @@ jobs:
       - name: Validate runner syntax
         run: bash -n backend/scripts/run-migrations.sh
 
+      - name: Validate required secrets
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -z "${PROD_DB_URL:-}" ] && missing="$missing PROD_DB_URL"
+          [ -z "${PROD_DB_USER:-}" ] && missing="$missing PROD_DB_USER"
+          [ -z "${PROD_DB_PASSWORD:-}" ] && missing="$missing PROD_DB_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "ERROR: Missing or empty GitHub secrets:$missing" >&2
+            echo "Configure them in the production-database environment." >&2
+            exit 1
+          fi
+          echo "All required secrets are present."
+
       - name: Identity, TLS, baseline and conflict check (read-only)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
               # --- Parse and validate JDBC URL ---
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -104,23 +122,23 @@ jobs:
               optfile=$(mktemp)
               chmod 600 "$optfile"
               trap "rm -f \"$optfile\"" EXIT
-              printf "[client]\npassword=%s\n" "$MIGRATION_DB_PASSWORD" > "$optfile"
+              printf "[client]\npassword=%s\n" "$PROD_DB_PASSWORD" > "$optfile"
               # --- Identity and TLS check ---
               echo ":: Identity and TLS"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
               echo ":: TLS status"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SHOW STATUS LIKE \"Ssl_version\"; SHOW STATUS LIKE \"Ssl_cipher\";"
               # --- Verify identity matches expected target ---
               actual_db=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT DATABASE();" 2>/dev/null)
@@ -129,7 +147,7 @@ jobs:
                 exit 1
               fi
               actual_port=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT @@port;" 2>/dev/null)
@@ -141,14 +159,14 @@ jobs:
               # --- Baseline state ---
               echo ":: Baseline state (schema_migrations)"
               exists=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";" 2>/dev/null || echo 0)
               echo "schema_migrations exists: $exists"
               if [ "$exists" = "1" ]; then
                 mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                  --user="$MIGRATION_DB_USER" --database="$db" \
+                  --user="$PROD_DB_USER" --database="$db" \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                   --batch --skip-column-names --default-character-set=utf8mb4 \
                   -e "SELECT COUNT(*) FROM schema_migrations;"
@@ -158,7 +176,7 @@ jobs:
               # --- Prerequisite tables ---
               echo ":: Prerequisite tables"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT t.TABLE_NAME, (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME=t.TABLE_NAME AND tc.CONSTRAINT_TYPE=\"PRIMARY KEY\") AS pk_count FROM INFORMATION_SCHEMA.TABLES t WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN (\"users\",\"bookings\",\"tickets\",\"shows\") ORDER BY t.TABLE_NAME;"
@@ -166,21 +184,21 @@ jobs:
 
       - name: Conflict check (fail closed)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -191,11 +209,11 @@ jobs:
                 echo "ERROR: could not parse host/database from JDBC URL" >&2
                 exit 1
               fi
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               # Check for existing recovery-scope columns with wrong data types.
               # Only flags conflicts on tables that exist.
               q="SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"allocated_amount_paise\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"status\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"allocation_key\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"attempt_count\" AND DATA_TYPE<>\"int\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"ticket_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\"));"
-              conflicts=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+              conflicts=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 -e "$q" 2>/dev/null || true)
@@ -209,21 +227,21 @@ jobs:
 
       - name: Duplicate-blocker check (fail closed)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -234,13 +252,13 @@ jobs:
                 echo "ERROR: could not parse host/database from JDBC URL" >&2
                 exit 1
               fi
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               # For each table: if it exists, check for duplicate groups.
               # If it does not exist, report MISSING (not a silent pass).
               check_dup() {
                 local table="$1" sql="$2"
                 local exists
-                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                exists=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                   -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
@@ -249,7 +267,7 @@ jobs:
                   return 0
                 fi
                 local rows
-                rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                rows=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                   -e "$sql" 2>/dev/null || true)
@@ -271,21 +289,21 @@ jobs:
 
       - name: Orphan check (fail closed)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -296,11 +314,11 @@ jobs:
                 echo "ERROR: could not parse host/database from JDBC URL" >&2
                 exit 1
               fi
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               check_orphan() {
                 local table="$1" sql="$2"
                 local exists
-                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                exists=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                   -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
@@ -309,7 +327,7 @@ jobs:
                   return 0
                 fi
                 local rows
-                rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                rows=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                   -e "$sql" 2>/dev/null || true)
@@ -355,21 +373,21 @@ jobs:
 
       - name: Re-check duplicate and orphan blockers (fail closed)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -380,7 +398,7 @@ jobs:
                 echo "ERROR: could not parse host/database from JDBC URL" >&2
                 exit 1
               fi
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               for q in \
                 "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
                 "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
@@ -391,7 +409,7 @@ jobs:
                 "SELECT cu.id FROM booking_cancellation_units cu LEFT JOIN bookings b ON b.id=cu.booking_id WHERE b.id IS NULL" \
                 "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL" \
                 "SELECT ta.id FROM ticket_admissions ta LEFT JOIN bookings b ON b.id=ta.booking_id WHERE b.id IS NULL"; do
-                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
+                if mysql --host="$host" --port="$port" --user="$PROD_DB_USER" --database="$db" \
                      --batch --skip-column-names --default-character-set=utf8mb4 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 -e "$q" 2>/dev/null | grep -q .; then
                   echo "BLOCKER detected: $q" >&2
                   exit 1
@@ -402,22 +420,22 @@ jobs:
 
       - name: Execute targeted repair (guarded DDL)
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -431,10 +449,10 @@ jobs:
               optfile=$(mktemp)
               chmod 600 "$optfile"
               trap "rm -f \"$optfile\"" EXIT
-              printf "[client]\npassword=%s\n" "$MIGRATION_DB_PASSWORD" > "$optfile"
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              printf "[client]\npassword=%s\n" "$PROD_DB_PASSWORD" > "$optfile"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --default-character-set=utf8mb4 \
                 < /app/backend/database/repair/production-schema-repair.sql
@@ -442,21 +460,21 @@ jobs:
 
       - name: Post-repair verification
         env:
-          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
-          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
-          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
           docker run --rm \
-            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
               set -euo pipefail
-              if [ -z "${MIGRATION_DB_URL:-}" ]; then
-                echo "ERROR: MIGRATION_DB_URL is empty" >&2
+              if [ -z "${PROD_DB_URL:-}" ]; then
+                echo "ERROR: PROD_DB_URL is empty" >&2
                 exit 1
               fi
-              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${PROD_DB_URL#jdbc:mysql://}"
               url="${url%%\?*}"
               hostport="${url%%/*}"
               db="${url#*/}"
@@ -470,23 +488,23 @@ jobs:
               optfile=$(mktemp)
               chmod 600 "$optfile"
               trap "rm -f \"$optfile\"" EXIT
-              printf "[client]\npassword=%s\n" "$MIGRATION_DB_PASSWORD" > "$optfile"
-              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              printf "[client]\npassword=%s\n" "$PROD_DB_PASSWORD" > "$optfile"
+              export MYSQL_PWD="${PROD_DB_PASSWORD}"
               echo ":: Required tables (expect 5)"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN (\"booking_cancellation_units\",\"booking_cancellations\",\"booking_refunds\",\"ticket_admissions\",\"razorpay_unmatched_refund_events\");"
               echo ":: Required columns on booking_cancellation_units (expect 2)"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME IN (\"refundable_amount_paise\",\"version\");"
               echo ":: Required index (expect 1)"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
-                --user="$MIGRATION_DB_USER" --database="$db" \
+                --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"shows\" AND INDEX_NAME=\"idx_shows_show_time_status\";"
