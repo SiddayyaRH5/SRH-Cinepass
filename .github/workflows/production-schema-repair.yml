@@ -131,11 +131,23 @@ jobs:
                 --batch --skip-column-names --default-character-set=utf8mb4 \
                 -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
               echo ":: TLS status"
-              mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
+              ssl_version=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SHOW STATUS LIKE \"Ssl_version\"; SHOW STATUS LIKE \"Ssl_cipher\";"
+                -e "SHOW STATUS LIKE 'Ssl_version';" 2>/dev/null | awk '{print $2}')
+              ssl_cipher=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
+                --user="$PROD_DB_USER" --database="$db" \
+                --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
+                --batch --skip-column-names --default-character-set=utf8mb4 \
+                -e "SHOW STATUS LIKE 'Ssl_cipher';" 2>/dev/null | awk '{print $2}')
+              echo "Ssl_version: $ssl_version"
+              echo "Ssl_cipher: $ssl_cipher"
+              if [ -z "$ssl_version" ]; then
+                echo "ERROR: TLS is not active (Ssl_version is empty)" >&2
+                exit 1
+              fi
+              echo ":: TLS verified"
               # --- Verify identity matches expected target ---
               actual_db=$(mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
                 --user="$PROD_DB_USER" --database="$db" \
@@ -162,7 +174,7 @@ jobs:
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";" 2>/dev/null || echo 0)
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='schema_migrations';" 2>/dev/null || echo 0)
               echo "schema_migrations exists: $exists"
               if [ "$exists" = "1" ]; then
                 mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
@@ -179,7 +191,7 @@ jobs:
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT t.TABLE_NAME, (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME=t.TABLE_NAME AND tc.CONSTRAINT_TYPE=\"PRIMARY KEY\") AS pk_count FROM INFORMATION_SCHEMA.TABLES t WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN (\"users\",\"bookings\",\"tickets\",\"shows\") ORDER BY t.TABLE_NAME;"
+                -e "SELECT t.TABLE_NAME, (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME=t.TABLE_NAME AND tc.CONSTRAINT_TYPE='PRIMARY KEY') AS pk_count FROM INFORMATION_SCHEMA.TABLES t WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN ('users','bookings','tickets','shows') ORDER BY t.TABLE_NAME;"
             '
 
       - name: Conflict check (fail closed)
@@ -212,7 +224,7 @@ jobs:
               export MYSQL_PWD="${PROD_DB_PASSWORD}"
               # Check for existing recovery-scope columns with wrong data types.
               # Only flags conflicts on tables that exist.
-              q="SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"allocated_amount_paise\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"status\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"allocation_key\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"attempt_count\" AND DATA_TYPE<>\"int\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"ticket_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\"));"
+              q="SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='booking_cancellation_units' AND COLUMN_NAME='booking_id' AND DATA_TYPE<>'bigint') OR (TABLE_NAME='booking_cancellation_units' AND COLUMN_NAME='seat_number' AND DATA_TYPE<>'varchar') OR (TABLE_NAME='booking_cancellation_units' AND COLUMN_NAME='allocated_amount_paise' AND DATA_TYPE<>'bigint') OR (TABLE_NAME='booking_cancellation_units' AND COLUMN_NAME='status' AND DATA_TYPE<>'varchar') OR (TABLE_NAME='booking_refunds' AND COLUMN_NAME='allocation_key' AND DATA_TYPE<>'varchar') OR (TABLE_NAME='booking_refunds' AND COLUMN_NAME='attempt_count' AND DATA_TYPE<>'int') OR (TABLE_NAME='ticket_admissions' AND COLUMN_NAME='booking_id' AND DATA_TYPE<>'bigint') OR (TABLE_NAME='ticket_admissions' AND COLUMN_NAME='ticket_id' AND DATA_TYPE<>'bigint') OR (TABLE_NAME='ticket_admissions' AND COLUMN_NAME='seat_number' AND DATA_TYPE<>'varchar'));"
               conflicts=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
@@ -261,7 +273,7 @@ jobs:
                 exists=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
-                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table';" 2>/dev/null || echo 0)
                 if [ "$exists" = "0" ]; then
                   echo ":: $table: MISSING (will be created by repair)"
                   return 0
@@ -321,7 +333,7 @@ jobs:
                 exists=$(mysql --host="$host" --port="$port" --user="$PROD_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
                   --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
-                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table';" 2>/dev/null || echo 0)
                 if [ "$exists" = "0" ]; then
                   echo ":: $table: MISSING"
                   return 0
@@ -495,19 +507,19 @@ jobs:
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN (\"booking_cancellation_units\",\"booking_cancellations\",\"booking_refunds\",\"ticket_admissions\",\"razorpay_unmatched_refund_events\");"
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('booking_cancellation_units','booking_cancellations','booking_refunds','ticket_admissions','razorpay_unmatched_refund_events');"
               echo ":: Required columns on booking_cancellation_units (expect 2)"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME IN (\"refundable_amount_paise\",\"version\");"
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_cancellation_units' AND COLUMN_NAME IN ('refundable_amount_paise','version');"
               echo ":: Required index (expect 1)"
               mysql --defaults-extra-file="$optfile" --host="$host" --port="$port" \
                 --user="$PROD_DB_USER" --database="$db" \
                 --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
                 --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"shows\" AND INDEX_NAME=\"idx_shows_show_time_status\";"
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shows' AND INDEX_NAME='idx_shows_show_time_status';"
               echo ":: Verification complete"
             '
 
