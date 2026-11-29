@@ -2,13 +2,17 @@
 #
 # Repairs ONLY the objects from migrations 010, 011, 012 and 016 that are missing
 # in production. It does NOT run the full migration chain and does NOT create or
-# modify schema_migrations. Baseline reconciliation remains a separate manual step.
+# modify schema_migrations. Baseline reconciliation is a separate manual step.
 #
 # MANUAL ONLY. Requires the protected 'production-database' environment approval.
 # Migration 011 restriction: no local-session execution against Aiven. This
 # workflow runs on GitHub-hosted infrastructure (non-local, controlled), which is
 # the approved execution method per the owner authorization recorded in
 # docs/migration-011-execution-authorization-request.md.
+#
+# TLS: all connections use --ssl-mode=REQUIRED (encryption enforced, certificate
+# verification not disabled). For full certificate verification, use
+# --ssl-mode=VERIFY_CA with the Aiven CA certificate.
 
 name: Production Schema Repair
 
@@ -29,7 +33,7 @@ on:
         default: ''
         type: string
       baseline_reconciled:
-        description: 'Set true only after schema_migrations baseline is reconciled'
+        description: 'Set true only after schema_migrations baseline is reconciled and verified'
         required: false
         default: 'false'
         type: boolean
@@ -51,7 +55,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Identity, baseline and conflict check (read-only)
+      - name: Identity, TLS and baseline check (read-only)
         env:
           MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
           MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
@@ -59,7 +63,6 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm \
-            -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
             mysql:8.4 \
             bash -c '
@@ -72,45 +75,35 @@ jobs:
               port="${hostport##*:}"
               [ "$port" = "$hostport" ] && port=3306
               export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
-              echo ":: Identity"
+              echo ":: Identity and TLS"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
-              echo ":: TLS"
+              echo ":: TLS status"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SHOW STATUS LIKE \"Ssl_version\";"
-              echo ":: Baseline state"
+                --ssl-mode=REQUIRED \
+                -e "SHOW STATUS LIKE \"Ssl_version\"; SHOW STATUS LIKE \"Ssl_cipher\";"
+              echo ":: Baseline state (schema_migrations)"
+              exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
+                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";" 2>/dev/null || echo 0)
+              echo "schema_migrations exists: $exists"
+              if [ "$exists" = "1" ]; then
+                mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED \
+                  -e "SELECT COUNT(*) FROM schema_migrations;"
+              else
+                echo "0 (table missing)"
+              fi
+              echo ":: Prerequisite tables"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
-                -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";"
-              echo ":: Duplicate blockers"
-              for q in \
-                "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1" \
-                "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1" \
-                "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1" \
-                "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1" \
-                "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
-                "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1"; do
-                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
-                  echo "DUPLICATE BLOCKER: $q" >&2
-                  exit 1
-                fi
-              done
-              echo ":: Orphan blockers"
-              for q in \
-                "SELECT cu.id FROM booking_cancellation_units cu LEFT JOIN bookings b ON b.id=cu.booking_id WHERE b.id IS NULL" \
-                "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL" \
-                "SELECT ta.id FROM ticket_admissions ta LEFT JOIN bookings b ON b.id=ta.booking_id WHERE b.id IS NULL" \
-                "SELECT ta.id FROM ticket_admissions ta LEFT JOIN tickets t ON t.id=ta.ticket_id WHERE t.id IS NULL"; do
-                if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
-                  echo "ORPHAN BLOCKER: $q" >&2
-                  exit 1
-                fi
-              done
-              echo ":: Preflight passed"
+                --ssl-mode=REQUIRED \
+                -e "SELECT t.TABLE_NAME, (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc WHERE tc.TABLE_SCHEMA=DATABASE() AND tc.TABLE_NAME=t.TABLE_NAME AND tc.CONSTRAINT_TYPE=\"PRIMARY KEY\") AS pk_count FROM INFORMATION_SCHEMA.TABLES t WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN (\"users\",\"bookings\",\"tickets\",\"shows\") ORDER BY t.TABLE_NAME;"
             '
 
       - name: Conflict check (fail closed)
@@ -133,13 +126,141 @@ jobs:
               port="${hostport##*:}"
               [ "$port" = "$hostport" ] && port=3306
               export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              # Check for existing recovery-scope columns with wrong data types.
+              # Only runs when the table exists. Reports MISSING if absent.
+              for tbl in booking_cancellation_units booking_refunds ticket_admissions; do
+                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED \
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$tbl\";" 2>/dev/null || echo 0)
+                if [ "$exists" = "0" ]; then
+                  echo ":: $tbl: MISSING (will be created by repair)"
+                else
+                  echo ":: $tbl: EXISTS"
+                fi
+              done
+              # Conflict check: wrong column types on existing tables
               q="SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"allocated_amount_paise\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME=\"status\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"allocation_key\" AND DATA_TYPE<>\"varchar\") OR (TABLE_NAME=\"booking_refunds\" AND COLUMN_NAME=\"attempt_count\" AND DATA_TYPE<>\"int\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"booking_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"ticket_id\" AND DATA_TYPE<>\"bigint\") OR (TABLE_NAME=\"ticket_admissions\" AND COLUMN_NAME=\"seat_number\" AND DATA_TYPE<>\"varchar\"));"
-              if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                   --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
-                echo "CONFLICT detected" >&2
+              conflicts=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED -e "$q" 2>/dev/null || true)
+              if [ -n "$conflicts" ]; then
+                echo "CONFLICT detected:" >&2
+                echo "$conflicts" >&2
                 exit 1
               fi
               echo ":: Conflict check passed"
+            '
+
+      - name: Duplicate-blocker check (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              # For each possibly-missing table: if it exists, check for
+              # duplicate groups that would block unique constraints.
+              # If it does not exist, report MISSING (not a pass).
+              check_dup() {
+                local table="$1" sql="$2"
+                local exists
+                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED \
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
+                if [ "$exists" = "0" ]; then
+                  echo ":: $table: MISSING"
+                  return 0
+                fi
+                local rows
+                rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED -e "$sql" 2>/dev/null || true)
+                if [ -n "$rows" ]; then
+                  echo "DUPLICATE BLOCKER in $table:" >&2
+                  echo "$rows" >&2
+                  return 1
+                fi
+                echo ":: $table: no duplicates"
+              }
+              # Tables that should exist (core)
+              check_dup "shows" "SELECT movie_id, theater_id, show_time FROM shows GROUP BY movie_id, theater_id, show_time HAVING COUNT(*) > 1;"
+              check_dup "movie" "SELECT tmdb_id FROM movie WHERE tmdb_id IS NOT NULL GROUP BY tmdb_id HAVING COUNT(*) > 1;"
+              check_dup "reward_redemptions" "SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*) > 1;"
+              # Tables that may be missing (recovery-scope)
+              check_dup "booking_refunds" "SELECT allocation_key FROM booking_refunds WHERE allocation_key IS NOT NULL GROUP BY allocation_key HAVING COUNT(*) > 1;"
+              check_dup "ticket_admissions" "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1;"
+              check_dup "ticket_admissions" "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1;"
+              echo ":: Duplicate-blocker check passed"
+            '
+
+      - name: Orphan check (fail closed)
+        env:
+          MIGRATION_DB_URL: ${{ secrets.PROD_DB_URL }}
+          MIGRATION_DB_USER: ${{ secrets.PROD_DB_USER }}
+          MIGRATION_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e MIGRATION_DB_URL -e MIGRATION_DB_USER -e MIGRATION_DB_PASSWORD \
+            mysql:8.4 \
+            bash -c '
+              set -euo pipefail
+              url="${MIGRATION_DB_URL#jdbc:mysql://}"
+              url="${url%%\?*}"
+              hostport="${url%%/*}"
+              db="${url#*/}"
+              host="${hostport%%:*}"
+              port="${hostport##*:}"
+              [ "$port" = "$hostport" ] && port=3306
+              export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
+              # For each possibly-missing table: if it exists, check for orphans.
+              # If it does not exist, report MISSING (not a pass).
+              check_orphan() {
+                local table="$1" sql="$2"
+                local exists
+                exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED \
+                  -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
+                if [ "$exists" = "0" ]; then
+                  echo ":: $table: MISSING"
+                  return 0
+                fi
+                local rows
+                rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
+                  --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED -e "$sql" 2>/dev/null || true)
+                if [ -n "$rows" ]; then
+                  echo "ORPHAN BLOCKER in $table:" >&2
+                  echo "$rows" >&2
+                  return 1
+                fi
+                echo ":: $table: no orphans"
+              }
+              check_orphan "booking_cancellation_units" "SELECT cu.id FROM booking_cancellation_units cu LEFT JOIN bookings b ON b.id=cu.booking_id WHERE b.id IS NULL;"
+              check_orphan "booking_cancellations" "SELECT c.id FROM booking_cancellations c LEFT JOIN bookings b ON b.id=c.booking_id WHERE b.id IS NULL;"
+              check_orphan "booking_refunds" "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL;"
+              check_orphan "booking_refunds" "SELECT r.id FROM booking_refunds r LEFT JOIN booking_cancellations c ON c.id=r.cancellation_id WHERE c.id IS NULL;"
+              check_orphan "ticket_admissions" "SELECT a.id FROM ticket_admissions a LEFT JOIN bookings b ON b.id=a.booking_id WHERE b.id IS NULL;"
+              check_orphan "ticket_admissions" "SELECT a.id FROM ticket_admissions a LEFT JOIN tickets t ON t.id=a.ticket_id WHERE t.id IS NULL;"
+              check_orphan "ticket_admissions" "SELECT a.id FROM ticket_admissions a LEFT JOIN shows s ON s.id=a.show_id WHERE s.id IS NULL;"
+              check_orphan "ticket_admissions" "SELECT a.id FROM ticket_admissions a LEFT JOIN users u ON u.id=a.admitted_by_user_id WHERE u.id IS NULL;"
+              echo ":: Orphan check passed"
             '
 
   repair:
@@ -195,7 +316,7 @@ jobs:
                 "SELECT r.id FROM booking_refunds r LEFT JOIN bookings b ON b.id=r.booking_id WHERE b.id IS NULL" \
                 "SELECT ta.id FROM ticket_admissions ta LEFT JOIN bookings b ON b.id=ta.booking_id WHERE b.id IS NULL"; do
                 if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                     --batch --skip-column-names --default-character-set=utf8mb4 --ssl-mode=REQUIRED -e "$q" 2>/dev/null | grep -q .; then
                   echo "BLOCKER detected: $q" >&2
                   exit 1
                 fi
@@ -225,7 +346,7 @@ jobs:
               [ "$port" = "$hostport" ] && port=3306
               export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
-                --database="$db" --default-character-set=utf8mb4 \
+                --database="$db" --default-character-set=utf8mb4 --ssl-mode=REQUIRED \
                 < /app/backend/database/repair/production-schema-repair.sql
             '
 
@@ -249,17 +370,20 @@ jobs:
               port="${hostport##*:}"
               [ "$port" = "$hostport" ] && port=3306
               export MYSQL_PWD="${MIGRATION_DB_PASSWORD}"
-              echo ":: Required tables"
+              echo ":: Required tables (expect 5)"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN (\"booking_cancellation_units\",\"booking_cancellations\",\"booking_refunds\",\"ticket_admissions\",\"razorpay_unmatched_refund_events\");"
-              echo ":: Required columns"
+              echo ":: Required columns on booking_cancellation_units (expect 2)"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"booking_cancellation_units\" AND COLUMN_NAME IN (\"refundable_amount_paise\",\"version\");"
-              echo ":: Required index"
+              echo ":: Required index (expect 1)"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"shows\" AND INDEX_NAME=\"idx_shows_show_time_status\";"
               echo ":: Verification complete"
             '

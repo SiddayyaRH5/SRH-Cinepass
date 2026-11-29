@@ -89,10 +89,12 @@ jobs:
               echo ":: Identity check"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT DATABASE(), @@hostname, @@port, VERSION(), CURRENT_USER();"
               echo ":: Running preflight.sql (read-only)"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 < /app/backend/database/migration-validation/preflight.sql
             '
 
@@ -119,10 +121,12 @@ jobs:
               echo ":: schema_migrations existence"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"schema_migrations\";"
               echo ":: schema_migrations record count (0 if table missing)"
               mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                 --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                --ssl-mode=REQUIRED \
                 -e "SELECT COUNT(*) FROM schema_migrations;" 2>/dev/null || echo "0 (table missing or inaccessible)"
             '
 
@@ -154,11 +158,13 @@ jobs:
                 local exists
                 exists=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                   --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                  --ssl-mode=REQUIRED \
                   -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"$table\";" 2>/dev/null || echo 0)
                 if [ "$exists" = "1" ]; then
                   local rows
                   rows=$(mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" \
                     --database="$db" --batch --skip-column-names --default-character-set=utf8mb4 \
+                    --ssl-mode=REQUIRED \
                     -e "$sql" 2>/dev/null || true)
                   if [ -n "$rows" ]; then
                     echo "DUPLICATE BLOCKER in $table:" >&2
@@ -226,7 +232,7 @@ jobs:
                 "SELECT admission_key FROM ticket_admissions GROUP BY admission_key HAVING COUNT(*) > 1" \
                 "SELECT booking_id, seat_number FROM ticket_admissions GROUP BY booking_id, seat_number HAVING COUNT(*) > 1"; do
                 if mysql --host="$host" --port="$port" --user="$MIGRATION_DB_USER" --database="$db" \
-                     --batch --skip-column-names --default-character-set=utf8mb4 -e "$q" 2>/dev/null | grep -q .; then
+                     --batch --skip-column-names --default-character-set=utf8mb4 --ssl-mode=REQUIRED -e "$q" 2>/dev/null | grep -q .; then
                   echo "DUPLICATE BLOCKER detected: $q" >&2
                   exit 1
                 fi
