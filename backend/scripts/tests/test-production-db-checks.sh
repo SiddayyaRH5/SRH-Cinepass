@@ -107,6 +107,21 @@ if [ -n "$sql" ]; then
     *"schema_migrations"*)
       printf '0\n'
       ;;
+    *"booking_seats"*"seat_number IS NULL"*)
+      n=0
+      [ "${FAKE_SCENARIO:-success}" = "conflict_violation" ] && n=2
+      printf 'booking_seats.seat_number IS NULL\t%s\n' "$n"
+      ;;
+    *"seats"*"show_id IS NULL"*)
+      n=0
+      [ "${FAKE_SCENARIO:-success}" = "conflict_violation" ] && n=1
+      printf 'seats.show_id IS NULL\t%s\n' "$n"
+      ;;
+    *"support_tickets"*"version IS NULL OR version < 0"*)
+      n=0
+      [ "${FAKE_SCENARIO:-success}" = "conflict_violation" ] && n=3
+      printf 'support_tickets.version NULL or negative\t%s\n' "$n"
+      ;;
     *)
       printf ''
       ;;
@@ -124,6 +139,16 @@ run_mode() {
   local mode="$1" scenario="$2"
   RUN_RC=0
   if RUN_OUT="$(FAKE_SCENARIO="$scenario" bash "$CHECKS" "$mode" 2>&1)"; then
+    RUN_RC=0
+  else
+    RUN_RC=$?
+  fi
+}
+
+run_conflict_sql() {
+  local file="$1" scenario="${2:-success}"
+  RUN_RC=0
+  if RUN_OUT="$(FAKE_SCENARIO="$scenario" PROD_DB_CONFLICT_SQL="$file" bash "$CHECKS" conflict-checks 2>&1)"; then
     RUN_RC=0
   else
     RUN_RC=$?
@@ -266,7 +291,7 @@ fi
 if grep -qF 'production-schema-repair.sql' "$CHECKS"; then fail "repair SQL referenced by check script"; else pass "repair SQL not referenced by check script"; fi
 
 echo "===== 14. All other read-only modes ====="
-for mode in repair-preflight baseline prerequisites conflicts duplicates orphans blockers migration-preflight migration-baseline repair-verify; do
+for mode in repair-preflight baseline prerequisites conflicts duplicates orphans blockers migration-preflight migration-baseline repair-verify conflict-checks; do
   run_mode "$mode" success
   expect_zero "mode $mode exits 0"
 done
@@ -288,6 +313,97 @@ if grep -qF 'MYSQL_PWD' "$RUNNER"; then
 else
   pass "migration runner no longer uses MYSQL_PWD"
 fi
+
+echo "===== 16. Read-only conflict validation (allowlisted SELECTs only) ====="
+CONFLICT_SQL="$ROOT/backend/database/repair/production-conflict-readonly-checks.sql"
+if [ -f "$CONFLICT_SQL" ]; then pass "conflict validation SQL exists"; else fail "conflict validation SQL missing"; fi
+if grep -iE '^[[:space:]]*(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|GRANT|REVOKE|PREPARE|EXECUTE|SET)[[:space:]]' "$CONFLICT_SQL"; then
+  fail "conflict validation SQL file contains DDL/DML"
+else
+  pass "conflict validation SQL file is SELECT-only"
+fi
+
+: > "$FAKE_LOG"
+run_mode conflict-checks success
+expect_zero "conflict-checks exits 0 when all counts are zero"
+expect_contains "seat_number count printed" "booking_seats.seat_number IS NULL = 0"
+expect_contains "show_id count printed" "seats.show_id IS NULL = 0"
+expect_contains "version count printed" "support_tickets.version IS NULL OR version < 0 = 0"
+expect_contains "success message printed" "All three read-only conflict validations returned 0"
+mysql_calls="$(wc -l < "$FAKE_LOG")"
+if [ "$mysql_calls" = "4" ]; then pass "identity/TLS + exactly three data queries (4 calls)"; else fail "expected 4 mysql calls, got $mysql_calls"; fi
+first_call="$(sed -n '1p' "$FAKE_LOG")"
+case "$first_call" in
+  *"SHOW SESSION STATUS"*) pass "identity/TLS verified before any data query" ;;
+  *) fail "first mysql call was not the identity/TLS probe" ;;
+esac
+if grep -qF -- "--protocol=TCP" "$FAKE_LOG" && grep -qF -- "--ssl-mode=REQUIRED" "$FAKE_LOG"; then
+  pass "conflict checks enforce TCP + TLS"
+else
+  fail "conflict checks lack TCP/TLS flags"
+fi
+expect_not_contains "password not printed by conflict checks" "$PROD_DB_PASSWORD"
+expect_not_contains "JDBC URL not printed by conflict checks" "$PROD_DB_URL"
+
+run_mode conflict-checks conflict_violation
+expect_nonzero "conflict-checks fails on non-zero offending rows"
+expect_contains "seat_number violation count is exact" "booking_seats.seat_number IS NULL = 2"
+expect_contains "show_id violation count is exact" "seats.show_id IS NULL = 1"
+expect_contains "version violation count is exact" "support_tickets.version IS NULL OR version < 0 = 3"
+expect_contains "failure names the unexpected counts" "unexpected non-zero counts"
+
+cat > "$TMP/ddl.sql" <<'SQL'
+SELECT 'booking_seats.seat_number IS NULL' AS check_name, COUNT(*) AS offending_rows FROM booking_seats WHERE seat_number IS NULL;
+ALTER TABLE seats ADD COLUMN evil INT;
+SELECT 'seats.show_id IS NULL' AS check_name, COUNT(*) AS offending_rows FROM seats WHERE show_id IS NULL;
+SQL
+before_calls="$(wc -l < "$FAKE_LOG")"
+run_conflict_sql "$TMP/ddl.sql"
+after_calls="$(wc -l < "$FAKE_LOG")"
+expect_nonzero "DDL in conflict SQL is rejected"
+expect_contains "DDL rejection names the allowlist" "not one of the three approved SELECTs"
+if [ "$before_calls" = "$after_calls" ]; then pass "DDL rejected before any mysql call"; else fail "DDL file caused a mysql call before rejection"; fi
+
+cat > "$TMP/dml.sql" <<'SQL'
+SELECT 'booking_seats.seat_number IS NULL' AS check_name, COUNT(*) AS offending_rows FROM booking_seats WHERE seat_number IS NULL;
+UPDATE seats SET show_id = 1;
+SELECT 'seats.show_id IS NULL' AS check_name, COUNT(*) AS offending_rows FROM seats WHERE show_id IS NULL;
+SQL
+run_conflict_sql "$TMP/dml.sql"
+expect_nonzero "DML in conflict SQL is rejected"
+expect_contains "DML rejection names the allowlist" "not one of the three approved SELECTs"
+
+cat > "$TMP/extra.sql" <<'SQL'
+SELECT 'booking_seats.seat_number IS NULL' AS check_name, COUNT(*) AS offending_rows FROM booking_seats WHERE seat_number IS NULL;
+SELECT 'seats.show_id IS NULL' AS check_name, COUNT(*) AS offending_rows FROM seats WHERE show_id IS NULL;
+SELECT 'support_tickets.version NULL or negative' AS check_name, COUNT(*) AS offending_rows FROM support_tickets WHERE version IS NULL OR version < 0;
+SELECT 1;
+SQL
+run_conflict_sql "$TMP/extra.sql"
+expect_nonzero "extra fourth statement is rejected"
+expect_contains "extra statement reports the exact count" "must contain exactly 3 statements (found 4)"
+
+cat > "$TMP/reordered.sql" <<'SQL'
+SELECT 'seats.show_id IS NULL' AS check_name, COUNT(*) AS offending_rows FROM seats WHERE show_id IS NULL;
+SELECT 'booking_seats.seat_number IS NULL' AS check_name, COUNT(*) AS offending_rows FROM booking_seats WHERE seat_number IS NULL;
+SELECT 'support_tickets.version NULL or negative' AS check_name, COUNT(*) AS offending_rows FROM support_tickets WHERE version IS NULL OR version < 0;
+SQL
+run_conflict_sql "$TMP/reordered.sql"
+expect_nonzero "reordered approved statements are rejected"
+expect_contains "reorder rejection is explicit" "statement 1 is not one of the three approved SELECTs"
+
+cat > "$TMP/wrong-table.sql" <<'SQL'
+SELECT 'booking_seats.seat_number IS NULL' AS check_name, COUNT(*) AS offending_rows FROM booking_seats WHERE seat_number IS NULL;
+SELECT 'seats.show_id IS NULL' AS check_name, COUNT(*) AS offending_rows FROM users WHERE show_id IS NULL;
+SELECT 'support_tickets.version NULL or negative' AS check_name, COUNT(*) AS offending_rows FROM support_tickets WHERE version IS NULL OR version < 0;
+SQL
+run_conflict_sql "$TMP/wrong-table.sql"
+expect_nonzero "SELECT against an unapproved table is rejected"
+expect_contains "unapproved SELECT names the allowlist" "not one of the three approved SELECTs"
+
+run_conflict_sql "$TMP/does-not-exist.sql"
+expect_nonzero "missing conflict SQL file is rejected"
+expect_contains "missing file is precise" "read-only conflict SQL file not found"
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"
 if [ "$FAILED" -gt 0 ]; then exit 1; fi

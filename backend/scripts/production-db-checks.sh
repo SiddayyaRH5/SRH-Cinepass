@@ -27,6 +27,7 @@
 #   migration-preflight   identity-tls + read-only preflight.sql
 #   migration-baseline    baseline via migration naming conventions
 #   repair-verify         Post-repair read-only counts
+#   conflict-checks       identity-tls + the three allowlisted SELECT checks
 #
 set -euo pipefail
 
@@ -34,9 +35,10 @@ EXPECTED_HOST="mysql-35843000-srhcinepass.i.aivencloud.com"
 EXPECTED_PORT="22727"
 EXPECTED_DB="defaultdb"
 MYSQL_BIN="${PROD_DB_MYSQL_BIN:-mysql}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  echo "Usage: $0 <identity-tls|repair-preflight|baseline|prerequisites|conflicts|duplicates|orphans|blockers|migration-preflight|migration-baseline|repair-verify>" >&2
+  echo "Usage: $0 <identity-tls|repair-preflight|baseline|prerequisites|conflicts|duplicates|orphans|blockers|migration-preflight|migration-baseline|repair-verify|conflict-checks>" >&2
 }
 
 fail() {
@@ -50,7 +52,7 @@ info() {
 
 MODE="${1:-}"
 case "$MODE" in
-  identity-tls|repair-preflight|baseline|prerequisites|conflicts|duplicates|orphans|blockers|migration-preflight|migration-baseline|repair-verify) ;;
+  identity-tls|repair-preflight|baseline|prerequisites|conflicts|duplicates|orphans|blockers|migration-preflight|migration-baseline|repair-verify|conflict-checks) ;;
   *) usage; fail "unknown or missing check mode" ;;
 esac
 
@@ -288,6 +290,100 @@ repair_verify() {
   info "Verification queries complete"
 }
 
+# --- Read-only conflict data validation ------------------------------------
+# Executes EXACTLY the three approved SELECT checks from
+# backend/database/repair/production-conflict-readonly-checks.sql.
+#
+# The SQL file is read with pure bash and every statement must match one of
+# the three hardcoded allowlisted statements, in order. Any DDL/DML, extra
+# statement, reordering or unexpected text aborts BEFORE a single query is
+# sent, so this mode cannot execute DDL or DML. Identity and TLS are verified
+# in one authenticated session before the data checks run.
+conflict_checks() {
+  info "Read-only conflict data validation (SELECT only)"
+  local sql_file="${PROD_DB_CONFLICT_SQL:-$SCRIPT_DIR/../database/repair/production-conflict-readonly-checks.sql}"
+  [ -f "$sql_file" ] || fail "read-only conflict SQL file not found: $sql_file"
+
+  # Load, strip -- comments, collapse whitespace and split on ';'.
+  local buffer="" line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%%--*}"
+    line="${line%$'\r'}"
+    local -a words=()
+    read -r -a words <<< "$line" || true
+    if [ "${#words[@]}" -gt 0 ]; then
+      buffer+=" ${words[*]}"
+    fi
+  done < "$sql_file"
+  buffer="${buffer#"${buffer%%[![:space:]]*}"}"
+  buffer="${buffer%"${buffer##*[![:space:]]}"}"
+
+  local -a statements=()
+  local rest="$buffer" stmt
+  while [ -n "$rest" ]; do
+    case "$rest" in
+      *';'*)
+        stmt="${rest%%;*}"
+        rest="${rest#*;}"
+        ;;
+      *)
+        stmt="$rest"
+        rest=""
+        ;;
+    esac
+    stmt="${stmt#"${stmt%%[![:space:]]*}"}"
+    stmt="${stmt%"${stmt##*[![:space:]]}"}"
+    if [ -n "$stmt" ]; then
+      statements+=("$stmt")
+    fi
+  done
+
+  [ "${#statements[@]}" -eq 3 ] || \
+    fail "read-only conflict SQL must contain exactly 3 statements (found ${#statements[@]})"
+
+  local e1="select 'booking_seats.seat_number is null' as check_name, count(*) as offending_rows from booking_seats where seat_number is null"
+  local e2="select 'seats.show_id is null' as check_name, count(*) as offending_rows from seats where show_id is null"
+  local e3="select 'support_tickets.version null or negative' as check_name, count(*) as offending_rows from support_tickets where version is null or version < 0"
+  local -a expected=("$e1" "$e2" "$e3")
+  local -a labels=(
+    "booking_seats.seat_number IS NULL"
+    "seats.show_id IS NULL"
+    "support_tickets.version IS NULL OR version < 0"
+  )
+
+  local i lower
+  for i in 0 1 2; do
+    lower="${statements[$i],,}"
+    if [ "$lower" != "${expected[$i]}" ]; then
+      fail "read-only conflict SQL statement $((i + 1)) is not one of the three approved SELECTs"
+    fi
+  done
+
+  # Authenticate and verify identity/TLS BEFORE running any data query.
+  verify_identity_and_tls
+
+  local violations=0 out name count
+  for i in 0 1 2; do
+    if ! out="$(mysql_cmd -e "${statements[$i]}" 2>&1)"; then
+      printf '%s\n' "$(redact "$out")" >&2
+      fail "conflict validation query failed: ${labels[$i]}"
+    fi
+    IFS=$'\t' read -r name count <<< "$out"
+    case "$count" in
+      ''|*[!0-9]*) fail "conflict validation query returned a non-numeric count for ${labels[$i]}" ;;
+    esac
+    echo ":: ${labels[$i]} = $count"
+    if [ "$count" -ne 0 ]; then
+      violations=$((violations + 1))
+    fi
+  done
+
+  if [ "$violations" -ne 0 ]; then
+    fail "$violations conflict validation check(s) returned unexpected non-zero counts"
+  fi
+  info "All three read-only conflict validations returned 0 offending rows"
+}
+
 # --- Dispatch --------------------------------------------------------------
 case "$MODE" in
   identity-tls) verify_identity_and_tls ;;
@@ -311,6 +407,7 @@ case "$MODE" in
     ;;
   migration-baseline) check_baseline ;;
   repair-verify) repair_verify ;;
+  conflict-checks) conflict_checks ;;
 esac
 
 info "Read-only check '$MODE' completed successfully"

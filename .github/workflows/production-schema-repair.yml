@@ -23,12 +23,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Operation mode: preflight (read-only) or repair (DDL)'
+        description: 'Operation mode: preflight (read-only), readonly-validation (3 SELECTs) or repair (DDL)'
         required: true
         default: preflight
         type: choice
         options:
           - preflight
+          - readonly-validation
           - repair
       confirm:
         description: 'For repair mode, type REPAIR to confirm'
@@ -51,6 +52,7 @@ permissions:
 jobs:
   preflight:
     name: Read-only repair preflight
+    if: ${{ github.event.inputs.mode != 'readonly-validation' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production-database
@@ -206,6 +208,63 @@ jobs:
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash /app/backend/scripts/production-db-checks.sh orphans
+
+  readonly-validation:
+    name: Read-only conflict validation
+    if: ${{ github.event.inputs.mode == 'readonly-validation' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          set -euo pipefail
+          bash -n backend/scripts/production-db-checks.sh
+          bash -n backend/scripts/tests/test-production-db-checks.sh
+
+      - name: Run read-only check unit tests (simulated MySQL client)
+        run: |
+          set -euo pipefail
+          bash backend/scripts/tests/test-production-db-checks.sh
+
+      - name: Validate required secrets
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -z "${PROD_DB_URL:-}" ] && missing="$missing PROD_DB_URL"
+          [ -z "${PROD_DB_USER:-}" ] && missing="$missing PROD_DB_USER"
+          [ -z "${PROD_DB_PASSWORD:-}" ] && missing="$missing PROD_DB_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "ERROR: Missing or empty GitHub secrets:$missing" >&2
+            echo "Configure them in the production-database environment." >&2
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - name: Execute three approved read-only SELECT checks
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # The script verifies identity and TLS in one authenticated session,
+          # then runs ONLY the three allowlisted SELECTs. It aborts before any
+          # query if the SQL file contains DDL, DML, extra or reordered
+          # statements. DDL/DML can never run in this job: no repair SQL or
+          # migration runner is mounted or invoked.
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/production-db-checks.sh conflict-checks
 
   repair:
     name: Execute targeted schema repair
