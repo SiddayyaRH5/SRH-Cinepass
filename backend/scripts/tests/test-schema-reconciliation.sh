@@ -157,6 +157,13 @@ run_verify() {
   return "$rc"
 }
 
+run_verify_explicit_di() {
+  local scenario="$1" mode="$2" diag="$3" out="$4"
+  local rc=0
+  if FAKE_SCENARIO="$scenario" bash "$VERIFY" "$MANIFEST" "$TMP/report.tsv" "$TMP/repair.sql" "$mode" "$diag" > "$out" 2>&1; then rc=0; else rc=$?; fi
+  return "$rc"
+}
+
 echo '===== 1. Full schema: all FULLY VERIFIED ====='
 if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
 if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 17 ]; then
@@ -270,6 +277,62 @@ if grep -q 'type' "$DIAG" && grep -q 'default' "$DIAG"; then
   pass 'migration SQL requirement flags present'
 else
   fail 'requirement flags missing'
+fi
+
+echo '===== 10. Diagnostics availability and gate failure ====='
+# No conflicts: a valid header-only TSV must still be produced.
+rm -f "$TMP/report-conflicts.tsv"
+if run_verify full report "$TMP/out"; then pass 'no-conflict verification exits 0'; else fail 'no-conflict verification failed'; fi
+if [ -f "$TMP/report-conflicts.tsv" ]; then
+  pass 'diagnostics TSV exists with no conflicts'
+  if [ "$(wc -l < "$TMP/report-conflicts.tsv")" -eq 1 ]; then pass 'empty-conflicts TSV has header only'; else fail 'empty-conflicts TSV not header-only'; fi
+  if head -n 1 "$TMP/report-conflicts.tsv" | grep -qF 'migration	object_type	table	object	expected	actual	mismatching_attributes	migration_sql_requires'; then
+    pass 'eight-column header preserved'
+  else
+    fail 'eight-column header missing'
+  fi
+else
+  fail 'diagnostics TSV missing with no conflicts'
+fi
+
+# Conflicts: gate-repair must fail, but diagnostics must remain available.
+rm -f "$TMP/report-conflicts.tsv"
+if run_verify eleven_conflicts gate-repair "$TMP/out"; then
+  fail 'gate-repair passed despite conflicts'
+else
+  pass 'gate-repair exits non-zero when conflicts exist'
+fi
+if [ -f "$TMP/report-conflicts.tsv" ]; then
+  pass 'diagnostics TSV survives failing gate-repair'
+  rows=$(( $(wc -l < "$TMP/report-conflicts.tsv") - 1 ))
+  if [ "$rows" -eq 11 ]; then pass "diagnostics contain 11 conflict rows ($rows)"; else fail "expected 11 rows, got $rows"; fi
+else
+  fail 'diagnostics TSV lost on gate failure'
+fi
+
+# Simulate the artifact publish validation on the failing run.
+DIAG="$TMP/report-conflicts.tsv"
+if head -n 1 "$DIAG" | grep -qF 'migration	object_type	table	object	expected	actual	mismatching_attributes	migration_sql_requires'; then pass 'publish validation: header'; else fail 'publish validation: bad header'; fi
+line=0; malformed=0
+while IFS=$'\t' read -r mig otype tbl obj expected actual mm req; do
+  line=$((line + 1)); [ "$line" -eq 1 ] && continue
+  [ -z "$mig" ] && continue
+  if [ -z "$otype" ] || [ -z "$tbl" ] || [ -z "$obj" ] || [ -z "$expected" ] || [ -z "$actual" ] || [ -z "$mm" ] || [ -z "$req" ]; then malformed=1; fi
+done < "$DIAG"
+if [ "$malformed" -eq 0 ]; then pass 'publish validation: all rows have eight fields'; else fail 'publish validation: malformed row'; fi
+if grep -q $'\tCONFLICT\t' "$TMP/report.tsv" && [ "$((line - 1))" -eq 0 ]; then fail 'publish validation: conflicts without rows'; else pass 'publish validation: conflicts have diagnostic rows'; fi
+
+# Explicit diagnostics path through a mounted output directory.
+mkdir -p "$TMP/mount-out"
+MOUNT_DIAG="$TMP/mount-out/object-report-conflicts.tsv"
+if run_verify_explicit_di eleven_conflicts report "$MOUNT_DIAG" "$TMP/out"; then pass 'explicit diagnostics path accepted'; else fail 'explicit diagnostics path failed'; fi
+if [ -f "$MOUNT_DIAG" ] && [ "$(($(wc -l < "$MOUNT_DIAG") - 1))" -eq 11 ]; then pass 'diagnostics available through mounted output directory'; else fail 'mounted diagnostics missing or empty'; fi
+
+# SQL must be ONLY_FULL_GROUP_BY compliant.
+if grep -qF 'CONCAT(MAX(k.REFERENCED_TABLE_NAME)' "$VERIFY" && ! grep -qF "CONCAT(k.REFERENCED_TABLE_NAME,'|'" "$VERIFY"; then
+  pass 'FK diagnostics SQL aggregates referenced table'
+else
+  fail 'FK diagnostics SQL not ONLY_FULL_GROUP_BY compliant'
 fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"

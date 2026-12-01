@@ -105,7 +105,8 @@ jobs:
             mysql:8.4 \
             bash /app/backend/scripts/verify-schema-objects.sh \
               /app/backend/database/migration-validation/object-manifest.tsv \
-              /out/object-report.tsv /out/missing-objects.sql gate-repair
+              /out/object-report.tsv /out/missing-objects.sql gate-repair \
+              /out/object-report-conflicts.tsv
 
       - name: Publish conflict diagnostics (read-only)
         if: always()
@@ -137,6 +138,14 @@ jobs:
           done < "$DIAG"
           rows=$((line - 1))
           echo ":: Conflict rows: $rows"
+          REPORT="${{ runner.temp }}/object-report.tsv"
+          if [ -f "$REPORT" ]; then
+            conflict_migrations=$(grep -c $'\tCONFLICT\t' "$REPORT" || true)
+            if [ "$conflict_migrations" -gt 0 ] && [ "$rows" -eq 0 ]; then
+              echo "ERROR: conflicts were reported but the diagnostics TSV has no rows" >&2
+              exit 1
+            fi
+          fi
 
       - name: Upload conflict diagnostics artifact
         if: always()

@@ -37,6 +37,10 @@ case "$MODE" in
   report|gate-repair|gate-complete) ;;
   *) usage; exit 2 ;;
 esac
+# Create an empty, valid TSV before any database work. This guarantees the
+# artifact exists even if verification exits non-zero because of conflicts.
+mkdir -p "$(dirname "$DIAG_OUT")"
+printf 'migration\tobject_type\ttable\tobject\texpected\tactual\tmismatching_attributes\tmigration_sql_requires\n' > "$DIAG_OUT"
 [ -f "$MANIFEST" ] || { echo "ERROR: manifest not found: $MANIFEST" >&2; exit 1; }
 [ -n "${PROD_DB_URL:-}" ] || { echo "ERROR: PROD_DB_URL is missing or empty" >&2; exit 1; }
 [ -n "${PROD_DB_USER:-}" ] || { echo "ERROR: PROD_DB_USER is missing or empty" >&2; exit 1; }
@@ -252,7 +256,7 @@ FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
 WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME IN ($TLIST) AND k.CONSTRAINT_NAME='PRIMARY'
 GROUP BY k.TABLE_NAME;
 SELECT 'fk', k.TABLE_NAME, k.CONSTRAINT_NAME,
-       CONCAT(k.REFERENCED_TABLE_NAME,'|',
+       CONCAT(MAX(k.REFERENCED_TABLE_NAME),'|',
               REPLACE(GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),' ',''),'|',
               MAX(rc.UPDATE_RULE),'|',MAX(rc.DELETE_RULE))
 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
