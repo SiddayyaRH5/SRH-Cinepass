@@ -156,9 +156,6 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND CONSTRAINT_TYPE='PRIMARY KEY';" >> "$SQLFILE"
       ;;
     column)
-      dtype="${f1%%(*}"
-      [ "$dtype" = "boolean" ] && dtype="tinyint"
-      printf -v dtype "'%s'" "$dtype"
       printf -v nullable "'%s'" "$f2"
       if [ "$f3" = "-" ]; then
         defs="('','NULL')"
@@ -168,13 +165,37 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         printf -v q "'%s'" "${f3//\'/\'\'}"
         defs="($q)"
       fi
-      printf '%s\n' \
-        "SELECT $M,'column',$T,$N," \
-        " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
-        "      WHEN MAX(DATA_TYPE)=$dtype AND MAX(IS_NULLABLE)=$nullable" \
-        "       AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs" \
-        "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
-        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
+      if [ "$f1" = "enum" ]; then
+        # Exact ENUM value-set validation, order independent. CHAR(39)/CHAR(34)
+        # convert the COLUMN_TYPE single-quoted list into a JSON array.
+        enum_values="${f4// /}"
+        IFS=',' read -ra enum_items <<< "$enum_values"
+        enum_count=${#enum_items[@]}
+        json_expr="(SELECT CAST(CONCAT('[',REPLACE(REPLACE(REPLACE(COLUMN_TYPE,'enum(',''),')',''),CHAR(39),CHAR(34)),']') AS JSON) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N)"
+        enum_cond="JSON_LENGTH($json_expr)=$enum_count"
+        for ev in "${enum_items[@]}"; do
+          printf -v jv "'\"%s\"'" "$ev"
+          enum_cond="$enum_cond AND JSON_CONTAINS($json_expr,$jv)"
+        done
+        printf '%s\n' \
+          "SELECT $M,'column',$T,$N," \
+          " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
+          "      WHEN MAX(IS_NULLABLE)=$nullable AND $enum_cond" \
+          "       AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs" \
+          "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
+          " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
+      else
+        dtype="${f1%%(*}"
+        [ "$dtype" = "boolean" ] && dtype="tinyint"
+        printf -v dtype "'%s'" "$dtype"
+        printf '%s\n' \
+          "SELECT $M,'column',$T,$N," \
+          " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
+          "      WHEN MAX(DATA_TYPE)=$dtype AND MAX(IS_NULLABLE)=$nullable" \
+          "       AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs" \
+          "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
+          " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
+      fi
       ;;
     index|unique)
       nu=1; [ "$kind" = "unique" ] && nu=0
@@ -396,10 +417,39 @@ while IFS="$tab" read -r dkind dtbl dname ddef; do
   ACTUAL["$dtbl|$dkind|$dname"]="$ddef"
 done < "$DIAGRAW"
 
+norm_enum() {
+  local s="$1"
+  s="${s#enum(}"; s="${s%)}"
+  s="${s//\'/}"; s="${s// /}"
+  printf '%s' "$s"
+}
+
+enum_set_equal() {
+  local a b
+  a="$(norm_enum "$1")"; b="$(norm_enum "$2")"
+  [ "$a" = "$b" ] && return 0
+  local IFS=,
+  local -A seen=()
+  local -a aa=() bb=()
+  read -ra aa <<< "$a"
+  read -ra bb <<< "$b"
+  [ "${#aa[@]}" -eq "${#bb[@]}" ] || return 1
+  local x
+  for x in "${aa[@]}"; do seen["$x"]=1; done
+  for x in "${bb[@]}"; do [ -n "${seen[$x]:-}" ] || return 1; done
+  return 0
+}
+
 expect_def() {
   local kind="$1" f1="$2" f2="$3" f3="$4" f4="$5" nu
   case "$kind" in
-    column) printf 'type=%s|null=%s|default=%s' "${f1%%(*}" "$f2" "$f3" ;;
+    column)
+      if [ "$f1" = "enum" ]; then
+        printf 'type=enum(%s)|null=%s|default=%s' "${f4// /}" "$f2" "$f3"
+      else
+        printf 'type=%s|null=%s|default=%s' "${f1%%(*}" "$f2" "$f3"
+      fi
+      ;;
     table)  printf 'engine=%s|collation=%s' "$f1" "$f3" ;;
     index|unique) nu=1; [ "$kind" = "unique" ] && nu=0; printf 'columns=%s|non_unique=%s' "${f1// /}" "$nu" ;;
     fk) printf 'ref=%s|cols=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$f3" "$f4" ;;
@@ -422,7 +472,10 @@ mismatch_flags() {
       IFS='|' read -r e1 e2 e3 <<< "$exp"
       IFS='|' read -r a1 a2 a3 <<< "$act"
       a3="$(norm_default "$a3")"; e3="$(norm_default "${e3#default=}")"
-      [ "$e1" = "type=${a1%%(*}" ] || flags="${flags}type "
+      case "$e1" in
+        type=enum\(*) enum_set_equal "${e1#type=}" "$a1" || flags="${flags}type " ;;
+        *) [ "$e1" = "type=${a1%%(*}" ] || flags="${flags}type " ;;
+      esac
       [ "$e2" = "null=$a2" ] || flags="${flags}nullability "
       [ "$e3" = "$a3" ] || flags="${flags}default "
       ;;

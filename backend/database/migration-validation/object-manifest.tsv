@@ -4,7 +4,7 @@
 000	column	users	name	varchar(255)	NO	-	-	-	ALTER TABLE users ADD COLUMN name VARCHAR(255) NOT NULL;
 000	column	users	email	varchar(255)	NO	-	-	-	ALTER TABLE users ADD COLUMN email VARCHAR(255) NOT NULL;
 000	column	users	password	varchar(255)	NO	-	-	-	ALTER TABLE users ADD COLUMN password VARCHAR(255) NOT NULL;
-000	column	users	role	varchar(255)	NO	USER	-	-	ALTER TABLE users ADD COLUMN role VARCHAR(255) NOT NULL DEFAULT 'USER';
+000	column	users	role	varchar(255)	NO	-	-	-	ALTER TABLE users ADD COLUMN role VARCHAR(255) NOT NULL DEFAULT 'USER';
 000	pk	users	pk_users	id	0	-	-	-	ALTER TABLE users ADD PRIMARY KEY (id);
 000	unique	users	uk_users_email	email	0	-	-	-	ALTER TABLE users ADD UNIQUE KEY uk_users_email (email);
 000	table	locations	locations	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS locations ( id BIGINT NOT NULL AUTO_INCREMENT, city VARCHAR(255) NOT NULL, state VARCHAR(255) NULL, country VARCHAR(255) NULL, PRIMARY KEY (id), UNIQUE KEY uk_locations_city (city) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -26,8 +26,8 @@
 000	column	movie	duration	int	YES	-	-	-	ALTER TABLE movie ADD COLUMN duration INT NULL;
 000	column	movie	language	varchar(255)	YES	-	-	-	ALTER TABLE movie ADD COLUMN language VARCHAR(255) NULL;
 000	column	movie	genre	varchar(255)	YES	-	-	-	ALTER TABLE movie ADD COLUMN genre VARCHAR(255) NULL;
-000	column	movie	status	varchar(20)	YES	-	-	-	ALTER TABLE movie ADD COLUMN status VARCHAR(20) NULL;
-000	column	movie	source	varchar(20)	YES	-	-	-	ALTER TABLE movie ADD COLUMN source VARCHAR(20) NULL;
+000	column	movie	status	enum	YES	-	ACTIVE,ARCHIVED	-	ALTER TABLE movie ADD COLUMN status VARCHAR(20) NULL;
+000	column	movie	source	enum	YES	-	MANUAL,TMDB	-	ALTER TABLE movie ADD COLUMN source VARCHAR(20) NULL;
 000	column	movie	india_theatrical_release_date	date	YES	-	-	-	ALTER TABLE movie ADD COLUMN india_theatrical_release_date DATE NULL;
 000	column	movie	exclude_from_auto_shows	bit	YES	-	-	-	ALTER TABLE movie ADD COLUMN exclude_from_auto_shows BIT NULL;
 000	column	movie	exclusion_reason	varchar(500)	YES	-	-	-	ALTER TABLE movie ADD COLUMN exclusion_reason VARCHAR(500) NULL;
@@ -57,7 +57,7 @@
 000	column	shows	theater_id	bigint	NO	-	-	-	ALTER TABLE shows ADD COLUMN theater_id BIGINT NOT NULL;
 000	column	shows	show_time	datetime(6)	NO	-	-	-	ALTER TABLE shows ADD COLUMN show_time DATETIME(6) NOT NULL;
 000	column	shows	ticket_price	double	NO	-	-	-	ALTER TABLE shows ADD COLUMN ticket_price DOUBLE NOT NULL;
-000	column	shows	status	varchar(20)	YES	-	-	-	ALTER TABLE shows ADD COLUMN status VARCHAR(20) NULL;
+000	column	shows	status	enum	YES	-	ARCHIVED,CANCELLED,COMPLETED,EXPIRED,SCHEDULED	-	ALTER TABLE shows ADD COLUMN status VARCHAR(20) NULL;
 000	pk	shows	pk_shows	id	0	-	-	-	ALTER TABLE shows ADD PRIMARY KEY (id);
 000	unique	shows	uk_shows_movie_theatre_time	movie_id, theater_id, show_time	0	-	-	SELECT COUNT(*) FROM (SELECT movie_id,theater_id,show_time FROM shows GROUP BY movie_id,theater_id,show_time HAVING COUNT(*)>1) d	ALTER TABLE shows ADD UNIQUE KEY uk_shows_movie_theatre_time (movie_id, theater_id, show_time);
 000	index	shows	idx_shows_theatre	theater_id	1	-	-	-	ALTER TABLE shows ADD INDEX idx_shows_theatre (theater_id);
@@ -66,10 +66,10 @@
 000	table	seats	seats	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS seats ( id BIGINT NOT NULL AUTO_INCREMENT, seat_number VARCHAR(255) NULL, booked BIT NOT NULL DEFAULT 0, reserved_by_booking_id BIGINT NULL, reserved_until DATETIME(6) NULL, show_id BIGINT NULL, PRIMARY KEY (id), KEY idx_seats_show (show_id), KEY idx_seats_reservation (reserved_by_booking_id, reserved_until) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 000	column	seats	id	bigint	NO	-	-	-	ALTER TABLE seats ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT;
 000	column	seats	seat_number	varchar(255)	YES	-	-	-	ALTER TABLE seats ADD COLUMN seat_number VARCHAR(255) NULL;
-000	column	seats	booked	bit	NO	0	-	-	ALTER TABLE seats ADD COLUMN booked BIT NOT NULL DEFAULT 0;
+000	column	seats	booked	bit(1)	NO	-	-	-	ALTER TABLE seats ADD COLUMN booked BIT NOT NULL DEFAULT 0;
 000	column	seats	reserved_by_booking_id	bigint	YES	-	-	-	ALTER TABLE seats ADD COLUMN reserved_by_booking_id BIGINT NULL;
 000	column	seats	reserved_until	datetime(6)	YES	-	-	-	ALTER TABLE seats ADD COLUMN reserved_until DATETIME(6) NULL;
-000	column	seats	show_id	bigint	YES	-	-	-	ALTER TABLE seats ADD COLUMN show_id BIGINT NULL;
+000	column	seats	show_id	bigint	NO	-	-	-	ALTER TABLE seats ADD COLUMN show_id BIGINT NULL;
 000	pk	seats	pk_seats	id	0	-	-	-	ALTER TABLE seats ADD PRIMARY KEY (id);
 000	index	seats	idx_seats_show	show_id	1	-	-	-	ALTER TABLE seats ADD INDEX idx_seats_show (show_id);
 000	index	seats	idx_seats_reservation	reserved_by_booking_id, reserved_until	1	-	-	-	ALTER TABLE seats ADD INDEX idx_seats_reservation (reserved_by_booking_id, reserved_until);
@@ -102,7 +102,7 @@
 000	fk	bookings	fk_core_bookings_show	shows	id	CASCADE	RESTRICT	-	ALTER TABLE bookings ADD CONSTRAINT fk_core_bookings_show FOREIGN KEY (show_id) REFERENCES shows (id) ON UPDATE CASCADE ON DELETE RESTRICT;
 000	table	booking_seats	booking_seats	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS booking_seats ( booking_id BIGINT NOT NULL, seat_number VARCHAR(255) NULL, KEY idx_booking_seats_booking (booking_id), CONSTRAINT fk_core_booking_seats_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON UPDATE CASCADE ON DELETE CASCADE ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 000	column	booking_seats	booking_id	bigint	NO	-	-	-	ALTER TABLE booking_seats ADD COLUMN booking_id BIGINT NOT NULL;
-000	column	booking_seats	seat_number	varchar(255)	YES	-	-	-	ALTER TABLE booking_seats ADD COLUMN seat_number VARCHAR(255) NULL;
+000	column	booking_seats	seat_number	varchar(255)	NO	-	-	-	ALTER TABLE booking_seats ADD COLUMN seat_number VARCHAR(255) NULL;
 000	index	booking_seats	idx_booking_seats_booking	booking_id	1	-	-	-	ALTER TABLE booking_seats ADD INDEX idx_booking_seats_booking (booking_id);
 000	fk	booking_seats	fk_core_booking_seats_booking	bookings	id	CASCADE	CASCADE	-	ALTER TABLE booking_seats ADD CONSTRAINT fk_core_booking_seats_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON UPDATE CASCADE ON DELETE CASCADE;
 000	table	theatre_verifications	theatre_verifications	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS theatre_verifications ( id BIGINT NOT NULL AUTO_INCREMENT, user_id BIGINT NOT NULL, theatre_name VARCHAR(255) NOT NULL, owner_name VARCHAR(255) NOT NULL, gstin VARCHAR(15) NOT NULL, pan_number VARCHAR(10) NOT NULL, registration_number VARCHAR(255) NOT NULL, mobile_number VARCHAR(255) NOT NULL, address VARCHAR(500) NOT NULL, city VARCHAR(255) NOT NULL, state VARCHAR(255) NOT NULL, pincode VARCHAR(10) NOT NULL, number_of_screens INT NOT NULL, total_seats INT NOT NULL, theatre_type VARCHAR(255) NOT NULL, location_id BIGINT NOT NULL, gst_document_url VARCHAR(255) NULL, business_document_url VARCHAR(255) NULL, theatre_photo_url VARCHAR(255) NULL, status VARCHAR(20) NOT NULL DEFAULT 'PENDING', rejection_reason VARCHAR(1000) NULL, submitted_at DATETIME(6) NULL, reviewed_at DATETIME(6) NULL, PRIMARY KEY (id), UNIQUE KEY uk_theatre_verifications_user (user_id), KEY idx_theatre_verifications_status (status), CONSTRAINT fk_core_verifications_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE RESTRICT ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -125,7 +125,7 @@
 000	column	theatre_verifications	gst_document_url	varchar(255)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN gst_document_url VARCHAR(255) NULL;
 000	column	theatre_verifications	business_document_url	varchar(255)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN business_document_url VARCHAR(255) NULL;
 000	column	theatre_verifications	theatre_photo_url	varchar(255)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN theatre_photo_url VARCHAR(255) NULL;
-000	column	theatre_verifications	status	varchar(20)	NO	PENDING	-	-	ALTER TABLE theatre_verifications ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'PENDING';
+000	column	theatre_verifications	status	varchar(255)	NO	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'PENDING';
 000	column	theatre_verifications	rejection_reason	varchar(1000)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN rejection_reason VARCHAR(1000) NULL;
 000	column	theatre_verifications	submitted_at	datetime(6)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN submitted_at DATETIME(6) NULL;
 000	column	theatre_verifications	reviewed_at	datetime(6)	YES	-	-	-	ALTER TABLE theatre_verifications ADD COLUMN reviewed_at DATETIME(6) NULL;
@@ -137,7 +137,7 @@
 001	column	tickets	id	bigint	NO	-	-	-	ALTER TABLE tickets ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT;
 001	column	tickets	booking_id	bigint	NO	-	-	-	ALTER TABLE tickets ADD COLUMN booking_id BIGINT NOT NULL;
 001	column	tickets	Base64URL	encoded(43chars)	NO	-	-	-	ALTER TABLE tickets ADD COLUMN Base64URL encoded (43 chars). verification_token VARCHAR(88) NOT NULL;
-001	column	tickets	status	varchar(20)	NO	BOOKED	-	-	ALTER TABLE tickets ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'BOOKED';
+001	column	tickets	status	enum	NO	-	BOOKED,CANCELLED,EXPIRED,USED	-	ALTER TABLE tickets ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'BOOKED';
 001	column	tickets	created_at	datetime(6)	NO	-	-	-	ALTER TABLE tickets ADD COLUMN created_at DATETIME(6) NOT NULL;
 001	column	tickets	verified_at	datetime(6)	YES	-	-	-	ALTER TABLE tickets ADD COLUMN verified_at DATETIME(6) NULL;
 001	column	tickets	verified_by	bigint	YES	-	-	-	ALTER TABLE tickets ADD COLUMN verified_by BIGINT NULL;
@@ -175,7 +175,7 @@
 003	column	show_generation_lease	locked_until	datetime(6)	YES	-	-	-	ALTER TABLE show_generation_lease ADD COLUMN locked_until DATETIME(6) NULL;
 003	column	show_generation_lease	updated_at	datetime(6)	YES	-	-	-	ALTER TABLE show_generation_lease ADD COLUMN updated_at DATETIME(6) NULL;
 003	pk	show_generation_lease	pk_show_generation_lease	id	0	-	-	-	ALTER TABLE show_generation_lease ADD PRIMARY KEY (id);
-003	column	shows	status	varchar(20)	YES	-	-	-	ALTER TABLE shows ADD COLUMN status VARCHAR(20) NULL;
+003	column	shows	status	enum	YES	-	ARCHIVED,CANCELLED,COMPLETED,EXPIRED,SCHEDULED	-	ALTER TABLE shows ADD COLUMN status VARCHAR(20) NULL;
 003	index	shows	idx_shows_show_time	show_time	1	-	-	-	CREATE INDEX idx_shows_show_time ON shows (show_time);
 003	index	shows	idx_shows_theatre_show_time	theater_id, show_time	1	-	-	-	CREATE INDEX idx_shows_theatre_show_time ON shows (theater_id, show_time);
 003	unique	shows	uk_shows_movie_theatre_time	movie_id, theater_id, show_time	0	-	-	SELECT COUNT(*) FROM (SELECT movie_id,theater_id,show_time FROM shows GROUP BY movie_id,theater_id,show_time HAVING COUNT(*)>1) d	ALTER TABLE shows ADD UNIQUE KEY uk_shows_movie_theatre_time (movie_id, theater_id, show_time);
@@ -197,8 +197,8 @@
 004	column	automation_run	shows_failed	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN shows_failed INT NULL;
 004	column	automation_run	message	varchar(1000)	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN message VARCHAR(1000) NULL;
 004	pk	automation_run	pk_automation_run	id	0	-	-	-	ALTER TABLE automation_run ADD PRIMARY KEY (id);
-004	column	movie	status	varchar(20)	YES	-	-	-	ALTER TABLE movie ADD COLUMN status VARCHAR(20) NULL;
-004	column	movie	source	varchar(20)	YES	-	-	-	ALTER TABLE movie ADD COLUMN source VARCHAR(20) NULL;
+004	column	movie	status	enum	YES	-	ACTIVE,ARCHIVED	-	ALTER TABLE movie ADD COLUMN status VARCHAR(20) NULL;
+004	column	movie	source	enum	YES	-	MANUAL,TMDB	-	ALTER TABLE movie ADD COLUMN source VARCHAR(20) NULL;
 004	column	movie	india_theatrical_release_date	date	YES	-	-	-	ALTER TABLE movie ADD COLUMN india_theatrical_release_date DATE NULL;
 004	column	movie	exclude_from_auto_shows	bit	YES	-	-	-	ALTER TABLE movie ADD COLUMN exclude_from_auto_shows BIT NULL;
 004	column	movie	exclusion_reason	varchar(500)	YES	-	-	-	ALTER TABLE movie ADD COLUMN exclusion_reason VARCHAR(500) NULL;
@@ -219,8 +219,8 @@
 006	column	movie_interactions	id	bigint	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT;
 006	column	movie_interactions	user_id	bigint	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN user_id BIGINT NOT NULL;
 006	column	movie_interactions	movie_id	bigint	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN movie_id BIGINT NOT NULL;
-006	column	movie_interactions	interaction_type	varchar(20)	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN interaction_type VARCHAR(20) NOT NULL;
-006	column	movie_interactions	view_count	int	NO	0	-	-	ALTER TABLE movie_interactions ADD COLUMN view_count INT NOT NULL DEFAULT 0;
+006	column	movie_interactions	interaction_type	enum	NO	-	DISLIKE,LIKE,VIEW,WATCHLIST	-	ALTER TABLE movie_interactions ADD COLUMN interaction_type VARCHAR(20) NOT NULL;
+006	column	movie_interactions	view_count	int	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN view_count INT NOT NULL DEFAULT 0;
 006	column	movie_interactions	created_at	datetime(6)	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN created_at DATETIME(6) NOT NULL;
 006	column	movie_interactions	updated_at	datetime(6)	NO	-	-	-	ALTER TABLE movie_interactions ADD COLUMN updated_at DATETIME(6) NOT NULL;
 006	pk	movie_interactions	pk_movie_interactions	id	0	-	-	-	ALTER TABLE movie_interactions ADD PRIMARY KEY (id);
@@ -320,15 +320,15 @@
 008	table	support_tickets	support_tickets	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS support_tickets ( id BIGINT NOT NULL AUTO_INCREMENT, ticket_reference VARCHAR(32) NOT NULL, source VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER', user_id BIGINT NOT NULL, assigned_to_user_id BIGINT NULL, booking_id BIGINT NULL, category VARCHAR(30) NOT NULL, subject VARCHAR(255) NOT NULL, description TEXT NOT NULL, priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM', status VARCHAR(20) NOT NULL DEFAULT 'OPEN', created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL, resolved_at DATETIME(6) NULL, closed_at DATETIME(6) NULL, PRIMARY KEY (id), UNIQUE KEY uk_support_tickets_reference (ticket_reference), KEY idx_support_tickets_user (user_id), KEY idx_support_tickets_status (status), KEY idx_support_tickets_priority (priority), CONSTRAINT fk_support_tickets_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE RESTRICT, CONSTRAINT fk_support_tickets_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON UPDATE CASCADE ON DELETE SET NULL, CONSTRAINT fk_support_tickets_assigned FOREIGN KEY (assigned_to_user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE SET NULL ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 008	column	support_tickets	id	bigint	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT;
 008	column	support_tickets	ticket_reference	varchar(32)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN ticket_reference VARCHAR(32) NOT NULL;
-008	column	support_tickets	source	varchar(20)	NO	CUSTOMER	-	-	ALTER TABLE support_tickets ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER';
+008	column	support_tickets	source	varchar(20)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER';
 008	column	support_tickets	user_id	bigint	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN user_id BIGINT NOT NULL;
 008	column	support_tickets	assigned_to_user_id	bigint	YES	-	-	-	ALTER TABLE support_tickets ADD COLUMN assigned_to_user_id BIGINT NULL;
 008	column	support_tickets	booking_id	bigint	YES	-	-	-	ALTER TABLE support_tickets ADD COLUMN booking_id BIGINT NULL;
-008	column	support_tickets	category	varchar(30)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN category VARCHAR(30) NOT NULL;
+008	column	support_tickets	category	enum	NO	-	ACCOUNT,BOOKING,OTHER,PAYMENT,QR,REFUND,REWARDS,TECHNICAL	-	ALTER TABLE support_tickets ADD COLUMN category VARCHAR(30) NOT NULL;
 008	column	support_tickets	subject	varchar(255)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN subject VARCHAR(255) NOT NULL;
 008	column	support_tickets	description	text	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN description TEXT NOT NULL;
-008	column	support_tickets	priority	varchar(20)	NO	MEDIUM	-	-	ALTER TABLE support_tickets ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM';
-008	column	support_tickets	status	varchar(20)	NO	OPEN	-	-	ALTER TABLE support_tickets ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'OPEN';
+008	column	support_tickets	priority	enum	NO	-	HIGH,LOW,MEDIUM,URGENT	-	ALTER TABLE support_tickets ADD COLUMN priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM';
+008	column	support_tickets	status	enum	NO	-	CLOSED,IN_PROGRESS,OPEN,RESOLVED,WAITING_FOR_CUSTOMER	-	ALTER TABLE support_tickets ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'OPEN';
 008	column	support_tickets	created_at	datetime(6)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN created_at DATETIME(6) NOT NULL;
 008	column	support_tickets	updated_at	datetime(6)	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN updated_at DATETIME(6) NOT NULL;
 008	column	support_tickets	resolved_at	datetime(6)	YES	-	-	-	ALTER TABLE support_tickets ADD COLUMN resolved_at DATETIME(6) NULL;
@@ -347,7 +347,7 @@
 008	column	support_notifications	ticket_id	bigint	NO	-	-	-	ALTER TABLE support_notifications ADD COLUMN ticket_id BIGINT NOT NULL;
 008	column	support_notifications	notification_type	varchar(30)	NO	-	-	-	ALTER TABLE support_notifications ADD COLUMN notification_type VARCHAR(30) NOT NULL;
 008	column	support_notifications	message	varchar(500)	NO	-	-	-	ALTER TABLE support_notifications ADD COLUMN message VARCHAR(500) NOT NULL;
-008	column	support_notifications	is_read	tinyint(1)	NO	0	-	-	ALTER TABLE support_notifications ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0;
+008	column	support_notifications	is_read	bit(1)	NO	-	-	-	ALTER TABLE support_notifications ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0;
 008	column	support_notifications	created_at	datetime(6)	NO	-	-	-	ALTER TABLE support_notifications ADD COLUMN created_at DATETIME(6) NOT NULL;
 008	pk	support_notifications	pk_support_notifications	id	0	-	-	-	ALTER TABLE support_notifications ADD PRIMARY KEY (id);
 008	index	support_notifications	idx_support_notifications_user	user_id	1	-	-	-	ALTER TABLE support_notifications ADD INDEX idx_support_notifications_user (user_id);
@@ -360,7 +360,7 @@
 008	column	support_messages	author_user_id	bigint	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN author_user_id BIGINT NOT NULL;
 008	column	support_messages	author_role	varchar(20)	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN author_role VARCHAR(20) NOT NULL;
 008	column	support_messages	body	text	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN body TEXT NOT NULL;
-008	column	support_messages	internal_note	tinyint(1)	NO	0	-	-	ALTER TABLE support_messages ADD COLUMN internal_note TINYINT(1) NOT NULL DEFAULT 0;
+008	column	support_messages	internal_note	bit(1)	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN internal_note TINYINT(1) NOT NULL DEFAULT 0;
 008	column	support_messages	created_at	datetime(6)	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN created_at DATETIME(6) NOT NULL;
 008	column	support_messages	updated_at	datetime(6)	NO	-	-	-	ALTER TABLE support_messages ADD COLUMN updated_at DATETIME(6) NOT NULL;
 008	pk	support_messages	pk_support_messages	id	0	-	-	-	ALTER TABLE support_messages ADD PRIMARY KEY (id);
@@ -497,5 +497,5 @@
 012	fk	ticket_admissions	fk_ticket_admission_staff	users	id	CASCADE	RESTRICT	-	ALTER TABLE ticket_admissions ADD CONSTRAINT fk_ticket_admission_staff FOREIGN KEY (admitted_by_user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE RESTRICT;
 013	index	reward_transactions	idx_reward_transactions_ref	reference_type, reference_id	1	-	-	-	ALTER TABLE reward_transactions ADD INDEX idx_reward_transactions_ref (reference_type, reference_id);
 014	unique	reward_redemptions	uk_reward_redemptions_booking	booking_id	0	-	-	SELECT COUNT(*) FROM (SELECT booking_id FROM reward_redemptions WHERE booking_id IS NOT NULL GROUP BY booking_id HAVING COUNT(*)>1) d	ALTER TABLE reward_redemptions ADD CONSTRAINT uk_reward_redemptions_booking UNIQUE (booking_id);
-015	column	support_tickets	version	bigint	NO	0	-	-	ALTER TABLE support_tickets ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+015	column	support_tickets	version	bigint	NO	-	-	-	ALTER TABLE support_tickets ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
 016	index	shows	idx_shows_show_time_status	show_time, status	1	-	-	-	CREATE INDEX idx_shows_show_time_status ON shows (show_time, status);

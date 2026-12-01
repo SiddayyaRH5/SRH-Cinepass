@@ -1,0 +1,22 @@
+migration	object_type	table	object	expected	actual	mismatching_attributes	migration_sql_requires
+000	column	users	role	type=varchar|null=NO|default=USER	varchar(255)|NO|<NULL>	default	nullability default
+000	column	movie	status	type=varchar|null=YES|default=-	enum('ACTIVE','ARCHIVED')|YES|<NULL>	type	none
+000	column	movie	source	type=varchar|null=YES|default=-	enum('MANUAL','TMDB')|YES|<NULL>	type	none
+000	column	shows	status	type=varchar|null=YES|default=-	enum('CANCELLED','COMPLETED','EXPIRED','SCHEDULED')|YES|<NULL>	type	none
+000	column	seats	booked	type=bit|null=NO|default=0	bit(1)|NO|<NULL>	default	nullability default
+000	column	seats	show_id	type=bigint|null=YES|default=-	bigint|NO|<NULL>	nullability	none
+000	column	booking_seats	seat_number	type=varchar|null=YES|default=-	varchar(255)|NO|<NULL>	nullability	none
+000	column	theatre_verifications	status	type=varchar|null=NO|default=PENDING	varchar(255)|NO|<NULL>	default	nullability default
+001	column	tickets	status	type=varchar|null=NO|default=BOOKED	enum('BOOKED','CANCELLED','EXPIRED','USED')|NO|<NULL>	type default	nullability default
+003	column	shows	status	type=varchar|null=YES|default=-	enum('CANCELLED','COMPLETED','EXPIRED','SCHEDULED')|YES|<NULL>	type	none
+004	column	movie	status	type=varchar|null=YES|default=-	enum('ACTIVE','ARCHIVED')|YES|<NULL>	type	none
+004	column	movie	source	type=varchar|null=YES|default=-	enum('MANUAL','TMDB')|YES|<NULL>	type	none
+006	column	movie_interactions	interaction_type	type=varchar|null=NO|default=-	enum('DISLIKE','LIKE','VIEW','WATCHLIST')|NO|<NULL>	type	nullability
+006	column	movie_interactions	view_count	type=int|null=NO|default=0	int|NO|<NULL>	default	type nullability default
+008	column	support_tickets	source	type=varchar|null=NO|default=CUSTOMER	varchar(20)|NO|<NULL>	default	nullability default
+008	column	support_tickets	category	type=varchar|null=NO|default=-	enum('ACCOUNT','BOOKING','OTHER','PAYMENT','QR','REFUND','REWARDS','TECHNICAL')|NO|<NULL>	type	nullability
+008	column	support_tickets	priority	type=varchar|null=NO|default=MEDIUM	enum('HIGH','LOW','MEDIUM','URGENT')|NO|<NULL>	type default	nullability default
+008	column	support_tickets	status	type=varchar|null=NO|default=OPEN	enum('CLOSED','IN_PROGRESS','OPEN','RESOLVED','WAITING_FOR_CUSTOMER')|NO|<NULL>	type default	nullability default
+008	column	support_notifications	is_read	type=tinyint|null=NO|default=0	bit(1)|NO|<NULL>	type default	nullability default
+008	column	support_messages	internal_note	type=tinyint|null=NO|default=0	bit(1)|NO|<NULL>	type default	nullability default
+015	column	support_tickets	version	type=bigint|null=NO|default=0	bigint|NO|<NULL>	default	nullability default

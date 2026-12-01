@@ -15,6 +15,7 @@ mkdir -p "$BIN"
 
 export FAKE_STATE="$TMP/state.json"
 export FAKE_MIGDIR="$MIGDIR"
+export FAKE_FIXTURE="$ROOT/backend/scripts/tests/fixtures/production-conflicts-21.tsv"
 
 # GitHub runners provide python3 natively; provide a local shim when absent.
 if ! command -v python3 >/dev/null 2>&1; then
@@ -36,6 +37,14 @@ if not sql:
 scenario = os.environ.get('FAKE_SCENARIO', 'full')
 state_path = os.environ.get('FAKE_STATE', '')
 migdir = os.environ.get('FAKE_MIGDIR', '')
+fixture_path = os.environ.get('FAKE_FIXTURE', '')
+fixture_rows = []
+if fixture_path and os.path.exists(fixture_path):
+    import csv
+    with open(fixture_path, newline='') as fh:
+        for row in csv.DictReader(fh, delimiter='\t'):
+            fixture_rows.append((row['migration'], row['kind'] if 'kind' in row else row['object_type'],
+                                 row['table'], row['object'], row['actual']))
 state = {}
 if state_path and os.path.exists(state_path):
     state = json.load(open(state_path))
@@ -61,8 +70,12 @@ eleven = [
  ('008','support_tickets','ticket_reference','varchar(255)|NO|<NULL>'),
  ('008','support_notifications','is_read','tinyint(1)|NO|<NULL>'),
  ('008','support_messages','internal_note','tinyint(1)|NO|<NULL>'),
- ('015','support_tickets','version','bigint|NO|<NULL>'),
+  ('015','support_tickets','version','bigint|NO|<NULL>'),
 ]
+
+fixture_keys = set((m, t, o) for m, k, t, o, a in fixture_rows)
+archived_keys = set((m, t, o) for m, k, t, o, a in fixture_rows
+                    if t == 'shows' and o == 'status')
 
 if scenario.startswith('baseline'):
     for stmt in sql.split(';'):
@@ -103,8 +116,16 @@ pat = re.compile(r"SELECT\s+'(\d{3})','(\w+)','([\w]+)','([\w]+)'", re.I)
 for stmt in sql.split(';'):
     s = stmt.strip()
     low = s.lower()
-    if scenario == 'eleven_conflicts' and low.startswith("select 'column', table_name"):
-        for mig, tbl, name, actual in eleven:
+    if low.startswith("select 'column', table_name"):
+        rows = []
+        if scenario == 'eleven_conflicts':
+            rows = eleven
+        elif scenario in ('fixture_conflicts', 'one_missing_archived'):
+            for fm, fk, ft, fo, fa in fixture_rows:
+                if scenario == 'one_missing_archived' and (fm, ft, fo) not in archived_keys:
+                    continue
+                rows.append((fm, ft, fo, fa))
+        for mig, tbl, name, actual in rows:
             print('\t'.join(['column', tbl, name, actual]))
         continue
     if scenario == 'eleven_conflicts' and low.startswith("select 'table', table_name"):
@@ -129,6 +150,12 @@ for stmt in sql.split(';'):
         status = 'CONFLICT' if (mig, tbl, name) in [(x[0], x[1], x[2]) for x in eleven] else 'OK'
     elif scenario == 'conflict':
         status = 'CONFLICT' if (mig, tbl, name) == ('010', 'booking_cancellation_units', 'seat_number') else 'OK'
+    elif scenario == 'fixture_conflicts':
+        status = 'CONFLICT' if (mig, tbl, name) in fixture_keys else 'OK'
+    elif scenario == 'one_missing_archived':
+        status = 'CONFLICT' if (mig, tbl, name) in archived_keys else 'OK'
+    elif scenario == 'nullability_ok':
+        status = 'OK'
     elif scenario == 'cond_block':
         status = 'MISSING' if kind == 'unique' and name in (
             'uk_shows_movie_theatre_time', 'uk_movie_tmdb_id', 'uk_reward_redemptions_booking') else 'OK'
@@ -333,6 +360,82 @@ if grep -qF 'CONCAT(MAX(k.REFERENCED_TABLE_NAME)' "$VERIFY" && ! grep -qF "CONCA
   pass 'FK diagnostics SQL aggregates referenced table'
 else
   fail 'FK diagnostics SQL not ONLY_FULL_GROUP_BY compliant'
+fi
+
+echo '===== 11. Authoritative 21-row production diagnostics fixture ====='
+FIXTURE="$FAKE_FIXTURE"
+if [ -f "$FIXTURE" ]; then pass '21-row fixture present'; else fail '21-row fixture missing'; fi
+fixture_rows=$(( $(wc -l < "$FIXTURE") - 1 ))
+if [ "$fixture_rows" -eq 21 ]; then pass "fixture has 21 conflicts ($fixture_rows)"; else fail "fixture rows=$fixture_rows"; fi
+unique_objects="$(tail -n +2 "$FIXTURE" | cut -f3,4 | sort -u | wc -l)"
+if [ "$unique_objects" -eq 18 ]; then pass "duplicate suppression: 18 unique objects from 21 rows"; else fail "unique objects=$unique_objects"; fi
+for dup in 'movie.status' 'movie.source' 'shows.status'; do
+  n="$(tail -n +2 "$FIXTURE" | awk -F '\t' -v d="$dup" '$3"."$4==d {c++} END{print c+0}')"
+  if [ "$n" -eq 2 ]; then pass "duplicate report group $dup counted twice"; else fail "duplicate group $dup count=$n"; fi
+done
+
+# All 21 reported conflicts are detected by the verifier.
+rm -f "$TMP/report-conflicts.tsv"
+if run_verify fixture_conflicts gate-repair "$TMP/out"; then
+  fail 'gate-repair passed with 21 production conflicts'
+else
+  pass 'gate-repair rejects all 21 production conflicts'
+fi
+rows=$(( $(wc -l < "$TMP/report-conflicts.tsv") - 1 ))
+if [ "$rows" -eq 21 ]; then pass "diagnostics contain 21 conflict rows ($rows)"; else fail "diagnostic rows=$rows"; fi
+for n in 000 001 003 004 006 008 015; do
+  if grep -q "^$n"$'\t' "$TMP/report-conflicts.tsv"; then pass "fixture diagnostics include migration $n"; else fail "fixture diagnostics missing migration $n"; fi
+done
+if grep -q "type=enum(ARCHIVED,CANCELLED,COMPLETED,EXPIRED,SCHEDULED)" "$TMP/report-conflicts.tsv"; then
+  pass 'expected ENUM value set recorded in diagnostics'
+else
+  fail 'expected ENUM value set missing from diagnostics'
+fi
+
+# Missing ARCHIVED remains a hard conflict; default-only differences do not.
+rm -f "$TMP/report-conflicts.tsv"
+if run_verify one_missing_archived gate-repair "$TMP/out"; then
+  fail 'gate-repair accepted shows.status missing ARCHIVED'
+else
+  pass 'gate-repair rejects missing ARCHIVED enum value'
+fi
+if grep -q '000.*CONFLICT' "$TMP/report.tsv" && grep -q '003.*CONFLICT' "$TMP/report.tsv"; then
+  pass 'both duplicate reports of shows.status flagged'
+else
+  fail 'shows.status reports not flagged'
+fi
+if grep -q 'type' "$TMP/report-conflicts.tsv"; then
+  pass 'missing ARCHIVED mismatch is type, not default'
+else
+  fail 'missing ARCHIVED mismatch not reported'
+fi
+
+# Manifest expectations: default-only requirements removed, strict nullability kept.
+for spec in '000|users|role' '000|seats|booked' '006|movie_interactions|view_count' '008|support_tickets|source' '015|support_tickets|version'; do
+  mig="${spec%%|*}"; rest="${spec#*|}"; tbl="${rest%%|*}"; obj="${rest#*|}"
+  if awk -F '\t' -v m="$mig" -v t="$tbl" -v o="$obj" '$1==m && $2=="column" && $3==t && $4==o && $7=="-" {found=1} END{exit !found}' "$MANIFEST"; then
+    pass "default-only requirement removed: $spec"
+  else
+    fail "default expectation remains: $spec"
+  fi
+done
+for spec in '000|seats|show_id' '000|booking_seats|seat_number' '015|support_tickets|version'; do
+  mig="${spec%%|*}"; rest="${spec#*|}"; tbl="${rest%%|*}"; obj="${rest#*|}"
+  if awk -F '\t' -v m="$mig" -v t="$tbl" -v o="$obj" '$1==m && $2=="column" && $3==t && $4==o && $6=="NO" && $7=="-" {found=1} END{exit !found}' "$MANIFEST"; then
+    pass "stricter nullability preserved: $spec"
+  else
+    fail "nullability expectation wrong: $spec"
+  fi
+done
+if grep -qF $'000\tcolumn\tshows\tstatus\tenum\tYES\t-\tARCHIVED,CANCELLED,COMPLETED,EXPIRED,SCHEDULED' "$MANIFEST"; then
+  pass 'shows.status expects exact ENUM value set including ARCHIVED'
+else
+  fail 'shows.status ENUM expectation missing ARCHIVED'
+fi
+if grep -qF 'JSON_CONTAINS' "$VERIFY" && grep -qF 'JSON_LENGTH' "$VERIFY"; then
+  pass 'verifier validates ENUM value sets'
+else
+  fail 'verifier lacks ENUM value-set validation'
 fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"
