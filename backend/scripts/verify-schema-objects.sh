@@ -9,7 +9,10 @@
 #      excluded and reported as CONDITIONALLY BLOCKED.
 #
 # Usage:
-#   verify-schema-objects.sh <manifest> <report-out> <repair-sql-out> [mode]
+#   verify-schema-objects.sh <manifest> <report-out> <repair-sql-out> [mode] [diag-out]
+# diag-out (optional) defaults to <report-out without .tsv>-conflicts.tsv and
+# contains one row per CONFLICT with expected, actual, mismatching attributes
+# and whether the original migration SQL explicitly requires the attribute.
 # Modes:
 #   report        (default) write report + repair SQL, always exit 0
 #   gate-repair   additionally fail if any CONFLICT or CONDITIONALLY BLOCKED
@@ -21,7 +24,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 <manifest> <report-out> <repair-sql-out> [report|gate-repair|gate-complete]" >&2
+  echo "Usage: $0 <manifest> <report-out> <repair-sql-out> [report|gate-repair|gate-complete] [diag-out]" >&2
 }
 
 [ $# -ge 3 ] || { usage; exit 2; }
@@ -29,6 +32,7 @@ MANIFEST="$1"
 REPORT="$2"
 REPAIR="$3"
 MODE="${4:-report}"
+DIAG_OUT="${5:-${REPORT%.tsv}-conflicts.tsv}"
 case "$MODE" in
   report|gate-repair|gate-complete) ;;
   *) usage; exit 2 ;;
@@ -65,8 +69,14 @@ TMP="$(mktemp -d)"
 trap 'rm -f "$OPTFILE"; rm -rf "$TMP"' EXIT
 SQLFILE="$TMP/verify.sql"
 RAW="$TMP/raw.tsv"
+DIAGFILE="$TMP/diag.sql"
+DIAGRAW="$TMP/diag.tsv"
+TABLESFILE="$TMP/tables"
 : > "$SQLFILE"
 : > "$RAW"
+: > "$DIAGFILE"
+: > "$DIAGRAW"
+: > "$TABLESFILE"
 
 sqlq() { printf "'%s'" "${1//\'/\'\'}"; }
 nospace() { printf '%s' "${1// /}"; }
@@ -88,6 +98,31 @@ default_match() {
   else
     printf "(%s)" "$(sqlq "$d")"
   fi
+}
+
+ddl_requires() {
+  local ddl="$1" kind="$2" f1="$3" f2="$4" f3="$5" f4="$6" out=""
+  local token
+  case "$kind" in
+    column)
+      [[ "$ddl" == *"$f1"* ]] && out="${out}type "
+      [ "$f2" = "NO" ] && [[ "$ddl" == *"NOT NULL"* ]] && out="${out}nullability "
+      [ "$f3" != "-" ] && [[ "$ddl" == *"$f3"* ]] && out="${out}default "
+      ;;
+    table)
+      [[ "$ddl" == *"$f1"* ]] && out="${out}engine "
+      [[ "$ddl" == *"$f3"* ]] && out="${out}collation "
+      ;;
+    index|unique|pk)
+      [[ "$ddl" == *"${f1// /}"* ]] && out="${out}columns "
+      ;;
+    fk)
+      [[ "$ddl" == *"$f1"* ]] && out="${out}referenced_table "
+      [[ "$ddl" == *"ON UPDATE $f3"* ]] && out="${out}on_update "
+      [[ "$ddl" == *"ON DELETE $f4"* ]] && out="${out}on_delete "
+      ;;
+  esac
+  [ -n "$out" ] && printf '%s' "${out% }" || printf 'none'
 }
 
 while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
@@ -180,6 +215,8 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
       ;;
   esac
 
+  printf '%s\n' "$tbl" >> "$TABLESFILE"
+
   if [ "$blocker" != "-" ]; then
     printf '%s\n' \
       "SELECT $M,'blocker',$T,$N," \
@@ -187,7 +224,45 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
   fi
 done < "$MANIFEST"
 
-# One authenticated TCP/TLS session# One authenticated TCP/TLS session, read-only SELECTs only.
+# --- Read-only definition capture for every manifest table ------------------
+TLIST=""
+while IFS= read -r tb; do
+  [ -z "$tb" ] && continue
+  printf -v q "'%s'" "${tb//\'/\'\'}"
+  if [ -z "$TLIST" ]; then TLIST="$q"; else TLIST="$TLIST,$q"; fi
+done < <(sort -u "$TABLESFILE")
+
+cat >> "$DIAGFILE" <<SQL
+SELECT 'table', TABLE_NAME, TABLE_NAME,
+       CONCAT(ENGINE,'|',TABLE_COLLATION)
+FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($TLIST);
+SELECT 'column', TABLE_NAME, COLUMN_NAME,
+       CONCAT(COLUMN_TYPE,'|',IS_NULLABLE,'|',IFNULL(COLUMN_DEFAULT,'<NULL>'))
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($TLIST);
+SELECT 'index', TABLE_NAME, INDEX_NAME,
+       CONCAT(REPLACE(GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ','),' ',''),'|',MAX(NON_UNIQUE))
+FROM INFORMATION_SCHEMA.STATISTICS
+WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($TLIST)
+GROUP BY TABLE_NAME, INDEX_NAME;
+SELECT 'pk', k.TABLE_NAME, 'PRIMARY',
+       REPLACE(GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),' ','')
+FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
+WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME IN ($TLIST) AND k.CONSTRAINT_NAME='PRIMARY'
+GROUP BY k.TABLE_NAME;
+SELECT 'fk', k.TABLE_NAME, k.CONSTRAINT_NAME,
+       CONCAT(k.REFERENCED_TABLE_NAME,'|',
+              REPLACE(GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),' ',''),'|',
+              MAX(rc.UPDATE_RULE),'|',MAX(rc.DELETE_RULE))
+FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
+JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS rc
+  ON rc.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA AND rc.CONSTRAINT_NAME=k.CONSTRAINT_NAME AND rc.TABLE_NAME=k.TABLE_NAME
+WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME IN ($TLIST)
+GROUP BY k.TABLE_NAME, k.CONSTRAINT_NAME;
+SQL
+
+# One authenticated TCP/TLS session, read-only SELECTs only.
 "$MYSQL_BIN" \
   --defaults-extra-file="$OPTFILE" \
   --host="$host" --port="$port" --user="$PROD_DB_USER" --database="$db" \
@@ -195,8 +270,15 @@ done < "$MANIFEST"
   --batch --skip-column-names --default-character-set=utf8mb4 \
   < "$SQLFILE" > "$RAW"
 
+"$MYSQL_BIN" \
+  --defaults-extra-file="$OPTFILE" \
+  --host="$host" --port="$port" --user="$PROD_DB_USER" --database="$db" \
+  --protocol=TCP --ssl-mode=REQUIRED --connect-timeout=10 \
+  --batch --skip-column-names --default-character-set=utf8mb4 \
+  < "$DIAGFILE" > "$DIAGRAW"
+
 declare -A OKCNT=() MISSCNT=() CONFCNT=() CONDBLK=()
-declare -A BLOCKER=() MISSINGOBJ=()
+declare -A BLOCKER=() MISSINGOBJ=() CONFLICTOBJ=() ACTUAL=()
 tab="$(printf '\t')"
 while IFS="$tab" read -r mig kind tbl name status extra; do
   [ -z "${mig:-}" ] && continue
@@ -206,7 +288,10 @@ while IFS="$tab" read -r mig kind tbl name status extra; do
   fi
   case "$status" in
     OK) OKCNT["$mig"]=$(( ${OKCNT[$mig]:-0} + 1 )) ;;
-    CONFLICT) CONFCNT["$mig"]=$(( ${CONFCNT[$mig]:-0} + 1 )) ;;
+    CONFLICT)
+      CONFCNT["$mig"]=$(( ${CONFCNT[$mig]:-0} + 1 ))
+      CONFLICTOBJ["$mig|$kind|$tbl|$name"]=1
+      ;;
     MISSING)
       MISSCNT["$mig"]=$(( ${MISSCNT[$mig]:-0} + 1 ))
       MISSINGOBJ["$mig|$kind|$tbl|$name"]=1
@@ -300,6 +385,83 @@ done < "$MANIFEST"
 
 echo ":: Object verification summary"
 cat "$REPORT"
+
+# --- Conflict diagnostics: expected vs actual from INFORMATION_SCHEMA -------
+while IFS="$tab" read -r dkind dtbl dname ddef; do
+  [ -z "${dkind:-}" ] && continue
+  ACTUAL["$dtbl|$dkind|$dname"]="$ddef"
+done < "$DIAGRAW"
+
+expect_def() {
+  local kind="$1" f1="$2" f2="$3" f3="$4" f4="$5" nu
+  case "$kind" in
+    column) printf 'type=%s|null=%s|default=%s' "${f1%%(*}" "$f2" "$f3" ;;
+    table)  printf 'engine=%s|collation=%s' "$f1" "$f3" ;;
+    index|unique) nu=1; [ "$kind" = "unique" ] && nu=0; printf 'columns=%s|non_unique=%s' "${f1// /}" "$nu" ;;
+    fk) printf 'ref=%s|cols=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$f3" "$f4" ;;
+    pk) printf 'columns=%s' "${f1// /}" ;;
+  esac
+}
+
+norm_default() {
+  local d="$1"
+  [ "$d" = "-" ] && { printf '<none>'; return; }
+  [ "$d" = "<NULL>" ] || [ -z "$d" ] || [ "$d" = "NULL" ] && { printf '<none>'; return; }
+  [ "$d" = "FALSE" ] || [ "$d" = "false" ] && { printf '0'; return; }
+  printf '%s' "$d"
+}
+
+mismatch_flags() {
+  local kind="$1" exp="$2" act="$3" flags="" e1 e2 e3 e4 a1 a2 a3 a4
+  case "$kind" in
+    column)
+      IFS='|' read -r e1 e2 e3 <<< "$exp"
+      IFS='|' read -r a1 a2 a3 <<< "$act"
+      a3="$(norm_default "$a3")"; e3="$(norm_default "${e3#default=}")"
+      [ "$e1" = "type=${a1%%(*}" ] || flags="${flags}type "
+      [ "$e2" = "null=$a2" ] || flags="${flags}nullability "
+      [ "$e3" = "$a3" ] || flags="${flags}default "
+      ;;
+    table)
+      IFS='|' read -r e1 e2 <<< "$exp"
+      IFS='|' read -r a1 a2 <<< "$act"
+      [ "$e1" = "engine=$a1" ] || flags="${flags}engine "
+      [ "$e2" = "collation=$a2" ] || flags="${flags}collation "
+      ;;
+    index|unique)
+      IFS='|' read -r e1 e2 <<< "$exp"
+      IFS='|' read -r a1 a2 <<< "$act"
+      [ "$e1" = "columns=$a1" ] || flags="${flags}column_order "
+      [ "$e2" = "non_unique=$a2" ] || flags="${flags}uniqueness "
+      ;;
+    fk)
+      IFS='|' read -r e1 e2 e3 e4 <<< "$exp"
+      IFS='|' read -r a1 a2 a3 a4 <<< "$act"
+      [ "$e1" = "ref=$a1" ] || flags="${flags}referenced_table "
+      [ "$e2" = "cols=$a2" ] || flags="${flags}columns "
+      [ "$e3" = "on_update=$a3" ] || flags="${flags}on_update "
+      [ "$e4" = "on_delete=$a4" ] || flags="${flags}on_delete "
+      ;;
+    pk)
+      [ "$exp" = "columns=$act" ] || flags="${flags}columns "
+      ;;
+  esac
+  [ -n "$flags" ] && printf '%s' "${flags% }" || printf 'unresolved'
+}
+
+printf 'migration\tobject_type\ttable\tobject\texpected\tactual\tmismatching_attributes\tmigration_sql_requires\n' > "$DIAG_OUT"
+while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
+  case "$mig" in ''|'#'*) continue ;; esac
+  ckey="$mig|$kind|$tbl|$name"
+  [ -n "${CONFLICTOBJ[$ckey]:-}" ] || continue
+  lookup="$kind"; [ "$kind" = "unique" ] && lookup="index"
+  exp="$(expect_def "$kind" "$f1" "$f2" "$f3" "$f4")"
+  act="${ACTUAL[$tbl|$lookup|$name]:-<not captured>}"
+  mm="$(mismatch_flags "$kind" "$exp" "$act")"
+  req="$(ddl_requires "$ddl" "$kind" "$f1" "$f2" "$f3" "$f4")"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$mig" "$kind" "$tbl" "$name" "$exp" "$act" "$mm" "$req" >> "$DIAG_OUT"
+done < "$MANIFEST"
+echo ":: Conflict diagnostics written to $DIAG_OUT ($(($(wc -l < "$DIAG_OUT") - 1)) conflicts)"
 
 case "$MODE" in
   gate-repair)

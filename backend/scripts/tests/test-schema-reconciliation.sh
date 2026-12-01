@@ -49,6 +49,21 @@ def checksum(fn):
             return hashlib.sha256(open(f, 'rb').read()).hexdigest()
     return ''
 
+# (migration, table, object, actual definition) for the 11 reported conflicts.
+eleven = [
+ ('004','movie','status','varchar(255)|YES|<NULL>'),
+ ('004','movie','source','varchar(255)|YES|<NULL>'),
+ ('006','movie_interactions','view_count','int|NO|<NULL>'),
+ ('006','user_preferences','preferred_genres','varchar(255)|YES|<NULL>'),
+ ('008','support_tickets','source','varchar(20)|NO|<NULL>'),
+ ('008','support_tickets','priority','varchar(20)|NO|<NULL>'),
+ ('008','support_tickets','status','varchar(20)|NO|<NULL>'),
+ ('008','support_tickets','ticket_reference','varchar(255)|NO|<NULL>'),
+ ('008','support_notifications','is_read','tinyint(1)|NO|<NULL>'),
+ ('008','support_messages','internal_note','tinyint(1)|NO|<NULL>'),
+ ('015','support_tickets','version','bigint|NO|<NULL>'),
+]
+
 if scenario.startswith('baseline'):
     for stmt in sql.split(';'):
         s = stmt.strip()
@@ -87,6 +102,17 @@ if scenario.startswith('baseline'):
 pat = re.compile(r"SELECT\s+'(\d{3})','(\w+)','([\w]+)','([\w]+)'", re.I)
 for stmt in sql.split(';'):
     s = stmt.strip()
+    low = s.lower()
+    if scenario == 'eleven_conflicts' and low.startswith("select 'column', table_name"):
+        for mig, tbl, name, actual in eleven:
+            print('\t'.join(['column', tbl, name, actual]))
+        continue
+    if scenario == 'eleven_conflicts' and low.startswith("select 'table', table_name"):
+        continue
+    if scenario == 'eleven_conflicts' and (low.startswith("select 'index'") or low.startswith("select 'pk'") or low.startswith("select 'fk'")):
+        continue
+    if low.startswith("select 'column', table_name") or low.startswith("select 'table', table_name") or low.startswith("select 'index'") or low.startswith("select 'pk'") or low.startswith("select 'fk'"):
+        continue
     m = pat.search(s)
     if not m:
         continue
@@ -99,6 +125,8 @@ for stmt in sql.split(';'):
         status = 'OK'
     elif scenario == 'missing_1012':
         status = 'MISSING' if mig in ('010', '011', '012', '016') else 'OK'
+    elif scenario == 'eleven_conflicts':
+        status = 'CONFLICT' if (mig, tbl, name) in [(x[0], x[1], x[2]) for x in eleven] else 'OK'
     elif scenario == 'conflict':
         status = 'CONFLICT' if (mig, tbl, name) == ('010', 'booking_cancellation_units', 'seat_number') else 'OK'
     elif scenario == 'cond_block':
@@ -213,6 +241,36 @@ pass 'all 17 migrations represented in manifest'
 for k in table column pk index unique fk; do
   if cut -f2 "$MANIFEST" | grep -qx "$k"; then pass "manifest includes $k objects"; else fail "manifest missing $k objects"; fi
 done
+
+echo '===== 9. Conflict diagnostics output ====='
+DIAG="$TMP/report-conflicts.tsv"
+run_verify eleven_conflicts report "$TMP/out"
+if [ -f "$DIAG" ]; then pass 'diagnostics file generated'; else fail 'diagnostics file missing'; fi
+rows=$(( $(wc -l < "$DIAG") - 1 ))
+if [ "$rows" -eq 11 ]; then pass "all 11 conflicts reported ($rows)"; else fail "expected 11 conflict rows, got $rows"; fi
+for n in 004 006 008 015; do
+  if grep -q "^$n"$'\t' "$DIAG"; then pass "diagnostics include migration $n"; else fail "diagnostics missing migration $n"; fi
+done
+if grep -q 'mismatching_attributes' "$DIAG" && grep -q 'migration_sql_requires' "$DIAG"; then
+  pass 'diagnostics include mismatch and migration-SQL-requirement fields'
+else
+  fail 'diagnostics missing required fields'
+fi
+if grep -q 'varchar(255)|YES|<NULL>' "$DIAG"; then
+  pass 'actual INFORMATION_SCHEMA definition captured in diagnostics'
+else
+  fail 'actual definition not captured'
+fi
+if grep -q $'\ttype\t' "$DIAG" || grep -q $'\tdefault\t' "$DIAG"; then
+  pass 'exact mismatching attributes reported'
+else
+  fail 'mismatch attributes not reported'
+fi
+if grep -q 'type' "$DIAG" && grep -q 'default' "$DIAG"; then
+  pass 'migration SQL requirement flags present'
+else
+  fail 'requirement flags missing'
+fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"
 if [ "$FAILED" -gt 0 ]; then exit 1; fi

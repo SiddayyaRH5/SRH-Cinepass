@@ -107,6 +107,45 @@ jobs:
               /app/backend/database/migration-validation/object-manifest.tsv \
               /out/object-report.tsv /out/missing-objects.sql gate-repair
 
+      - name: Publish conflict diagnostics (read-only)
+        if: always()
+        run: |
+          set -euo pipefail
+          DIAG="${{ runner.temp }}/object-report-conflicts.tsv"
+          if [ ! -f "$DIAG" ]; then
+            echo "ERROR: diagnostic report missing: $DIAG" >&2
+            exit 1
+          fi
+          echo "::group::Conflict diagnostics (schema metadata only; no credentials)"
+          cat "$DIAG"
+          echo "::endgroup::"
+          expected_header='migration	object_type	table	object	expected	actual	mismatching_attributes	migration_sql_requires'
+          if [ "$(head -n 1 "$DIAG")" != "$expected_header" ]; then
+            echo "ERROR: diagnostic report header is malformed" >&2
+            exit 1
+          fi
+          line=0
+          while IFS=$'\t' read -r mig otype tbl obj expected actual mismatch requires; do
+            line=$((line + 1))
+            [ "$line" -eq 1 ] && continue
+            [ -z "$mig" ] && continue
+            if [ -z "$otype" ] || [ -z "$tbl" ] || [ -z "$obj" ] || [ -z "$expected" ] || \
+               [ -z "$actual" ] || [ -z "$mismatch" ] || [ -z "$requires" ]; then
+              echo "ERROR: malformed conflict row at line $line" >&2
+              exit 1
+            fi
+          done < "$DIAG"
+          rows=$((line - 1))
+          echo ":: Conflict rows: $rows"
+
+      - name: Upload conflict diagnostics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-schema-conflicts
+          path: ${{ runner.temp }}/object-report-conflicts.tsv
+          if-no-files-found: error
+
       - name: Identity, TLS, baseline and prerequisite check (read-only)
         env:
           PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
