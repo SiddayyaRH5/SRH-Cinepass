@@ -304,5 +304,32 @@ for forbidden in 'run-migrations.sh' 'reconcile-baseline.sh' 'schema_migrations'
   fi
 done
 
+if grep -qF 'test-shows-status-remediation-mysql.sh' <<< "$RM_BLOCK"; then
+  pass 'remediation runs the disposable MySQL 8.4 integration test'
+else
+  fail 'remediation does not run the MySQL 8.4 integration test'
+fi
+if [ -f "$ROOT/backend/scripts/tests/test-shows-status-remediation-mysql.sh" ]; then
+  pass 'MySQL 8.4 integration test file exists'
+else
+  fail 'MySQL 8.4 integration test file missing'
+fi
+REVERIFY_BLOCK="$(awk '
+  /^      - name: Re-verify schema and publish diagnostics/ { f=1 }
+  f { print }
+  f && /^      - name:/ && !/Re-verify schema/ { exit }
+' <<< "$RM_BLOCK")"
+if grep -qF 'if: always()' <<< "$REVERIFY_BLOCK"; then
+  pass 'diagnostics re-verify runs even when remediation fails'
+else
+  fail 'diagnostics re-verify is not gated with if: always()'
+fi
+if grep -qF 'Check remediation diagnostics artifact' <<< "$RM_BLOCK" \
+   && grep -qF 'steps.diagnostics.outputs.present' <<< "$RM_BLOCK"; then
+  pass 'artifact upload is guarded by a file-existence check'
+else
+  fail 'artifact upload can attempt a missing diagnostics file'
+fi
+
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"
 if [ "$FAILED" -gt 0 ]; then exit 1; fi

@@ -306,6 +306,7 @@ jobs:
           bash -n backend/scripts/tests/test-schema-reconciliation.sh
           bash -n backend/scripts/tests/test-workflow-dispatch.sh
           bash -n backend/scripts/tests/test-shows-status-remediation.sh
+          bash -n backend/scripts/tests/test-shows-status-remediation-mysql.sh
 
       - name: Run remediation and read-only unit tests (simulated MySQL client)
         run: |
@@ -314,6 +315,11 @@ jobs:
           bash backend/scripts/tests/test-schema-reconciliation.sh
           bash backend/scripts/tests/test-workflow-dispatch.sh
           bash backend/scripts/tests/test-shows-status-remediation.sh
+
+      - name: Run guarded remediation against disposable MySQL 8.4
+        run: |
+          set -euo pipefail
+          bash backend/scripts/tests/test-shows-status-remediation-mysql.sh
 
       - name: Validate required secrets
         env:
@@ -406,6 +412,9 @@ jobs:
               /app/backend/database/repair/production-shows-status-remediation.sql
 
       - name: Re-verify schema and publish diagnostics (read-only)
+        # Always run so a failed remediation still produces the conflict
+        # diagnostics artifact for the upload step below.
+        if: always()
         env:
           PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
           PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
@@ -434,8 +443,21 @@ jobs:
           fi
           echo ":: shows.status no longer conflicts"
 
-      - name: Upload remediation diagnostics artifact
+      - name: Check remediation diagnostics artifact
+        id: diagnostics
         if: always()
+        run: |
+          set -euo pipefail
+          if [ -f "${{ runner.temp }}/object-report-conflicts.tsv" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload remediation diagnostics artifact
+        # Only upload when the read-only re-verify actually produced the file;
+        # never fail the job merely because a diagnostic was not generated.
+        if: ${{ always() && steps.diagnostics.outputs.present == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: production-shows-status-remediation

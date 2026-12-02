@@ -11,9 +11,17 @@
 -- unless the column is exactly the known nullable four-value ENUM, and
 -- reports a clear status when the value is already present or when the
 -- observed definition differs from the assumption.
+--
+-- Quote safety: every SQL string literal here is single-quoted. Double
+-- quotes are deliberately avoided because a server running with
+-- ANSI_QUOTES treats "..." as an identifier, which turned the previous
+-- LOCATE("'ARCHIVED'", ...) into "Unknown column ''ARCHIVED''" (1054).
+-- The quotes around the generated ENUM values are built with CHAR(39),
+-- so the prepared statement is identical under any sql_mode.
 -- ============================================================
 
 SET @dbname = DATABASE();
+SET @q = CHAR(39);
 
 SET @current_type = (
     SELECT COLUMN_TYPE
@@ -31,16 +39,36 @@ SET @current_nullable = (
       AND COLUMN_NAME = 'status'
 );
 
-SET @has_archived = LOCATE("'ARCHIVED'", IFNULL(@current_type, '')) > 0;
+SET @expected_type = CONCAT(
+    'enum(', @q, 'CANCELLED', @q, ',',
+              @q, 'COMPLETED', @q, ',',
+              @q, 'EXPIRED', @q, ',',
+              @q, 'SCHEDULED', @q, ')'
+);
+
+SET @has_archived = LOCATE(
+    CONCAT(@q, 'ARCHIVED', @q),
+    IFNULL(@current_type, '')
+) > 0;
 
 SET @statement = IF(
-    @current_type = "enum('CANCELLED','COMPLETED','EXPIRED','SCHEDULED')"
+    @current_type = @expected_type
         AND @current_nullable = 'YES',
-    "ALTER TABLE shows MODIFY COLUMN status ENUM('CANCELLED','COMPLETED','EXPIRED','SCHEDULED','ARCHIVED') NULL",
+    CONCAT(
+        'ALTER TABLE shows MODIFY COLUMN status ENUM(',
+        @q, 'CANCELLED', @q, ',',
+        @q, 'COMPLETED', @q, ',',
+        @q, 'EXPIRED', @q, ',',
+        @q, 'SCHEDULED', @q, ',',
+        @q, 'ARCHIVED', @q,
+        ') NULL'
+    ),
     IF(
         @has_archived,
-        "SELECT 'ARCHIVED already present; no change' AS remediation_status",
-        "SELECT 'GUARD REFUSED: unexpected shows.status definition; no change' AS remediation_status"
+        CONCAT('SELECT ', @q, 'ARCHIVED already present; no change', @q,
+               ' AS remediation_status'),
+        CONCAT('SELECT ', @q, 'GUARD REFUSED: unexpected shows.status definition; no change', @q,
+               ' AS remediation_status')
     )
 );
 

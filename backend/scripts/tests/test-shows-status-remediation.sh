@@ -53,18 +53,38 @@ run_apply() {
 echo '===== 1. Remediation SQL is narrow, guarded and additive ====='
 if [ -f "$SQL" ]; then pass 'remediation SQL exists'; else fail 'remediation SQL missing'; fi
 
-alter_count="$(grep -c 'ALTER TABLE shows MODIFY COLUMN status ENUM' "$SQL" || true)"
+alter_count="$(grep -c 'ALTER TABLE shows MODIFY COLUMN status ENUM(' "$SQL" || true)"
 if [ "$alter_count" -eq 1 ]; then pass 'exactly one targeted ALTER statement'; else fail "ALTER count=$alter_count"; fi
 
-if grep -qF "ENUM('CANCELLED','COMPLETED','EXPIRED','SCHEDULED','ARCHIVED') NULL" "$SQL"; then
-  pass 'ALTER adds ARCHIVED and preserves all four original values and NULL'
+if grep -qF 'CHAR(39)' "$SQL" && grep -qF 'CONCAT(' "$SQL"; then
+  pass 'dynamic SQL builds ENUM quotes with CHAR(39)/CONCAT'
 else
-  fail 'ALTER does not preserve the original values/nullability'
+  fail 'dynamic SQL does not use CHAR(39)/CONCAT'
+fi
+
+# Regression guard for the production ERROR 1054: with ANSI_QUOTES, "..." is
+# an identifier, so executable SQL must never use double-quoted literals.
+if grep -v '^[[:space:]]*--' "$SQL" | grep -q '"'; then
+  fail 'remediation SQL contains double-quoted literals (ANSI_QUOTES hazard)'
+else
+  pass 'remediation SQL avoids double-quoted literals (ANSI_QUOTES safe)'
+fi
+
+if grep -v '^[[:space:]]*--' "$SQL" | grep -qF 'LOCATE("'; then
+  fail 'fragile double-quoted LOCATE expression returned'
+else
+  pass 'no double-quoted LOCATE expression'
 fi
 
 for value in CANCELLED COMPLETED EXPIRED SCHEDULED ARCHIVED; do
   if grep -qF "'$value'" "$SQL"; then pass "value $value present"; else fail "value $value missing"; fi
 done
+
+if grep -qF "') NULL'" "$SQL"; then
+  pass 'generated ALTER preserves NULL nullability'
+else
+  fail 'generated ALTER does not preserve NULL nullability'
+fi
 
 for destructive in DROP TRUNCATE DELETE UPDATE INSERT REPLACE CREATE; do
   if grep -qiE "\\b$destructive\\b" "$SQL"; then fail "destructive keyword $destructive present"; else pass "no $destructive statement"; fi
