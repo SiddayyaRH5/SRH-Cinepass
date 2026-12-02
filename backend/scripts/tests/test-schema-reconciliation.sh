@@ -34,6 +34,10 @@ for i, a in enumerate(sys.argv[1:]):
         sql = sys.argv[1:][i + 1]
 if not sql:
     sql = sys.stdin.read()
+dump = os.environ.get('FAKE_SQL_DUMP', '')
+if dump:
+    with open(dump, 'a') as fh:
+        fh.write(sql + '\n;\n')
 scenario = os.environ.get('FAKE_SCENARIO', 'full')
 state_path = os.environ.get('FAKE_STATE', '')
 migdir = os.environ.get('FAKE_MIGDIR', '')
@@ -436,6 +440,163 @@ if grep -qF 'JSON_CONTAINS' "$VERIFY" && grep -qF 'JSON_LENGTH' "$VERIFY"; then
   pass 'verifier validates ENUM value sets'
 else
   fail 'verifier lacks ENUM value-set validation'
+fi
+
+echo '===== 12. Manifest integrity and repair-DDL consistency ====='
+manifest_checks="$(python3 - "$MANIFEST" <<'PY'
+import re, sys
+
+path = sys.argv[1]
+rows = []
+with open(path, encoding='utf-8') as fh:
+    for ln, line in enumerate(fh, 1):
+        line = line.rstrip('\r\n')
+        if not line or line.startswith('#'):
+            continue
+        rows.append((ln, line.split('\t')))
+
+def emit(ok, msg, detail=''):
+    print(('PASS: ' if ok else 'FAIL: ') + msg + ((' (' + detail + ')') if detail and not ok else ''))
+
+def brief(items):
+    return '; '.join(str(x) for x in items[:3])
+
+bad = [(ln, len(r)) for ln, r in rows if len(r) != 10]
+emit(not bad, 'every manifest row has exactly 10 tab-separated fields', brief(bad))
+
+name_re = re.compile(r'^[a-z][a-z0-9_]*$')
+bad = [(ln, r[3]) for ln, r in rows if not name_re.match(r[3])]
+emit(not bad, 'every manifest object name is a lowercase SQL identifier', brief(bad))
+
+bad = [(ln, r[2], r[3]) for ln, r in rows if '--' in r[9] or '/*' in r[9] or '*/' in r[9]]
+emit(not bad, 'no manifest DDL embeds SQL comments', brief(bad))
+
+bad = []
+for ln, r in rows:
+    if r[1] == 'column' and r[4] == 'enum':
+        m = re.search(r'\bENUM\s*\(([^)]*)\)', r[9], re.I)
+        if not m:
+            bad.append((ln, r[2], r[3], 'no ENUM'))
+            continue
+        ddl_vals = [v.strip().strip("'\"") for v in m.group(1).split(',') if v.strip()]
+        exp = [v.strip() for v in r[7].replace(' ', '').split(',') if v.strip()]
+        if len(ddl_vals) != len(exp) or set(ddl_vals) != set(exp):
+            bad.append((ln, r[2], r[3], 'ddl=%s expected=%s' % (ddl_vals, exp)))
+emit(not bad, 'every ENUM column repair DDL declares the exact expected value set', brief(bad))
+
+bad = [(ln, r[2], r[3]) for ln, r in rows
+       if r[1] == 'column' and r[4] == 'bit(1)' and not re.search(r'\bBIT\b', r[9], re.I)]
+emit(not bad, 'every BIT(1) column repair DDL uses BIT', brief(bad))
+
+valid_rules = {'CASCADE', 'RESTRICT', 'SET NULL', 'NO ACTION'}
+bad = []
+for ln, r in rows:
+    if r[1] != 'fk':
+        continue
+    if r[6] not in valid_rules or r[7] not in valid_rules:
+        bad.append((ln, r[2], r[3], 'rules=%s/%s' % (r[6], r[7])))
+        continue
+    if not re.search(r'ON\s+UPDATE\s+' + re.escape(r[6]) + r'\b', r[9], re.I):
+        bad.append((ln, r[2], r[3], 'ddl on_update mismatch'))
+    if not re.search(r'ON\s+DELETE\s+' + re.escape(r[7]) + r'\b', r[9], re.I):
+        bad.append((ln, r[2], r[3], 'ddl on_delete mismatch'))
+emit(not bad, 'every FK uses a valid MySQL rule and matches its repair DDL', brief(bad))
+
+cols = {(r[2], r[3]) for ln, r in rows if r[1] == 'column'}
+for col in ('verification_token', 'ticket_reference', 'version'):
+    emit(('tickets', col) in cols, 'tickets.%s is present in the manifest' % col)
+emit(('tickets', 'Base64URL') not in cols, 'bogus tickets.Base64URL parse artifact is absent')
+
+tddl = next((r[9] for ln, r in rows if r[1] == 'table' and r[2] == 'tickets'), '')
+for col in ('verification_token', 'ticket_reference', 'version'):
+    emit(bool(re.search(r'\b' + col + r'\b', tddl, re.I)),
+         'tickets table repair DDL includes %s' % col)
+
+bad = []
+for ln, r in rows:
+    if r[1] != 'table':
+        continue
+    table = r[2]
+    for ln2, c in rows:
+        if c[1] != 'column' or c[2] != table:
+            continue
+        if c[4] == 'enum':
+            m = re.search(r'\b' + re.escape(c[3]) + r'\s+ENUM\s*\(([^)]*)\)', r[9], re.I)
+            if not m:
+                bad.append((ln, table, c[3], 'table ddl lacks ENUM'))
+                continue
+            ddl_vals = [v.strip().strip("'\"") for v in m.group(1).split(',') if v.strip()]
+            exp = [v.strip() for v in c[7].replace(' ', '').split(',') if v.strip()]
+            if len(ddl_vals) != len(exp) or set(ddl_vals) != set(exp):
+                bad.append((ln, table, c[3], 'table enum values differ'))
+        elif c[4] == 'bit(1)' and not re.search(r'\b' + re.escape(c[3]) + r'\s+BIT\b', r[9], re.I):
+            bad.append((ln, table, c[3], 'table ddl lacks BIT'))
+emit(not bad, 'table repair DDL matches its enum/bit column expectations', brief(bad))
+
+seen = {}
+dups = []
+for ln, r in rows:
+    key = (r[0], r[1], r[2], r[3])
+    if key in seen:
+        dups.append((key, seen[key], ln))
+    else:
+        seen[key] = ln
+emit(not dups, 'no duplicate manifest object keys within a migration', brief(dups))
+PY
+)"
+if [ -n "$manifest_checks" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      PASS:*) pass "${line#PASS: }" ;;
+      FAIL:*) fail "${line#FAIL: }" ;;
+    esac
+  done <<< "$manifest_checks"
+else
+  fail 'manifest integrity checks produced no output'
+fi
+
+echo '===== 13. Manifest default semantics ====='
+SQLDUMP="$TMP/generated-sql.dump"
+rm -f "$SQLDUMP"
+FAKE_SQL_DUMP="$SQLDUMP" FAKE_SCENARIO=full bash "$VERIFY" "$MANIFEST" "$TMP/report.tsv" "$TMP/repair.sql" report > "$TMP/out" 2>&1 || true
+default_checks="$(python3 - "$SQLDUMP" <<'PY'
+import sys
+
+path = sys.argv[1]
+try:
+    sql = open(path, encoding='utf-8', errors='replace').read()
+except OSError:
+    sql = ''
+stmts = sql.split(';')
+
+def find(mig, tbl, col):
+    for s in stmts:
+        if ("'%s'" % mig) in s and ("'%s'" % tbl) in s and ("'%s'" % col) in s \
+                and 'INFORMATION_SCHEMA.COLUMNS' in s:
+            return s
+    return ''
+
+def emit(ok, msg):
+    print(('PASS: ' if ok else 'FAIL: ') + msg)
+
+neg = find('000', 'users', 'role')
+pos = find('000', 'bookings', 'cancellation_status')
+emit(bool(neg), 'generated verification SQL found for users.role')
+emit(bool(neg) and 'COLUMN_DEFAULT' not in neg,
+     'manifest default "-" imposes no default requirement')
+emit(bool(pos) and 'COLUMN_DEFAULT' in pos,
+     'an explicit manifest default is still enforced')
+PY
+)"
+if [ -n "$default_checks" ]; then
+  while IFS= read -r line; do
+    case "$line" in
+      PASS:*) pass "${line#PASS: }" ;;
+      FAIL:*) fail "${line#FAIL: }" ;;
+    esac
+  done <<< "$default_checks"
+else
+  fail 'default semantics checks produced no output'
 fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"

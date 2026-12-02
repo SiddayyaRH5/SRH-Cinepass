@@ -23,13 +23,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Operation mode: preflight (read-only), readonly-validation (3 SELECTs) or repair (DDL)'
+        description: 'Operation mode: preflight (read-only), readonly-validation (3 SELECTs), remediate-shows-status (guarded ENUM add) or repair (DDL)'
         required: true
         default: preflight
         type: choice
         options:
           - preflight
           - readonly-validation
+          - remediate-shows-status
           - repair
       confirm:
         description: 'For repair mode, type REPAIR to confirm'
@@ -52,7 +53,7 @@ permissions:
 jobs:
   preflight:
     name: Read-only repair preflight
-    if: ${{ github.event.inputs.mode != 'readonly-validation' }}
+    if: ${{ github.event.inputs.mode == 'preflight' || github.event.inputs.mode == 'repair' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production-database
@@ -60,12 +61,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Show selected dispatch mode
+        run: |
+          echo "Selected mode: ${{ github.event.inputs.mode }}"
+
       - name: Validate shell scripts
         run: |
           set -euo pipefail
           bash -n backend/scripts/run-migrations.sh
           bash -n backend/scripts/production-db-checks.sh
+          bash -n backend/scripts/apply-shows-status-remediation.sh
           bash -n backend/scripts/tests/test-production-db-checks.sh
+          bash -n backend/scripts/tests/test-workflow-dispatch.sh
+          bash -n backend/scripts/tests/test-shows-status-remediation.sh
           bash -n backend/scripts/verify-schema-objects.sh
           bash -n backend/scripts/reconcile-baseline.sh
 
@@ -74,6 +82,8 @@ jobs:
           set -euo pipefail
           bash backend/scripts/tests/test-production-db-checks.sh
           bash backend/scripts/tests/test-schema-reconciliation.sh
+          bash backend/scripts/tests/test-workflow-dispatch.sh
+          bash backend/scripts/tests/test-shows-status-remediation.sh
 
       - name: Validate required secrets
         env:
@@ -219,16 +229,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Show selected dispatch mode
+        run: |
+          echo "Selected mode: ${{ github.event.inputs.mode }}"
+
       - name: Validate shell scripts
         run: |
           set -euo pipefail
           bash -n backend/scripts/production-db-checks.sh
           bash -n backend/scripts/tests/test-production-db-checks.sh
+          bash -n backend/scripts/tests/test-workflow-dispatch.sh
 
       - name: Run read-only check unit tests (simulated MySQL client)
         run: |
           set -euo pipefail
           bash backend/scripts/tests/test-production-db-checks.sh
+          bash backend/scripts/tests/test-workflow-dispatch.sh
 
       - name: Validate required secrets
         env:
@@ -265,6 +281,166 @@ jobs:
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
             mysql:8.4 \
             bash /app/backend/scripts/production-db-checks.sh conflict-checks
+
+  remediate-shows-status:
+    name: Apply guarded shows.status remediation
+    if: ${{ github.event.inputs.mode == 'remediate-shows-status' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show selected dispatch mode
+        run: |
+          echo "Selected mode: ${{ github.event.inputs.mode }}"
+
+      - name: Validate shell scripts
+        run: |
+          set -euo pipefail
+          bash -n backend/scripts/production-db-checks.sh
+          bash -n backend/scripts/verify-schema-objects.sh
+          bash -n backend/scripts/apply-shows-status-remediation.sh
+          bash -n backend/scripts/tests/test-production-db-checks.sh
+          bash -n backend/scripts/tests/test-schema-reconciliation.sh
+          bash -n backend/scripts/tests/test-workflow-dispatch.sh
+          bash -n backend/scripts/tests/test-shows-status-remediation.sh
+
+      - name: Run remediation and read-only unit tests (simulated MySQL client)
+        run: |
+          set -euo pipefail
+          bash backend/scripts/tests/test-production-db-checks.sh
+          bash backend/scripts/tests/test-schema-reconciliation.sh
+          bash backend/scripts/tests/test-workflow-dispatch.sh
+          bash backend/scripts/tests/test-shows-status-remediation.sh
+
+      - name: Validate required secrets
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -z "${PROD_DB_URL:-}" ] && missing="$missing PROD_DB_URL"
+          [ -z "${PROD_DB_USER:-}" ] && missing="$missing PROD_DB_USER"
+          [ -z "${PROD_DB_PASSWORD:-}" ] && missing="$missing PROD_DB_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "ERROR: Missing or empty GitHub secrets:$missing" >&2
+            echo "Configure them in the production-database environment." >&2
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - name: Confirm remediation authorization
+        if: ${{ github.event.inputs.confirm != 'REPAIR' || github.event.inputs.baseline_reconciled != 'false' }}
+        run: |
+          echo "ERROR: remediation requires confirm=REPAIR and baseline_reconciled=false" >&2
+          exit 1
+
+      - name: Identity, TLS, baseline and prerequisite check (read-only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/production-db-checks.sh repair-preflight
+
+      - name: Conflict check (fail closed)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/production-db-checks.sh conflicts
+
+      - name: Duplicate-blocker check (fail closed)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/production-db-checks.sh duplicates
+
+      - name: Orphan check (fail closed)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/production-db-checks.sh orphans
+
+      - name: Apply approved shows.status remediation (guarded DDL)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/apply-shows-status-remediation.sh \
+              /app/backend/database/repair/production-shows-status-remediation.sql
+
+      - name: Re-verify schema and publish diagnostics (read-only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -v "${{ runner.temp }}:/out:rw" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash /app/backend/scripts/verify-schema-objects.sh \
+              /app/backend/database/migration-validation/object-manifest.tsv \
+              /out/object-report.tsv /out/missing-objects.sql report \
+              /out/object-report-conflicts.tsv
+
+      - name: Assert shows.status no longer conflicts
+        run: |
+          set -euo pipefail
+          DIAG="${{ runner.temp }}/object-report-conflicts.tsv"
+          [ -f "$DIAG" ] || { echo "ERROR: diagnostics missing: $DIAG" >&2; exit 1; }
+          if grep -q $'^000\tcolumn\tshows\tstatus\t' "$DIAG" || \
+             grep -q $'^003\tcolumn\tshows\tstatus\t' "$DIAG"; then
+            echo "ERROR: shows.status conflict remains after remediation" >&2
+            exit 1
+          fi
+          echo ":: shows.status no longer conflicts"
+
+      - name: Upload remediation diagnostics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-shows-status-remediation
+          path: ${{ runner.temp }}/object-report-conflicts.tsv
+          if-no-files-found: error
 
   repair:
     name: Execute targeted schema repair

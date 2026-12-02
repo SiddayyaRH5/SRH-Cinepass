@@ -52,6 +52,10 @@ mkfifo "$IN_FIFO" "$OUT_FIFO"
 # EXIT trap below) rather than a password environment variable, and the session
 # is explicitly TCP with TLS required so Aiven cannot be reached over plaintext.
 OPTFILE="$TMP_DIR/client.cnf"
+# Create the file first, restrict it, then write the secret. `chmod` on a
+# non-existent path fails under `set -e`, which previously aborted every run
+# before the first SQL statement.
+: > "$OPTFILE"
 chmod 600 "$OPTFILE"
 printf '[client]\npassword=%s\n' "$MIGRATION_DB_PASSWORD" > "$OPTFILE"
 "$MYSQL_BIN" \

@@ -157,13 +157,18 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
       ;;
     column)
       printf -v nullable "'%s'" "$f2"
-      if [ "$f3" = "-" ]; then
-        defs="('','NULL')"
-      elif [ "$f3" = "0" ] || [ "$f3" = "FALSE" ]; then
-        defs="('0','FALSE','false')"
-      else
-        printf -v q "'%s'" "${f3//\'/\'\'}"
-        defs="($q)"
+      # A manifest default of "-" means "no default requirement" (the legacy
+      # migration default may legitimately differ from production). Only an
+      # explicitly recorded default is enforced.
+      defcond=""
+      if [ "$f3" != "-" ]; then
+        if [ "$f3" = "0" ] || [ "$f3" = "FALSE" ]; then
+          defs="('0','FALSE','false')"
+        else
+          printf -v q "'%s'" "${f3//\'/\'\'}"
+          defs="($q)"
+        fi
+        defcond=" AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs"
       fi
       if [ "$f1" = "enum" ]; then
         # Exact ENUM value-set validation, order independent. CHAR(39)/CHAR(34)
@@ -180,8 +185,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         printf '%s\n' \
           "SELECT $M,'column',$T,$N," \
           " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
-          "      WHEN MAX(IS_NULLABLE)=$nullable AND $enum_cond" \
-          "       AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs" \
+          "      WHEN MAX(IS_NULLABLE)=$nullable AND $enum_cond$defcond" \
           "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
           " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
       else
@@ -191,8 +195,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         printf '%s\n' \
           "SELECT $M,'column',$T,$N," \
           " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
-          "      WHEN MAX(DATA_TYPE)=$dtype AND MAX(IS_NULLABLE)=$nullable" \
-          "       AND REPLACE(IFNULL(MAX(COLUMN_DEFAULT),''),'''','') IN $defs" \
+          "      WHEN MAX(DATA_TYPE)=$dtype AND MAX(IS_NULLABLE)=$nullable$defcond" \
           "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
           " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
       fi
@@ -471,13 +474,16 @@ mismatch_flags() {
     column)
       IFS='|' read -r e1 e2 e3 <<< "$exp"
       IFS='|' read -r a1 a2 a3 <<< "$act"
-      a3="$(norm_default "$a3")"; e3="$(norm_default "${e3#default=}")"
+      e3raw="${e3#default=}"
+      a3="$(norm_default "$a3")"; e3="$(norm_default "$e3raw")"
       case "$e1" in
         type=enum\(*) enum_set_equal "${e1#type=}" "$a1" || flags="${flags}type " ;;
         *) [ "$e1" = "type=${a1%%(*}" ] || flags="${flags}type " ;;
       esac
       [ "$e2" = "null=$a2" ] || flags="${flags}nullability "
-      [ "$e3" = "$a3" ] || flags="${flags}default "
+      # "-" means no default requirement, so a differing production default is
+      # not a conflict.
+      [ "$e3raw" = "-" ] || [ "$e3" = "$a3" ] || flags="${flags}default "
       ;;
     table)
       IFS='|' read -r e1 e2 <<< "$exp"
