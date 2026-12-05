@@ -101,14 +101,15 @@ MODES=()
 while IFS= read -r m; do
   MODES+=("$m")
 done < <(awk '/^          - / { sub(/^          - /, "", $0); print }' "$WF")
-if [ "${#MODES[@]}" -eq 4 ]; then
-  pass "exactly four mode options (found ${#MODES[@]})"
+if [ "${#MODES[@]}" -eq 5 ]; then
+  pass "exactly five mode options (found ${#MODES[@]})"
 else
-  fail "expected four mode options, found ${#MODES[@]}"
+  fail "expected five mode options, found ${#MODES[@]}"
 fi
 if [ "${MODES[0]:-}" = "preflight" ] && [ "${MODES[1]:-}" = "readonly-validation" ] \
-   && [ "${MODES[2]:-}" = "remediate-shows-status" ] && [ "${MODES[3]:-}" = "repair" ]; then
-  pass "mode options are preflight, readonly-validation, remediate-shows-status, repair"
+   && [ "${MODES[2]:-}" = "remediate-shows-status" ] && [ "${MODES[3]:-}" = "repair" ] \
+   && [ "${MODES[4]:-}" = "baseline" ]; then
+  pass "mode options are preflight, readonly-validation, remediate-shows-status, repair, baseline"
 else
   fail "unexpected mode options: ${MODES[*]:-}"
 fi
@@ -123,6 +124,7 @@ PF_IF="$(job_if preflight)"
 RO_IF="$(job_if readonly-validation)"
 RM_IF="$(job_if remediate-shows-status)"
 RP_IF="$(job_if repair)"
+BL_IF="$(job_if baseline)"
 
 if [ "$(normalize_expr "$PF_IF")" = "github.event.inputs.mode == 'preflight' || github.event.inputs.mode == 'repair'" ]; then
   pass "preflight runs only for preflight or repair mode"
@@ -144,13 +146,18 @@ if [ "$(normalize_expr "$RP_IF")" = "github.event.inputs.mode == 'repair'" ]; th
 else
   fail "repair condition changed: $RP_IF"
 fi
+if [ "$(normalize_expr "$BL_IF")" = "github.event.inputs.mode == 'baseline'" ]; then
+  pass "baseline runs only for baseline mode"
+else
+  fail "baseline condition changed: $BL_IF"
+fi
 
 # Evaluate the extracted conditions; repair additionally needs preflight.
 assert_selection() {
   local mode="$1"
   shift
   local expected=("$@")
-  local all=(preflight readonly-validation remediate-shows-status repair)
+  local all=(preflight readonly-validation remediate-shows-status repair baseline)
   local actual=()
   local job cond
   for job in "${all[@]}"; do
@@ -159,6 +166,7 @@ assert_selection() {
       readonly-validation) cond="$RO_IF" ;;
       remediate-shows-status) cond="$RM_IF" ;;
       repair) cond="$RP_IF" ;;
+      baseline) cond="$BL_IF" ;;
     esac
     if eval_condition "$cond" "$mode"; then
       if [ "$job" = "repair" ]; then
@@ -181,6 +189,7 @@ assert_selection "readonly-validation" "readonly-validation"
 assert_selection "preflight" "preflight"
 assert_selection "remediate-shows-status" "remediate-shows-status"
 assert_selection "repair" "preflight" "repair"
+assert_selection "baseline" "baseline"
 
 echo "===== 3. readonly-validation cannot run repair or migrations ====="
 RO_BLOCK="$(job_block readonly-validation)"
@@ -334,6 +343,41 @@ if grep -qF 'Check remediation diagnostics artifact' <<< "$RM_BLOCK" \
   pass 'artifact upload is guarded by a file-existence check'
 else
   fail 'artifact upload can attempt a missing diagnostics file'
+fi
+
+echo "===== 6. baseline mode is explicitly authorized and truthful ====="
+BL_BLOCK="$(job_block baseline)"
+if [ -n "$BL_BLOCK" ]; then pass "baseline job exists"; else fail "baseline job missing"; fi
+if grep -qE '^    environment: production-database$' <<< "$BL_BLOCK"; then
+  pass "baseline uses the protected production-database environment"
+else
+  fail "baseline is not bound to production-database"
+fi
+if grep -qF '"BASELINE"' <<< "$BL_BLOCK"; then
+  pass "baseline requires BASELINE confirmation"
+else
+  fail "baseline confirmation gate missing"
+fi
+if grep -qF 'baseline_reconciled' <<< "$BL_BLOCK"; then
+  pass "baseline checks the reconciliation input gate"
+else
+  fail "baseline reconciliation input gate missing"
+fi
+if grep -qF 'gate-complete' <<< "$BL_BLOCK"; then
+  pass "baseline requires all 17 migrations FULLY VERIFIED"
+else
+  fail "baseline does not require gate-complete"
+fi
+if grep -qF 'reconcile-baseline.sh' <<< "$BL_BLOCK" \
+   && grep -qF 'app/backend/database/migrations apply' <<< "$BL_BLOCK"; then
+  pass "baseline applies the truthful reconciliation"
+else
+  fail "baseline does not run reconcile-baseline.sh apply"
+fi
+if grep -qF 'run-migrations.sh' <<< "$BL_BLOCK"; then
+  fail "baseline re-executes migrations"
+else
+  pass "baseline does not re-execute migration files"
 fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"

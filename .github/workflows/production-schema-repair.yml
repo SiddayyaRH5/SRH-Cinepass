@@ -1,8 +1,11 @@
 # Targeted production schema repair for SRH CinePass.
 #
 # Repairs ONLY the objects from migrations 010, 011, 012 and 016 that are missing
-# in production. It does NOT run the full migration chain and does NOT create or
-# modify schema_migrations. Baseline reconciliation is a separate manual step.
+# in production. It does NOT run the full migration chain. The default and repair
+# modes never touch schema_migrations. The separate, explicitly authorized
+# baseline mode records rows ONLY for migrations whose object-level verification
+# is FULLY VERIFIED, using the exact repository SHA-256 and CURRENT_TIMESTAMP(6);
+# it never re-executes a migration or fabricates history.
 #
 # MANUAL ONLY. Requires the protected 'production-database' environment approval.
 # Migration 011 restriction: no local-session execution against Aiven. This
@@ -23,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Operation mode: preflight (read-only), readonly-validation (3 SELECTs), remediate-shows-status (guarded ENUM add) or repair (DDL)'
+        description: 'Operation mode: preflight (read-only), readonly-validation (3 SELECTs), remediate-shows-status (guarded ENUM add), repair (DDL) or baseline (record fully verified migrations)'
         required: true
         default: preflight
         type: choice
@@ -32,6 +35,7 @@ on:
           - readonly-validation
           - remediate-shows-status
           - repair
+          - baseline
       confirm:
         description: 'For repair mode, type REPAIR to confirm'
         required: false
@@ -635,3 +639,78 @@ jobs:
         run: |
           echo "Repair finished. Verify schema, data counts and health before any backend deploy."
           echo "Do not deploy the Render backend until separately approved."
+
+  baseline:
+    name: Record truthful migration baseline
+    if: ${{ github.event.inputs.mode == 'baseline' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          set -euo pipefail
+          bash -n backend/scripts/verify-schema-objects.sh
+          bash -n backend/scripts/reconcile-baseline.sh
+          bash -n backend/scripts/production-db-checks.sh
+
+      - name: Validate required secrets
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -z "${PROD_DB_URL:-}" ] && missing="$missing PROD_DB_URL"
+          [ -z "${PROD_DB_USER:-}" ] && missing="$missing PROD_DB_USER"
+          [ -z "${PROD_DB_PASSWORD:-}" ] && missing="$missing PROD_DB_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "ERROR: Missing or empty GitHub secrets:$missing" >&2
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - name: Confirm baseline authorization
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "BASELINE" ]; then
+            echo "Confirmation input must be BASELINE for baseline mode." >&2
+            exit 1
+          fi
+          if [ "${{ github.event.inputs.baseline_reconciled }}" != "false" ]; then
+            echo "baseline_reconciled must be false when performing reconciliation." >&2
+            exit 1
+          fi
+
+      - name: Verify every object and record the truthful baseline
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm -i \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash -s <<'SCRIPT'
+          set -euo pipefail
+          # gate-complete refuses unless EVERY migration effect is present.
+          bash /app/backend/scripts/verify-schema-objects.sh \
+            /app/backend/database/migration-validation/object-manifest.tsv \
+            /tmp/object-report.tsv /tmp/missing-objects.sql gate-complete
+          # apply refuses unless the same report is FULLY VERIFIED for all 17.
+          # It inserts only missing rows, with the exact repository SHA-256 and
+          # the insertion timestamp; existing checksums are verified, never
+          # updated, and no migration file is re-executed.
+          bash /app/backend/scripts/reconcile-baseline.sh \
+            /tmp/object-report.tsv /app/backend/database/migrations apply
+          SCRIPT
+
+      - name: State baseline outcome
+        run: |
+          echo "Baseline reconciliation finished. Rows were recorded only for FULLY VERIFIED migrations."
+          echo "Verify /api/health/ready and Hibernate ddl-auto=validate startup separately."
