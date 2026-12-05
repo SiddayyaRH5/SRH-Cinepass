@@ -366,6 +366,30 @@ else
   fail 'FK diagnostics SQL not ONLY_FULL_GROUP_BY compliant'
 fi
 
+# The manifest stores the REFERENCED column for FK rows. Comparing that value
+# against the local COLUMN_NAME falsely flags every correct FK (e.g.
+# location_id -> locations.id) as a conflict and makes a truthful baseline
+# impossible. The fix must still verify the local columns, taken from the
+# authoritative repair DDL, so no validation is dropped.
+if grep -qF 'GROUP_CONCAT(k2.REFERENCED_COLUMN_NAME' "$VERIFY" \
+   && grep -qF 'GROUP_CONCAT(k2.COLUMN_NAME' "$VERIFY"; then
+  pass 'FK verification compares both referenced and local columns'
+else
+  fail 'FK verification does not compare both referenced and local columns'
+fi
+if grep -qF 'fk_local_cols' "$VERIFY" \
+   && grep -qE 'FOREIGN\[\[:space:\]\]\+KEY' "$VERIFY"; then
+  pass 'FK local columns are derived from the repair DDL'
+else
+  fail 'FK local columns are not derived from the repair DDL'
+fi
+if grep -qF 'GROUP_CONCAT(k.REFERENCED_COLUMN_NAME' "$VERIFY" \
+   && grep -qF 'GROUP_CONCAT(k.COLUMN_NAME' "$VERIFY"; then
+  pass 'FK diagnostics report referenced and local columns'
+else
+  fail 'FK diagnostics do not report referenced and local columns'
+fi
+
 echo '===== 11. Authoritative 21-row production diagnostics fixture ====='
 FIXTURE="$FAKE_FIXTURE"
 if [ -f "$FIXTURE" ]; then pass '21-row fixture present'; else fail '21-row fixture missing'; fi

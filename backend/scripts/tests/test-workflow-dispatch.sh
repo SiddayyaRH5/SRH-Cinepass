@@ -37,13 +37,18 @@ job_block() {
 }
 
 job_if() {
-  job_block "$1" | awk '
+  # Capture the block first. Piping job_block directly into an awk that exits
+  # early lets the writer receive SIGPIPE, which `set -o pipefail` turns into
+  # a flaky exit 141 before any assertion runs.
+  local block
+  block="$(job_block "$1")"
+  awk '
     /^    if:[[:space:]]*/ {
       sub(/^    if:[[:space:]]*/, "", $0)
       print
       exit
     }
-  '
+  ' <<< "$block"
 }
 
 normalize_expr() {

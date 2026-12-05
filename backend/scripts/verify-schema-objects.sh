@@ -86,6 +86,15 @@ sqlq() { printf "'%s'" "${1//\'/\'\'}"; }
 nospace() { printf '%s' "${1// /}"; }
 escddl() { printf '%s' "${1//\'/\'\'}"; }
 
+# Local FK columns are not a separate manifest field; they are authoritative in
+# the repair DDL, e.g. `FOREIGN KEY (location_id) REFERENCES locations (id)`.
+fk_local_cols() {
+  local ddl="$1"
+  if [[ "$ddl" =~ FOREIGN[[:space:]]+KEY[[:space:]]*\(([^\)]*)\) ]]; then
+    printf '%s' "${BASH_REMATCH[1]// /}"
+  fi
+}
+
 expected_type() {
   local t="${1%%(*}"
   [ "$t" = "boolean" ] && t="tinyint"
@@ -121,7 +130,10 @@ ddl_requires() {
       [[ "$ddl" == *"${f1// /}"* ]] && out="${out}columns "
       ;;
     fk)
+      local lc
+      lc="$(fk_local_cols "$ddl")"
       [[ "$ddl" == *"$f1"* ]] && out="${out}referenced_table "
+      [ -n "$lc" ] && [[ "$ddl" == *"FOREIGN KEY ($lc)"* ]] && out="${out}local_columns "
       [[ "$ddl" == *"ON UPDATE $f3"* ]] && out="${out}on_update "
       [[ "$ddl" == *"ON DELETE $f4"* ]] && out="${out}on_delete "
       ;;
@@ -215,21 +227,30 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND INDEX_NAME=$N;" >> "$SQLFILE"
       ;;
     fk)
+      # Manifest FK fields: f1=referenced table, f2=referenced column(s),
+      # f3=ON UPDATE rule, f4=ON DELETE rule. The local FK column(s) are taken
+      # from the repair DDL. Verify BOTH sides so the check is not weakened.
       printf -v ref "'%s'" "$f1"
       rcols="${f2// /}"
       printf -v rcols "'%s'" "$rcols"
+      lcols="$(fk_local_cols "$ddl")"
+      if [ -z "$lcols" ]; then
+        echo "ERROR: cannot derive local FK columns for $tbl.$name from repair DDL" >&2
+        exit 1
+      fi
+      printf -v lcols "'%s'" "$lcols"
       printf -v ou "'%s'" "$f3"
       printf -v od "'%s'" "$f4"
       printf '%s\n' \
         "SELECT $M,'fk',$T,$N," \
         " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
         "      WHEN MAX(k.REFERENCED_TABLE_NAME)=$ref AND" \
-        "           (SELECT REPLACE(GROUP_CONCAT(k2.COLUMN_NAME ORDER BY k2.ORDINAL_POSITION SEPARATOR ','),' ','')" \
-        "            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k2" \
-        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$rcols AND" \
         "           (SELECT REPLACE(GROUP_CONCAT(k2.REFERENCED_COLUMN_NAME ORDER BY k2.ORDINAL_POSITION SEPARATOR ','),' ','')" \
         "            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k2" \
-        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)='id' AND" \
+        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$rcols AND" \
+        "           (SELECT REPLACE(GROUP_CONCAT(k2.COLUMN_NAME ORDER BY k2.ORDINAL_POSITION SEPARATOR ','),' ','')" \
+        "            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k2" \
+        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$lcols AND" \
         "           MAX(rc.UPDATE_RULE)=$ou AND MAX(rc.DELETE_RULE)=$od" \
         "      THEN 'OK' ELSE 'CONFLICT' END,''" \
         " FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k" \
@@ -281,6 +302,7 @@ WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME IN ($TLIST) AND k.CONSTRAINT_NA
 GROUP BY k.TABLE_NAME;
 SELECT 'fk', k.TABLE_NAME, k.CONSTRAINT_NAME,
        CONCAT(MAX(k.REFERENCED_TABLE_NAME),'|',
+              REPLACE(GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),' ',''),'|',
               REPLACE(GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION SEPARATOR ','),' ',''),'|',
               MAX(rc.UPDATE_RULE),'|',MAX(rc.DELETE_RULE))
 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
@@ -444,7 +466,7 @@ enum_set_equal() {
 }
 
 expect_def() {
-  local kind="$1" f1="$2" f2="$3" f3="$4" f4="$5" nu
+  local kind="$1" f1="$2" f2="$3" f3="$4" f4="$5" ddl="${6:-}" nu
   case "$kind" in
     column)
       if [ "$f1" = "enum" ]; then
@@ -455,7 +477,7 @@ expect_def() {
       ;;
     table)  printf 'engine=%s|collation=%s' "$f1" "$f3" ;;
     index|unique) nu=1; [ "$kind" = "unique" ] && nu=0; printf 'columns=%s|non_unique=%s' "${f1// /}" "$nu" ;;
-    fk) printf 'ref=%s|cols=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$f3" "$f4" ;;
+    fk) printf 'ref=%s|cols=%s|local=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$(fk_local_cols "$ddl")" "$f3" "$f4" ;;
     pk) printf 'columns=%s' "${f1// /}" ;;
   esac
 }
@@ -498,12 +520,13 @@ mismatch_flags() {
       [ "$e2" = "non_unique=$a2" ] || flags="${flags}uniqueness "
       ;;
     fk)
-      IFS='|' read -r e1 e2 e3 e4 <<< "$exp"
-      IFS='|' read -r a1 a2 a3 a4 <<< "$act"
+      IFS='|' read -r e1 e2 e3 e4 e5 <<< "$exp"
+      IFS='|' read -r a1 a2 a3 a4 a5 <<< "$act"
       [ "$e1" = "ref=$a1" ] || flags="${flags}referenced_table "
-      [ "$e2" = "cols=$a2" ] || flags="${flags}columns "
-      [ "$e3" = "on_update=$a3" ] || flags="${flags}on_update "
-      [ "$e4" = "on_delete=$a4" ] || flags="${flags}on_delete "
+      [ "$e2" = "cols=$a2" ] || flags="${flags}referenced_columns "
+      [ "$e3" = "local=$a3" ] || flags="${flags}local_columns "
+      [ "$e4" = "on_update=$a4" ] || flags="${flags}on_update "
+      [ "$e5" = "on_delete=$a5" ] || flags="${flags}on_delete "
       ;;
     pk)
       [ "$exp" = "columns=$act" ] || flags="${flags}columns "
@@ -518,7 +541,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
   ckey="$mig|$kind|$tbl|$name"
   [ -n "${CONFLICTOBJ[$ckey]:-}" ] || continue
   lookup="$kind"; [ "$kind" = "unique" ] && lookup="index"
-  exp="$(expect_def "$kind" "$f1" "$f2" "$f3" "$f4")"
+  exp="$(expect_def "$kind" "$f1" "$f2" "$f3" "$f4" "$ddl")"
   act="${ACTUAL[$tbl|$lookup|$name]:-<not captured>}"
   mm="$(mismatch_flags "$kind" "$exp" "$act")"
   req="$(ddl_requires "$ddl" "$kind" "$f1" "$f2" "$f3" "$f4")"
