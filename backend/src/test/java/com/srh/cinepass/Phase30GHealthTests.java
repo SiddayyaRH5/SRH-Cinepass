@@ -21,6 +21,7 @@ class Phase30GHealthTests extends TicketTestSupport {
     void livenessProbeIsPublic() throws Exception {
         mockMvc.perform(MockMvcRequestBuilders.get("/health"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("UP"));
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("UP"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.commit").isString());
     }
 }

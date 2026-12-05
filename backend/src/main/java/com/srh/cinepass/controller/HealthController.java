@@ -50,6 +50,21 @@ public class HealthController {
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        return Map.of("status", "UP", "service", "SRH-CinePass", "timestamp", Instant.now().toString());
+        return Map.of(
+            "status", "UP",
+            "service", "SRH-CinePass",
+            "commit", deployedCommit(),
+            "timestamp", Instant.now().toString()
+        );
+    }
+
+    /**
+     * Render injects the deployed revision into the service environment. Expose
+     * only the public commit SHA so operators can prove the live deployment
+     * matches the reviewed revision; never expose secrets or branch data.
+     */
+    private static String deployedCommit() {
+        String commit = System.getenv("RENDER_GIT_COMMIT");
+        return (commit == null || commit.isBlank()) ? "unknown" : commit;
     }
 }
