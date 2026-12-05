@@ -42,6 +42,8 @@ const CONFIG_ENABLED = {
   retirementEnabled: true,
   ticketBackfillEnabled: true,
   horizonDays: 7,
+  retirementDays: 30,
+  schedulerCron: "0 0 2 * * *",
   timezone: "Asia/Kolkata",
 };
 
@@ -52,6 +54,8 @@ const CONFIG_DISABLED = {
   retirementEnabled: false,
   ticketBackfillEnabled: false,
   horizonDays: 7,
+  retirementDays: 30,
+  schedulerCron: "0 0 2 * * *",
   timezone: "Asia/Kolkata",
 };
 
@@ -130,6 +134,10 @@ describe("Admin automation dashboard", () => {
 
     expect(await screen.findByText("Total movies")).toBeInTheDocument();
     expect(screen.getByText("Active movies")).toBeInTheDocument();
+    expect(
+      screen.getByText("30-day retirement with safety holds")
+    ).toBeInTheDocument();
+    expect(screen.getByText("0 0 2 * * *")).toBeInTheDocument();
     expect(screen.getByText("Automation execution history")).toBeInTheDocument();
   });
 

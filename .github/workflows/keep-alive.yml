@@ -1,0 +1,30 @@
+name: Production keep-alive
+
+# Render's free web services spin down after inactivity. The daily movie
+# automation (TMDB sync -> retirement -> show generation) runs inside the
+# backend at 02:00 Asia/Kolkata, so the instance must be awake for the
+# in-process cron to fire. This workflow pings the public health endpoint
+# regularly to keep the service warm.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health endpoint
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 90 \
+            --retry 3 --retry-delay 10 --retry-all-errors \
+            https://srh-cinepass.onrender.com/health

@@ -290,6 +290,60 @@ class SevenDayShowWindowTests extends TicketTestSupport {
         assertThat(showRepository.count()).isEqualTo(28);
     }
 
+    @Test
+    void stopsSchedulingAMovieOnItsRetirementDate() {
+
+        // Released 28 days before the first day, so it retires on day three.
+        Movie retiring = createTmdbMovie(
+                "Retiring Movie", 7002L, DAY_ONE.minusDays(28));
+
+        // A second movie keeps the rotation populated after the old one leaves.
+        createMovie("Current Movie");
+
+        generationService.generateUpcomingShows();
+
+        List<Show> shows = showRepository.findByMovieId(retiring.getId());
+
+        assertThat(shows).isNotEmpty();
+        assertThat(shows)
+                .allSatisfy(show -> assertThat(show.getShowDate())
+                        .isBefore(DAY_ONE.plusDays(2)));
+    }
+
+    @Test
+    void neverSchedulesAMovieThatHasAlreadyReachedItsRetirementAge() {
+
+        Movie alreadyRetiring = createTmdbMovie(
+                "Already Retiring Movie", 7003L, DAY_ONE.minusDays(30));
+
+        createMovie("Current Movie");
+
+        generationService.generateUpcomingShows();
+
+        assertThat(showRepository.findByMovieId(alreadyRetiring.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void keepsSchedulingAnAdministratorProtectedMoviePastItsRetirementDate() {
+
+        Movie protectedMovie = createTmdbMovie(
+                "Protected Old Movie", 7004L, DAY_ONE.minusDays(45));
+
+        protectedMovie.setAdminProtected(true);
+        movieRepository.saveAndFlush(protectedMovie);
+
+        createMovie("Current Movie");
+
+        generationService.generateUpcomingShows();
+
+        List<Show> shows = showRepository.findByMovieId(protectedMovie.getId());
+
+        assertThat(shows).isNotEmpty();
+        assertThat(shows.stream().map(Show::getShowDate))
+                .contains(DAY_ONE.plusDays(6));
+    }
+
     // ============================================================
     // Helpers
     // ============================================================

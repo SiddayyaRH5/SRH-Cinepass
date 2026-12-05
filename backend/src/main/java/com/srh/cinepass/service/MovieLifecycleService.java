@@ -25,14 +25,14 @@ import java.util.List;
  * Automatic movie retirement.
  *
  * <p>A movie becomes eligible for retirement once it is
- * {@code app.movies.lifecycle.retirement-days} (default 14) calendar days past
+ * {@code app.movies.lifecycle.retirement-days} (default 30) calendar days past
  * its Indian theatrical release date. The reference date is the confirmed
  * Indian theatrical date; the legacy {@code releaseDate} is only used as a
  * fallback for rows that predate the India date field.</p>
  *
  * <p><strong>Boundary rule:</strong> a movie is eligible on the day the age
- * reaches exactly the configured number of days. A movie released 14 days ago
- * is eligible; a movie released 13 days ago is not.</p>
+ * reaches exactly the configured number of days. A movie released 30 days ago
+ * is eligible; a movie released 29 days ago is not.</p>
  *
  * <p>Retirement never deletes anything. It moves the movie to
  * {@code ARCHIVED}, which hides it from the customer catalogue, stops new
@@ -98,7 +98,7 @@ public class MovieLifecycleService {
             MovieLifecycleWriter writer,
             Clock clock,
             @Value("${app.movies.lifecycle.retirement-enabled:true}") boolean retirementEnabled,
-            @Value("${app.movies.lifecycle.retirement-days:14}") int retirementDays) {
+            @Value("${app.movies.lifecycle.retirement-days:30}") int retirementDays) {
 
         this.movieRepository = movieRepository;
         this.showRepository = showRepository;
@@ -239,9 +239,15 @@ public class MovieLifecycleService {
             return futureShows + " future show(s) still scheduled";
         }
 
+        /*
+         * Only bookings for a show that has not started yet are still open.
+         * A confirmed booking for a show that already happened is fulfilled
+         * history and must never keep a movie in the catalogue forever.
+         */
         long openBookings = bookingRepository.countActiveBookingsForMovie(
                 movie.getId(),
-                OPEN_BOOKING_STATUSES);
+                OPEN_BOOKING_STATUSES,
+                now);
 
         if (openBookings > 0) {
             return openBookings + " booking(s) still open";

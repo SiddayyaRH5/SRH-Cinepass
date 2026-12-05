@@ -45,6 +45,8 @@ public class MovieAdminController {
     private final boolean retirementEnabled;
     private final boolean ticketBackfillEnabled;
     private final int horizonDays;
+    private final int retirementDays;
+    private final String schedulerCron;
 
     public MovieAdminController(
             MovieAdminService movieAdminService,
@@ -55,7 +57,9 @@ public class MovieAdminController {
             @Value("${app.movies.sync.enabled:true}") boolean tmdbSyncEnabled,
             @Value("${app.movies.lifecycle.retirement-enabled:true}") boolean retirementEnabled,
             @Value("${app.tickets.backfill-on-startup:true}") boolean ticketBackfillEnabled,
-            @Value("${app.shows.scheduler.horizon-days:7}") int horizonDays) {
+            @Value("${app.shows.scheduler.horizon-days:7}") int horizonDays,
+            @Value("${app.movies.lifecycle.retirement-days:30}") int retirementDays,
+            @Value("${app.shows.scheduler.cron:0 0 2 * * *}") String schedulerCron) {
 
         this.movieAdminService = movieAdminService;
         this.dailyAutomationService = dailyAutomationService;
@@ -66,6 +70,8 @@ public class MovieAdminController {
         this.retirementEnabled = retirementEnabled;
         this.ticketBackfillEnabled = ticketBackfillEnabled;
         this.horizonDays = horizonDays;
+        this.retirementDays = retirementDays;
+        this.schedulerCron = schedulerCron;
     }
 
     // ============================================================
@@ -103,6 +109,8 @@ public class MovieAdminController {
                 retirementEnabled,
                 ticketBackfillEnabled,
                 horizonDays,
+                retirementDays,
+                schedulerCron,
                 "Asia/Kolkata");
     }
 

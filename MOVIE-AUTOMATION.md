@@ -217,6 +217,12 @@ configured number of days. A movie released 30 days ago is eligible; a movie
 released 29 days ago is not. The legacy `release_date` is only used as a
 fallback for rows created before the Indian date column existed.
 
+The rolling show generator never creates a show **on or after** a movie's
+retirement date. Without that cutoff the generator would add a fresh future
+show for an old movie every day, the "future shows still scheduled" hold would
+never clear, and the movie would never be retired. A movie an administrator
+explicitly protected or extended remains schedulable.
+
 Retirement **never deletes anything**. The movie moves to `ARCHIVED`, which:
 
 * hides it from the customer catalogue and from show discovery,

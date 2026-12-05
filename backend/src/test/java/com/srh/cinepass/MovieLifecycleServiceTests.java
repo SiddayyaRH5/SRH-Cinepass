@@ -4,6 +4,7 @@ import com.srh.cinepass.entity.Booking;
 import com.srh.cinepass.entity.Movie;
 import com.srh.cinepass.entity.MovieStatus;
 import com.srh.cinepass.entity.Show;
+import com.srh.cinepass.entity.ShowStatus;
 import com.srh.cinepass.entity.User;
 import com.srh.cinepass.service.MovieLifecycleService;
 import com.srh.cinepass.support.TicketTestSupport;
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The retirement age is measured from the confirmed Indian theatrical
  * release date. A movie is retired once the age reaches the configured number
- * of days (14 by default), and it is never retired while anything about it is
+ * of days (30 by default), and it is never retired while anything about it is
  * still open. Nothing is ever deleted.</p>
  */
 class MovieLifecycleServiceTests extends TicketTestSupport {
@@ -41,7 +42,7 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
     @Test
     void keepsAMovieThatIsYoungerThanTheRetirementAge() {
 
-        Movie movie = createTmdbMovie("Young Movie", 5001L, TODAY.minusDays(13));
+        Movie movie = createTmdbMovie("Young Movie", 5001L, TODAY.minusDays(29));
 
         MovieLifecycleService.LifecycleReport report = lifecycleService.evaluate();
 
@@ -52,7 +53,7 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
     @Test
     void retiresAMovieExactlyAtTheRetirementBoundary() {
 
-        Movie movie = createTmdbMovie("Boundary Movie", 5002L, TODAY.minusDays(14));
+        Movie movie = createTmdbMovie("Boundary Movie", 5002L, TODAY.minusDays(30));
 
         MovieLifecycleService.LifecycleReport report = lifecycleService.evaluate();
 
@@ -67,7 +68,7 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
     @Test
     void doesNotRetireAMovieAt29Days() {
 
-        Movie movie = createTmdbMovie("ThirteenDays", 5090L, TODAY.minusDays(13));
+        Movie movie = createTmdbMovie("TwentyNineDays", 5090L, TODAY.minusDays(29));
 
         MovieLifecycleService.LifecycleReport report = lifecycleService.evaluate();
 
@@ -76,9 +77,9 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
     }
 
     @Test
-    void retiresAMovieAt14Days() {
+    void retiresAMovieAt30Days() {
 
-        Movie movie = createTmdbMovie("FourteenDays", 5091L, TODAY.minusDays(14));
+        Movie movie = createTmdbMovie("ThirtyDays", 5091L, TODAY.minusDays(30));
 
         MovieLifecycleService.LifecycleReport report = lifecycleService.evaluate();
 
@@ -147,9 +148,16 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
 
         User customer = createUser("Customer", "USER");
 
-        Show pastShow = createShow(movie, LocalDateTime.of(2026, 11, 10, 10, 0));
+        /*
+         * The show is no longer part of the scheduled grid, but the booking
+         * for it is still open. The booking hold is what must keep the movie
+         * active in that case.
+         */
+        Show futureShow = createShow(movie, LocalDateTime.of(2026, 11, 16, 10, 0));
+        futureShow.setStatus(ShowStatus.CANCELLED);
+        showRepository.saveAndFlush(futureShow);
 
-        createConfirmedBooking(customer, pastShow);
+        createConfirmedBooking(customer, futureShow);
 
         MovieLifecycleService.LifecycleReport report = lifecycleService.evaluate();
 
@@ -160,6 +168,29 @@ class MovieLifecycleServiceTests extends TicketTestSupport {
         assertThat(stored.getStatus()).isEqualTo(MovieStatus.ACTIVE);
         assertThat(stored.getRetirementHoldReason())
                 .contains("booking");
+    }
+
+    @Test
+    void retiresAMovieWhoseConfirmedBookingsAreAllInThePast() {
+
+        Movie movie = createTmdbMovie("Historic Booking Movie", 5013L, TODAY.minusDays(45));
+
+        User customer = createUser("Customer", "USER");
+
+        Show pastShow = createShow(movie, LocalDateTime.of(2026, 11, 10, 10, 0));
+
+        createConfirmedBooking(customer, pastShow);
+
+        lifecycleService.evaluate();
+
+        Movie stored = stored(movie);
+
+        assertThat(stored.getStatus()).isEqualTo(MovieStatus.ARCHIVED);
+        assertThat(stored.getRetirementHoldReason()).isNull();
+
+        // The booking and its show remain untouched history.
+        assertThat(showRepository.findById(pastShow.getId())).isPresent();
+        assertThat(bookingRepository.findByShowId(pastShow.getId())).hasSize(1);
     }
 
     @Test

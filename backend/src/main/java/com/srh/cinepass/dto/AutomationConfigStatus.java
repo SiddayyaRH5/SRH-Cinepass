@@ -12,6 +12,8 @@ package com.srh.cinepass.dto;
  * @param retirementEnabled     whether automatic movie retirement runs
  * @param ticketBackfillEnabled whether tickets are backfilled on startup
  * @param horizonDays           number of calendar dates in the rolling window
+ * @param retirementDays        age in days at which a movie is retired
+ * @param schedulerCron         effective cron expression of the daily job
  * @param timezone              business timezone of the scheduler
  */
 public record AutomationConfigStatus(
@@ -21,5 +23,7 @@ public record AutomationConfigStatus(
         boolean retirementEnabled,
         boolean ticketBackfillEnabled,
         int horizonDays,
+        int retirementDays,
+        String schedulerCron,
         String timezone) {
 }

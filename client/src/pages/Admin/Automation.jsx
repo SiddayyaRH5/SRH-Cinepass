@@ -439,7 +439,7 @@ export default function Automation() {
 
         <Panel
           title="Movie lifecycle and retirement"
-          subtitle="60-day retirement with safety holds"
+          subtitle={`${config?.retirementDays ?? 30}-day retirement with safety holds`}
           className="mt-6"
         >
           {config?.retirementEnabled === false && (
@@ -684,6 +684,16 @@ export default function Automation() {
               label="Ticket backfill"
               value={config?.ticketBackfillEnabled ? "Enabled" : "Disabled"}
               active={config?.ticketBackfillEnabled}
+            />
+            <StatusRow
+              label="Retirement age"
+              value={`${config?.retirementDays ?? 30} days`}
+              active={true}
+            />
+            <StatusRow
+              label="Daily schedule"
+              value={config?.schedulerCron || "0 0 2 * * *"}
+              active={true}
             />
             <StatusRow
               label="Horizon window"

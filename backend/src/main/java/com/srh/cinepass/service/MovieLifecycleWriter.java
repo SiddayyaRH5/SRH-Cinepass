@@ -4,6 +4,7 @@ import com.srh.cinepass.entity.Movie;
 import com.srh.cinepass.entity.MovieStatus;
 import com.srh.cinepass.repository.MovieRepository;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,7 @@ public class MovieLifecycleWriter {
      * lifecycle state changes.
      */
     @Transactional
+    @CacheEvict(value = {"movies", "movie-details"}, allEntries = true)
     public Movie archive(Long movieId, LocalDateTime now) {
 
         Movie movie = movieRepository.findById(movieId).orElse(null);

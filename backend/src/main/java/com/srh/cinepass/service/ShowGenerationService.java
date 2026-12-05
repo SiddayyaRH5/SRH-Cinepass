@@ -39,6 +39,12 @@ import java.util.UUID;
  * exactly seven dates. The minimum of one keeps the window valid even when
  * the property is configured to zero.</p>
  *
+ * <p>A movie is never scheduled on or after its retirement date. Without that
+ * rule the generator would create a fresh future show for an old movie every
+ * day, the "future shows still scheduled" retirement hold would never clear,
+ * and the movie would stay in the catalogue forever. Movies an administrator
+ * explicitly protected or extended remain schedulable.</p>
+ *
  * <p>Cross-instance safety has two layers: a database lease (best effort) and
  * the database uniqueness constraint (authoritative). A constraint violation
  * is counted as a skip, never as a fatal error.</p>
@@ -64,6 +70,7 @@ public class ShowGenerationService {
     private final Clock clock;
 
     private final int horizonDays;
+    private final int retirementDays;
     private final int minLeadMinutes;
     private final int moviesPerTheatrePerDay;
     private final double baseTicketPrice;
@@ -78,6 +85,7 @@ public class ShowGenerationService {
             ShowRepository showRepository,
             Clock clock,
             @Value("${app.shows.scheduler.horizon-days:7}") int horizonDays,
+            @Value("${app.movies.lifecycle.retirement-days:30}") int retirementDays,
             @Value("${app.shows.scheduler.min-lead-minutes:30}") int minLeadMinutes,
             @Value("${app.shows.scheduler.movies-per-theatre-per-day:4}")
             int moviesPerTheatrePerDay,
@@ -96,6 +104,7 @@ public class ShowGenerationService {
         this.clock = clock;
 
         this.horizonDays = Math.max(1, horizonDays);
+        this.retirementDays = Math.max(1, retirementDays);
         this.minLeadMinutes = Math.max(0, minLeadMinutes);
         this.moviesPerTheatrePerDay = Math.max(1, moviesPerTheatrePerDay);
         this.baseTicketPrice = Math.max(0, baseTicketPrice);
@@ -165,10 +174,22 @@ public class ShowGenerationService {
 
             LocalDate date = today.plusDays(day);
 
+            /*
+             * A movie that reaches its retirement date on this date (or
+             * earlier) must not receive a new show. Filtering per date lets
+             * the existing window drain naturally while still retiring the
+             * movie exactly on schedule.
+             */
+            List<Movie> schedulable = schedulableMovies(movies, date);
+
+            if (schedulable.isEmpty()) {
+                continue;
+            }
+
             for (int theatreIndex = 0; theatreIndex < theatres.size(); theatreIndex++) {
 
                 Theatre theatre = theatres.get(theatreIndex);
-                List<Movie> rotation = rotationFor(movies, date, theatreIndex);
+                List<Movie> rotation = rotationFor(schedulable, date, theatreIndex);
 
                 for (int slotIndex = 0; slotIndex < slots.size(); slotIndex++) {
 
@@ -239,6 +260,45 @@ public class ShowGenerationService {
                 failed);
 
         return new GenerationReport(true, created, skipped, failed, "completed");
+    }
+
+    /**
+     * The movies that may still receive a show on {@code date}.
+     *
+     * <p>A movie leaves the rotation when it reaches its retirement date, so
+     * the show grid stops extending past it. An administrator can keep an old
+     * movie running by protecting it or by extending its active period.</p>
+     */
+    private List<Movie> schedulableMovies(List<Movie> movies, LocalDate date) {
+
+        return movies.stream()
+                .filter(movie -> isSchedulableOn(movie, date))
+                .toList();
+    }
+
+    private boolean isSchedulableOn(Movie movie, LocalDate date) {
+
+        if (movie.isAdminProtected()) {
+            return true;
+        }
+
+        LocalDate activeUntil = movie.getActiveUntil();
+
+        if (activeUntil != null && !date.isAfter(activeUntil)) {
+            return true;
+        }
+
+        LocalDate referenceDate = movie.getIndiaTheatricalReleaseDate() != null
+                ? movie.getIndiaTheatricalReleaseDate()
+                : movie.getReleaseDate();
+
+        if (referenceDate == null) {
+            return true;
+        }
+
+        // The retirement job archives the movie on referenceDate + retirementDays,
+        // so no show may be created on or after that date.
+        return date.isBefore(referenceDate.plusDays(retirementDays));
     }
 
     /**

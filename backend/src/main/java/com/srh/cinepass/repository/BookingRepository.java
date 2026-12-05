@@ -71,16 +71,23 @@ public interface BookingRepository
 
     /**
      * Bookings of a movie that still have to be fulfilled: pending payment,
-     * confirmed, or parked for manual payment review.
+     * confirmed, or parked for manual payment review, for a show that has not
+     * started yet.
+     *
+     * <p>A confirmed booking for a show that already happened is fulfilled
+     * history. Counting it here would keep every movie that was ever booked in
+     * the catalogue forever, so the show start time is part of the predicate.</p>
      */
     @Query("""
             SELECT COUNT(b) FROM Booking b
             WHERE b.show.movie.id = :movieId
+              AND b.show.showTime > :now
               AND b.status IN :statuses
             """)
     long countActiveBookingsForMovie(
             @Param("movieId") Long movieId,
-            @Param("statuses") List<String> statuses);
+            @Param("statuses") List<String> statuses,
+            @Param("now") LocalDateTime now);
 
     /**
      * Bookings of a movie whose payment workflow is still unresolved, for

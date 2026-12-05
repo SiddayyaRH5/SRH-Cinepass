@@ -46,6 +46,8 @@ class AutomationConfigAndSafetyTests extends TicketTestSupport {
                 .andExpect(jsonPath("$.retirementEnabled").value(true))
                 .andExpect(jsonPath("$.ticketBackfillEnabled").value(false))
                 .andExpect(jsonPath("$.horizonDays").value(0))
+                .andExpect(jsonPath("$.retirementDays").value(30))
+                .andExpect(jsonPath("$.schedulerCron").value("0 0 2 * * *"))
                 .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
                 // No secrets are ever returned.
                 .andExpect(jsonPath("$.tmdbAccessToken").doesNotExist())
