@@ -167,6 +167,30 @@ jobs:
           path: ${{ runner.temp }}/object-report-conflicts.tsv
           if-no-files-found: error
 
+      - name: Publish object report and generated repair SQL (read-only)
+        if: always()
+        run: |
+          set -euo pipefail
+          for f in "${{ runner.temp }}/object-report.tsv" "${{ runner.temp }}/missing-objects.sql"; do
+            if [ -f "$f" ]; then
+              echo "::group::$f"
+              cat "$f"
+              echo "::endgroup::"
+            else
+              echo ":: $f was not generated"
+            fi
+          done
+
+      - name: Upload object report and generated repair SQL
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-schema-report
+          path: |
+            ${{ runner.temp }}/object-report.tsv
+            ${{ runner.temp }}/missing-objects.sql
+          if-no-files-found: warn
+
       - name: Identity, TLS, baseline and prerequisite check (read-only)
         env:
           PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
