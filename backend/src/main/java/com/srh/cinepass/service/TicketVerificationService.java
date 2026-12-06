@@ -235,6 +235,8 @@ public class TicketVerificationService {
         admission.setCancellationUnitId(unit == null ? null : unit.getId());
         admission.setSeatNumber(selectedSeat);
         admission.setShowId(booking.getShow() == null ? null : booking.getShow().getId());
+        admission.setShowSnapshotId(booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getId());
         admission.setAdmissionKey(admissionKey);
         admission.setRequestId(requestId == null || requestId.isBlank() ? null : requestId.trim());
         admission.setAdmittedAt(now);
@@ -378,16 +380,35 @@ public class TicketVerificationService {
                     : List.of())
                 : activeSeats.stream().map(SeatLabels::toDisplayLabel).toList();
 
+        String movieTitle = null;
+        String theatreName = null;
+        java.time.LocalDate showDate = null;
+        java.time.LocalTime showTime = null;
+
+        if (booking != null && booking.getShow() != null) {
+            if (booking.getShow().getMovie() != null) {
+                movieTitle = booking.getShow().getMovie().getTitle();
+            }
+            if (booking.getShow().getTheatre() != null) {
+                theatreName = booking.getShow().getTheatre().getName();
+            }
+            showDate = booking.getShow().getShowDate();
+            showTime = booking.getShow().getShowTime();
+        } else if (booking != null && booking.getShowSnapshot() != null) {
+            movieTitle = booking.getShowSnapshot().getMovieTitle();
+            theatreName = booking.getShowSnapshot().getTheatreName();
+            showDate = booking.getShowSnapshot().getShowDate();
+            showTime = booking.getShowSnapshot().getShowTime();
+        }
+
         return new TicketVerificationResponse(
                 result.name(),
                 message,
                 ticket.getTicketReference(),
-                booking != null && booking.getShow() != null && booking.getShow().getMovie() != null
-                        ? booking.getShow().getMovie().getTitle() : null,
-                booking != null && booking.getShow() != null && booking.getShow().getTheatre() != null
-                        ? booking.getShow().getTheatre().getName() : null,
-                booking != null && booking.getShow() != null ? booking.getShow().getShowDate() : null,
-                booking != null && booking.getShow() != null ? booking.getShow().getShowTime() : null,
+                movieTitle,
+                theatreName,
+                showDate,
+                showTime,
                 displaySeats,
                 booking != null && booking.getNumberOfSeats() != null
                         ? booking.getNumberOfSeats() : displaySeats.size(),

@@ -40,19 +40,25 @@ public record PaymentRecoveryResponse(
             return null;
         }
 
+        var show = booking.getShow();
+        var snapshot = booking.getShowSnapshot();
+
         return new PaymentRecoveryResponse(
                 booking.getId(),
                 booking.getUserId(),
                 booking.getUserEmail(),
-                booking.getShow() != null ? booking.getShow().getId() : null,
-                booking.getShow() != null && booking.getShow().getMovie() != null
-                        ? booking.getShow().getMovie().getTitle()
-                        : null,
-                booking.getShow() != null && booking.getShow().getTheatre() != null
-                        ? booking.getShow().getTheatre().getName()
-                        : null,
-                booking.getShow() != null ? booking.getShow().getShowDate() : null,
-                booking.getShow() != null ? booking.getShow().getShowTime() : null,
+                show != null ? show.getId()
+                        : (snapshot == null ? null : snapshot.getShowId()),
+                show != null && show.getMovie() != null
+                        ? show.getMovie().getTitle()
+                        : (snapshot == null ? null : snapshot.getMovieTitle()),
+                show != null && show.getTheatre() != null
+                        ? show.getTheatre().getName()
+                        : (snapshot == null ? null : snapshot.getTheatreName()),
+                show != null ? show.getShowDate()
+                        : (snapshot == null ? null : snapshot.getShowDate()),
+                show != null ? show.getShowTime()
+                        : (snapshot == null ? null : snapshot.getShowTime()),
                 booking.getSeatNumbers() == null
                         ? List.of()
                         : List.copyOf(booking.getSeatNumbers()),

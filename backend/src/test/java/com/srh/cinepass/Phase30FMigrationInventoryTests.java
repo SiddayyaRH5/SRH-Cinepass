@@ -34,7 +34,8 @@ class Phase30FMigrationInventoryTests {
         assertThat(names).endsWith(
                 "014_reward_redemption_booking_unique.sql",
                 "015_support_ticket_version.sql",
-                "016_show_retention_index.sql");
+                "016_show_retention_index.sql",
+                "017_permanent_retention_snapshots.sql");
     }
 
     @Test

@@ -252,16 +252,25 @@ public class TicketService {
     }
 
     public LocalDateTime showStartTime(Booking booking) {
-        if (booking == null
-                || booking.getShow() == null
-                || booking.getShow().getShowDate() == null
-                || booking.getShow().getShowTime() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return LocalDateTime.of(
-                booking.getShow().getShowDate(),
-                booking.getShow().getShowTime());
+        if (booking.getShow() != null
+                && booking.getShow().getShowDate() != null
+                && booking.getShow().getShowTime() != null) {
+            return LocalDateTime.of(
+                    booking.getShow().getShowDate(),
+                    booking.getShow().getShowTime());
+        }
+
+        // A permanently retired show keeps only its immutable snapshot.
+        if (booking.getShowSnapshot() != null
+                && booking.getShowSnapshot().getShowDateTime() != null) {
+            return booking.getShowSnapshot().getShowDateTime();
+        }
+
+        return null;
     }
 
     public String customerName(Booking booking) {
@@ -380,53 +389,82 @@ public class TicketService {
     }
 
     private String movieTitle(Booking booking) {
-        if (booking == null || booking.getShow() == null || booking.getShow().getMovie() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getMovie().getTitle();
+        if (booking.getShow() != null && booking.getShow().getMovie() != null) {
+            return booking.getShow().getMovie().getTitle();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getMovieTitle();
     }
 
     private String moviePosterUrl(Booking booking) {
-        if (booking == null || booking.getShow() == null || booking.getShow().getMovie() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getMovie().getPosterUrl();
+        if (booking.getShow() != null && booking.getShow().getMovie() != null) {
+            return booking.getShow().getMovie().getPosterUrl();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getMoviePosterUrl();
     }
 
     private String theatreName(Booking booking) {
-        if (booking == null || booking.getShow() == null || booking.getShow().getTheatre() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getTheatre().getName();
+        if (booking.getShow() != null && booking.getShow().getTheatre() != null) {
+            return booking.getShow().getTheatre().getName();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getTheatreName();
     }
 
     private String theatreCity(Booking booking) {
-        if (booking == null
-                || booking.getShow() == null
-                || booking.getShow().getTheatre() == null
-                || booking.getShow().getTheatre().getLocation() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getTheatre().getLocation().getCity();
+        if (booking.getShow() != null
+                && booking.getShow().getTheatre() != null
+                && booking.getShow().getTheatre().getLocation() != null) {
+            return booking.getShow().getTheatre().getLocation().getCity();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getTheatreCity();
     }
 
     private java.time.LocalDate showDate(Booking booking) {
-        if (booking == null || booking.getShow() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getShowDate();
+        if (booking.getShow() != null) {
+            return booking.getShow().getShowDate();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getShowDate();
     }
 
     private java.time.LocalTime showTime(Booking booking) {
-        if (booking == null || booking.getShow() == null) {
+        if (booking == null) {
             return null;
         }
 
-        return booking.getShow().getShowTime();
+        if (booking.getShow() != null) {
+            return booking.getShow().getShowTime();
+        }
+
+        return booking.getShowSnapshot() == null
+                ? null : booking.getShowSnapshot().getShowTime();
     }
 }

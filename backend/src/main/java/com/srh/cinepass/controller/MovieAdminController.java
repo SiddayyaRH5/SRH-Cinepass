@@ -8,6 +8,7 @@ import com.srh.cinepass.entity.AutomationRun;
 import com.srh.cinepass.repository.AutomationRunRepository;
 import com.srh.cinepass.service.DailyAutomationService;
 import com.srh.cinepass.service.MovieAdminService;
+import com.srh.cinepass.service.MoviePermanentRetentionService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,6 +39,7 @@ public class MovieAdminController {
 
     private final MovieAdminService movieAdminService;
     private final DailyAutomationService dailyAutomationService;
+    private final MoviePermanentRetentionService permanentRetentionService;
     private final AutomationRunRepository automationRunRepository;
 
     private final boolean schedulerEnabled;
@@ -51,6 +54,7 @@ public class MovieAdminController {
     public MovieAdminController(
             MovieAdminService movieAdminService,
             DailyAutomationService dailyAutomationService,
+            MoviePermanentRetentionService permanentRetentionService,
             AutomationRunRepository automationRunRepository,
             @Value("${app.shows.scheduler.enabled:true}") boolean schedulerEnabled,
             @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled,
@@ -63,6 +67,7 @@ public class MovieAdminController {
 
         this.movieAdminService = movieAdminService;
         this.dailyAutomationService = dailyAutomationService;
+        this.permanentRetentionService = permanentRetentionService;
         this.automationRunRepository = automationRunRepository;
         this.schedulerEnabled = schedulerEnabled;
         this.cleanupEnabled = cleanupEnabled;
@@ -207,6 +212,21 @@ public class MovieAdminController {
         } catch (IllegalArgumentException ex) {
             return badRequest(ex);
         }
+    }
+
+    /** Read-only status of the permanent movie-retention phase. */
+    @GetMapping("/movies/retention")
+    public ResponseEntity<?> movieRetentionStatus() {
+        return ResponseEntity.ok(Map.of(
+                "enabled", permanentRetentionService.isEnabled(),
+                "retentionDays", permanentRetentionService.getRetentionDays()));
+    }
+
+    /** Read-only dry run of the permanent movie-retention phase. */
+    @GetMapping("/movies/retention/preview")
+    public ResponseEntity<?> movieRetentionPreview(
+            @RequestParam(name = "limit", defaultValue = "100") int limit) {
+        return ResponseEntity.ok(permanentRetentionService.preview(limit));
     }
 
     // ============================================================

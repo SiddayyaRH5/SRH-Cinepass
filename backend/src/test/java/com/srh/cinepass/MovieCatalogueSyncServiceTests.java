@@ -3,6 +3,7 @@ package com.srh.cinepass;
 import com.srh.cinepass.entity.Movie;
 import com.srh.cinepass.entity.MovieSource;
 import com.srh.cinepass.entity.MovieStatus;
+import com.srh.cinepass.entity.RetiredMovie;
 import com.srh.cinepass.repository.MovieRepository;
 import com.srh.cinepass.service.MovieCatalogueSyncService;
 import com.srh.cinepass.service.MovieCatalogueWriter;
@@ -91,6 +92,7 @@ class MovieCatalogueSyncServiceTests extends TicketTestSupport {
                 tmdbService,
                 catalogueWriter,
                 movieRepository,
+                retiredMovieRepository,
                 testClock,
                 true,
                 90,
@@ -203,8 +205,25 @@ class MovieCatalogueSyncServiceTests extends TicketTestSupport {
     }
 
     @Test
-    void doesNotImportAMovieWhoseIndianDateIsOutsideTheDiscoveryWindow() {
+    void neverRecreatesAPermanentlyRetiredMovie() {
 
+        retiredMovieRepository.saveAndFlush(new RetiredMovie(
+                9006L, "Retired Movie",
+                LocalDate.of(2026, 9, 1),
+                LocalDateTime.of(2026, 11, 15, 2, 0)));
+
+        givenDiscovery("9006");
+        givenDetails("9006", "Retired Movie", "2026-09-01", "IN");
+
+        MovieCatalogueSyncService.SyncReport report = syncService.synchronize();
+
+        assertThat(report.inserted()).isZero();
+        assertThat(movieRepository.findByTmdbId(9006L)).isEmpty();
+        assertThat(retiredMovieRepository.existsById(9006L)).isTrue();
+    }
+
+    @Test
+    void doesNotImportAMovieWhoseIndianDateIsOutsideTheDiscoveryWindow() {
         givenDiscovery("9004");
         givenDetails("9004", "Far Future Movie", "2027-11-01", "IN");
 

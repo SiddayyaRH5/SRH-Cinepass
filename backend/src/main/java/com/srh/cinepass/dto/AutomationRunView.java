@@ -39,9 +39,15 @@ public record AutomationRunView(
         int moviesSkipped,
         int moviesArchived,
         int moviesProtected,
+        int moviesSnapshotted,
+        int moviesDeleted,
+        int moviesRetentionSkipped,
         int showsCreated,
         int showsSkipped,
         int showsFailed,
+        int showsSnapshotted,
+        int showsDeleted,
+        int showsRetentionSkipped,
         String message) {
 
     public static AutomationRunView from(AutomationRun run) {
@@ -72,9 +78,15 @@ public record AutomationRunView(
                 value(run.getMoviesSkipped()),
                 value(run.getMoviesArchived()),
                 value(run.getMoviesProtected()),
+                value(run.getMoviesSnapshotted()),
+                value(run.getMoviesDeleted()),
+                value(run.getMoviesRetentionSkipped()),
                 value(run.getShowsCreated()),
                 value(run.getShowsSkipped()),
                 value(run.getShowsFailed()),
+                value(run.getShowsSnapshotted()),
+                value(run.getShowsDeleted()),
+                value(run.getShowsRetentionSkipped()),
                 run.getMessage());
     }
 

@@ -6,6 +6,7 @@ import com.srh.cinepass.dto.TmdbMovieDetails;
 import com.srh.cinepass.entity.Movie;
 import com.srh.cinepass.entity.MovieSource;
 import com.srh.cinepass.repository.MovieRepository;
+import com.srh.cinepass.repository.RetiredMovieRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,6 +74,7 @@ public class MovieCatalogueSyncService {
     private final TmdbService tmdbService;
     private final MovieCatalogueWriter writer;
     private final MovieRepository movieRepository;
+    private final RetiredMovieRepository retiredMovieRepository;
     private final Clock clock;
 
     private final boolean syncEnabled;
@@ -83,6 +85,7 @@ public class MovieCatalogueSyncService {
             TmdbService tmdbService,
             MovieCatalogueWriter writer,
             MovieRepository movieRepository,
+            RetiredMovieRepository retiredMovieRepository,
             Clock clock,
             @Value("${app.movies.sync.enabled:true}") boolean syncEnabled,
             @Value("${app.movies.sync.backfill-days:90}") int backfillDays,
@@ -91,6 +94,7 @@ public class MovieCatalogueSyncService {
         this.tmdbService = tmdbService;
         this.writer = writer;
         this.movieRepository = movieRepository;
+        this.retiredMovieRepository = retiredMovieRepository;
         this.clock = clock;
         this.syncEnabled = syncEnabled;
         this.backfillDays = Math.max(0, backfillDays);
@@ -169,6 +173,15 @@ public class MovieCatalogueSyncService {
             TmdbMovieCandidate candidate,
             LocalDate today,
             LocalDateTime now) {
+
+        /*
+         * A permanently retired movie is never recreated from the discovery
+         * feed, even if TMDB still returns it. The tombstone is the authority.
+         */
+        if (retiredMovieRepository.existsById(candidate.tmdbId())) {
+            log.info("Skipped permanently retired TMDB movie {}", candidate.tmdbId());
+            return Outcome.SKIPPED;
+        }
 
         Optional<TmdbMovieDetails> details =
                 tmdbService.fetchMovieDetails(candidate.tmdbId());

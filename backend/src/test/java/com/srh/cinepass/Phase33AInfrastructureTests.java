@@ -40,7 +40,7 @@ class Phase33AInfrastructureTests {
     }
 
     @Test
-    void allSeventeenMigrationsArePresentAndOrdered() throws IOException {
+    void allMigrationsArePresentAndOrdered() throws IOException {
         List<String> names = Files.list(Path.of("database", "migrations"))
                 .map(p -> p.getFileName().toString())
                 .filter(n -> n.endsWith(".sql"))
@@ -64,7 +64,8 @@ class Phase33AInfrastructureTests {
                 "013_reward_ledger_index.sql",
                 "014_reward_redemption_booking_unique.sql",
                 "015_support_ticket_version.sql",
-                "016_show_retention_index.sql");
+                "016_show_retention_index.sql",
+                "017_permanent_retention_snapshots.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");
@@ -88,6 +89,15 @@ class Phase33AInfrastructureTests {
                 .contains("CREATE INDEX idx_shows_show_time_status ON shows (show_time, status)")
                 .contains("INFORMATION_SCHEMA.STATISTICS")
                 .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE");
+        assertThat(read("database", "migrations", "017_permanent_retention_snapshots.sql"))
+                .contains("CREATE TABLE IF NOT EXISTS retained_show_snapshots")
+                .contains("CREATE TABLE IF NOT EXISTS retained_movie_snapshots")
+                .contains("CREATE TABLE IF NOT EXISTS retained_booking_snapshots")
+                .contains("CREATE TABLE IF NOT EXISTS retained_ticket_snapshots")
+                .contains("CREATE TABLE IF NOT EXISTS retired_movies")
+                .contains("ALTER TABLE bookings MODIFY COLUMN show_id BIGINT NULL")
+                .contains("ON DELETE SET NULL")
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "FOREIGN_KEY_CHECKS");
     }
 
     @Test

@@ -2,11 +2,13 @@
 package com.srh.cinepass.repository;
 
 import com.srh.cinepass.entity.Booking;
+import com.srh.cinepass.entity.RetainedShowSnapshot;
 
 import jakarta.persistence.LockModeType;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -28,6 +30,35 @@ public interface BookingRepository
      * (pending, confirmed or cancelled) keeps the show as history.
      */
     boolean existsByShowId(Long showId);
+
+    long countByShowId(Long showId);
+
+    /**
+     * A show with a pending booking or an unresolved payment workflow still
+     * has an open business obligation and must never be permanently removed.
+     */
+    @Query("""
+            SELECT COUNT(b) FROM Booking b
+            WHERE b.show.id = :showId
+              AND (b.status = 'PENDING' OR b.paymentRecoveryStatus = 'MANUAL_REVIEW')
+            """)
+    long countUnresolvedForShow(@Param("showId") Long showId);
+
+    /**
+     * Detaches every booking from a show that is about to be permanently
+     * removed. The immutable snapshot is attached first, so the customer never
+     * loses the movie, theatre, date or time context.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Booking b
+            SET b.show = null,
+                b.showSnapshot = :snapshot
+            WHERE b.show.id = :showId
+            """)
+    int detachFromShow(
+            @Param("showId") Long showId,
+            @Param("snapshot") RetainedShowSnapshot snapshot);
 
     // Find a booking using its Razorpay order ID.
     Optional<Booking> findByRazorpayOrderId(String razorpayOrderId);

@@ -36,8 +36,12 @@ public class TicketAdmission {
     @Column(name = "seat_number", nullable = false, length = 20)
     private String seatNumber;
 
-    @Column(name = "show_id", nullable = false)
+    @Column(name = "show_id")
     private Long showId;
+
+    /** Immutable show context retained after the live show is deleted. */
+    @Column(name = "show_snapshot_id")
+    private Long showSnapshotId;
 
     @Column(name = "admission_key", nullable = false, length = 128, unique = true)
     private String admissionKey;
@@ -66,6 +70,8 @@ public class TicketAdmission {
     public void setSeatNumber(String seatNumber) { this.seatNumber = seatNumber; }
     public Long getShowId() { return showId; }
     public void setShowId(Long showId) { this.showId = showId; }
+    public Long getShowSnapshotId() { return showSnapshotId; }
+    public void setShowSnapshotId(Long showSnapshotId) { this.showSnapshotId = showSnapshotId; }
     public String getAdmissionKey() { return admissionKey; }
     public void setAdmissionKey(String admissionKey) { this.admissionKey = admissionKey; }
     public String getRequestId() { return requestId; }

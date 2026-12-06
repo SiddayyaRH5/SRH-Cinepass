@@ -49,9 +49,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             SELECT t
             FROM Ticket t
             JOIN FETCH t.booking b
-            JOIN FETCH b.show s
-            JOIN FETCH s.movie
-            JOIN FETCH s.theatre th
+            LEFT JOIN FETCH b.show s
+            LEFT JOIN FETCH b.showSnapshot
+            LEFT JOIN FETCH s.movie
+            LEFT JOIN FETCH s.theatre th
             LEFT JOIN FETCH th.location
             WHERE t.id = :ticketId
             """)
@@ -61,9 +62,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             SELECT t
             FROM Ticket t
             JOIN FETCH t.booking b
-            JOIN FETCH b.show s
-            JOIN FETCH s.movie
-            JOIN FETCH s.theatre th
+            LEFT JOIN FETCH b.show s
+            LEFT JOIN FETCH b.showSnapshot
+            LEFT JOIN FETCH s.movie
+            LEFT JOIN FETCH s.theatre th
             LEFT JOIN FETCH th.location
             WHERE b.userId = :userId
             ORDER BY b.bookingDate DESC

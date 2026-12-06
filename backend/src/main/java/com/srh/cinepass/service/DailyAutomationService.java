@@ -43,6 +43,7 @@ public class DailyAutomationService {
     private final ShowGenerationLeaseService leaseService;
     private final MovieCatalogueSyncService catalogueSyncService;
     private final MovieLifecycleService lifecycleService;
+    private final MoviePermanentRetentionService permanentRetentionService;
     private final ShowGenerationService showGenerationService;
     private final AutomationRunRepository automationRunRepository;
     private final Clock clock;
@@ -53,6 +54,7 @@ public class DailyAutomationService {
             ShowGenerationLeaseService leaseService,
             MovieCatalogueSyncService catalogueSyncService,
             MovieLifecycleService lifecycleService,
+            MoviePermanentRetentionService permanentRetentionService,
             ShowGenerationService showGenerationService,
             AutomationRunRepository automationRunRepository,
             Clock clock,
@@ -61,6 +63,7 @@ public class DailyAutomationService {
         this.leaseService = leaseService;
         this.catalogueSyncService = catalogueSyncService;
         this.lifecycleService = lifecycleService;
+        this.permanentRetentionService = permanentRetentionService;
         this.showGenerationService = showGenerationService;
         this.automationRunRepository = automationRunRepository;
         this.clock = clock;
@@ -87,7 +90,7 @@ public class DailyAutomationService {
             log.info("Daily automation skipped: scheduler is disabled");
 
             return record(startedAt, triggerType, AutomationRun.OUTCOME_SKIPPED,
-                    "scheduler disabled", null, null, null);
+                    "scheduler disabled", null, null, null, null);
         }
 
         log.info("Daily automation started (trigger={})", triggerType);
@@ -100,13 +103,14 @@ public class DailyAutomationService {
             log.info("Daily automation skipped: another instance holds the lease");
 
             return record(startedAt, triggerType, AutomationRun.OUTCOME_SKIPPED,
-                    "lease-not-acquired", null, null, null);
+                    "lease-not-acquired", null, null, null, null);
         }
 
         try {
 
             MovieCatalogueSyncService.SyncReport sync = null;
             MovieLifecycleService.LifecycleReport lifecycle = null;
+            MoviePermanentRetentionService.RetentionReport retention = null;
             ShowGenerationService.GenerationReport generation = null;
 
             List<String> errors = new ArrayList<>();
@@ -128,6 +132,15 @@ public class DailyAutomationService {
                 errors.add("lifecycle failed: " + safeMessage(ex));
             }
 
+            // 2b. Permanent retention of already-retired movies.
+            try {
+                retention = permanentRetentionService.evaluate();
+                errors.addAll(retention.reasons());
+            } catch (RuntimeException ex) {
+                log.error("Movie permanent retention failed", ex);
+                errors.add("movie retention failed: " + safeMessage(ex));
+            }
+
             // 3. Rolling window show generation.
             try {
                 generation = showGenerationService.generateUpcomingShowsWithLeaseHeld();
@@ -147,7 +160,7 @@ public class DailyAutomationService {
             }
 
             return record(startedAt, triggerType, outcome,
-                    summarise(errors), sync, lifecycle, generation);
+                    summarise(errors), sync, lifecycle, retention, generation);
 
         } finally {
             leaseService.release(owner);
@@ -162,6 +175,7 @@ public class DailyAutomationService {
             String message,
             MovieCatalogueSyncService.SyncReport sync,
             MovieLifecycleService.LifecycleReport lifecycle,
+            MoviePermanentRetentionService.RetentionReport retention,
             ShowGenerationService.GenerationReport generation) {
 
         AutomationRun run = new AutomationRun();
@@ -180,6 +194,9 @@ public class DailyAutomationService {
 
         run.setMoviesArchived(lifecycle == null ? 0 : lifecycle.archived());
         run.setMoviesProtected(lifecycle == null ? 0 : lifecycle.protectedCount());
+        run.setMoviesSnapshotted(retention == null ? 0 : retention.snapshotted());
+        run.setMoviesDeleted(retention == null ? 0 : retention.deleted());
+        run.setMoviesRetentionSkipped(retention == null ? 0 : retention.skipped());
 
         run.setShowsCreated(generation == null ? 0 : generation.created());
         run.setShowsSkipped(generation == null ? 0 : generation.skipped());

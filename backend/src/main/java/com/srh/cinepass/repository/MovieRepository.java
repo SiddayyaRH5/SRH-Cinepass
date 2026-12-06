@@ -95,6 +95,9 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
 
     boolean existsByTmdbId(Long tmdbId);
 
+    /** All movies in a lifecycle state, used by permanent retention. */
+    List<Movie> findByStatusOrderByIdAsc(MovieStatus status);
+
     /**
      * TMDB identifiers that are stored on more than one movie row. Reported
      * to the administrator; the rows are never merged or deleted automatically.

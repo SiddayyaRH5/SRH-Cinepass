@@ -522,6 +522,12 @@ public class BookingService {
 
         private List<Seat> findAndLockBookingSeats(Booking booking) {
 
+                if (booking.getShow() == null) {
+                        // The show has been permanently retired; its seats no
+                        // longer exist, so there is nothing left to lock.
+                        throw new IllegalStateException("Show is no longer available for this booking");
+                }
+
                 List<Seat> allSeats = seatRepository.findByShowIdOrderByIdAsc(
                                 booking.getShow().getId());
 
@@ -551,6 +557,11 @@ public class BookingService {
         }
 
         private void releaseSeats(Booking booking) {
+
+                if (booking.getShow() == null) {
+                        // Retired shows have no live seat rows to release.
+                        return;
+                }
 
                 List<Seat> allSeats = seatRepository.findByShowIdOrderByIdAsc(
                                 booking.getShow().getId());

@@ -1,5 +1,8 @@
 package com.srh.cinepass.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -19,10 +22,22 @@ public class Booking {
 
     private String userEmail;
 
-    // Show being booked
+    /*
+     * The live show. It becomes null after the show is permanently retired;
+     * showSnapshot then carries the immutable historical copy.
+     */
     @ManyToOne
-    @JoinColumn(name = "show_id", nullable = false)
+    @JoinColumn(name = "show_id")
     private Show show;
+
+    /*
+     * Immutable show context captured before the live show row is removed.
+     * Existing bookings created before retention was enabled have no snapshot
+     * while their show still exists.
+     */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "show_snapshot_id")
+    private RetainedShowSnapshot showSnapshot;
 
     // Seats included in this booking
     @ElementCollection
@@ -111,12 +126,33 @@ public class Booking {
         this.userEmail = userEmail;
     }
 
+    @JsonIgnore
     public Show getShow() {
         return show;
     }
 
     public void setShow(Show show) {
         this.show = show;
+    }
+
+    @JsonIgnore
+    public RetainedShowSnapshot getShowSnapshot() {
+        return showSnapshot;
+    }
+
+    /**
+     * Backwards-compatible JSON projection. While the live show exists the
+     * response is unchanged; once it has been permanently retired the
+     * immutable snapshot is rendered in its place, so the customer history
+     * never loses the movie, theatre, date or time.
+     */
+    @JsonProperty("show")
+    public Object getShowView() {
+        return show != null ? show : showSnapshot;
+    }
+
+    public void setShowSnapshot(RetainedShowSnapshot showSnapshot) {
+        this.showSnapshot = showSnapshot;
     }
 
     public List<String> getSeatNumbers() {

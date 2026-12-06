@@ -19,6 +19,9 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
 
     List<Show> findByMovieId(Long movieId);
 
+    /** Guards permanent movie deletion: a live show still needs the movie. */
+    boolean existsByMovieId(Long movieId);
+
     List<Show> findByTheatreId(Long theatreId);
 
     /*

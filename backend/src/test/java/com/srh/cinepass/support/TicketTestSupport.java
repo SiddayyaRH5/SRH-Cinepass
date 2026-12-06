@@ -167,6 +167,26 @@ public abstract class TicketTestSupport {
     protected com.srh.cinepass.repository.BookingCancellationUnitRepository bookingCancellationUnitRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.RetainedShowSnapshotRepository
+            retainedShowSnapshotRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.RetainedMovieSnapshotRepository
+            retainedMovieSnapshotRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.RetainedBookingSnapshotRepository
+            retainedBookingSnapshotRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.RetainedTicketSnapshotRepository
+            retainedTicketSnapshotRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.RetiredMovieRepository
+            retiredMovieRepository;
+
+    @Autowired
     protected MutableClock testClock;
 
     @BeforeEach
@@ -194,10 +214,15 @@ public abstract class TicketTestSupport {
         theatreVerificationRepository.deleteAll();
         ticketRepository.deleteAll();
         bookingRepository.deleteAll();
+        retainedTicketSnapshotRepository.deleteAll();
+        retainedBookingSnapshotRepository.deleteAll();
         seatRepository.deleteAll();
         showRepository.deleteAll();
+        retainedShowSnapshotRepository.deleteAll();
         theatreRepository.deleteAll();
         locationRepository.deleteAll();
+        retainedMovieSnapshotRepository.deleteAll();
+        retiredMovieRepository.deleteAll();
         movieRepository.deleteAll();
         userRepository.deleteAll();
 

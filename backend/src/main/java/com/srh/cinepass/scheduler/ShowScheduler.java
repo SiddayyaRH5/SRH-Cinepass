@@ -95,12 +95,12 @@ public class ShowScheduler {
     }
 
     /**
-     * Retention pass for shows older than the configured window. Disabled by
-     * default and scheduled at 03:15 IST, away from the 02:00 generation job
-     * and the 10-minute status-expiry job.
+     * Permanent retention pass for shows older than the configured window.
+     * Disabled by default and scheduled every Monday at 03:00 IST, away from
+     * the 02:00 generation job and the 10-minute status-expiry job.
      */
     @Scheduled(
-            cron = "${app.shows.retention.cron:0 15 3 * * *}",
+            cron = "${app.shows.retention.cron:0 0 3 * * MON}",
             zone = "Asia/Kolkata")
     public void cleanupOldShows() {
 

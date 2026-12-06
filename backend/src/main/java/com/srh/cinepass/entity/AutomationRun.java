@@ -85,6 +85,24 @@ public class AutomationRun {
     @Column(name = "shows_failed")
     private Integer showsFailed;
 
+    @Column(name = "shows_snapshotted")
+    private Integer showsSnapshotted;
+
+    @Column(name = "shows_deleted")
+    private Integer showsDeleted;
+
+    @Column(name = "shows_retention_skipped")
+    private Integer showsRetentionSkipped;
+
+    @Column(name = "movies_snapshotted")
+    private Integer moviesSnapshotted;
+
+    @Column(name = "movies_deleted")
+    private Integer moviesDeleted;
+
+    @Column(name = "movies_retention_skipped")
+    private Integer moviesRetentionSkipped;
+
     @Column(name = "message", length = 1000)
     private String message;
 
@@ -120,6 +138,18 @@ public class AutomationRun {
     public void setShowsSkipped(Integer showsSkipped) { this.showsSkipped = showsSkipped; }
     public Integer getShowsFailed() { return showsFailed; }
     public void setShowsFailed(Integer showsFailed) { this.showsFailed = showsFailed; }
+    public Integer getShowsSnapshotted() { return showsSnapshotted; }
+    public void setShowsSnapshotted(Integer showsSnapshotted) { this.showsSnapshotted = showsSnapshotted; }
+    public Integer getShowsDeleted() { return showsDeleted; }
+    public void setShowsDeleted(Integer showsDeleted) { this.showsDeleted = showsDeleted; }
+    public Integer getShowsRetentionSkipped() { return showsRetentionSkipped; }
+    public void setShowsRetentionSkipped(Integer showsRetentionSkipped) { this.showsRetentionSkipped = showsRetentionSkipped; }
+    public Integer getMoviesSnapshotted() { return moviesSnapshotted; }
+    public void setMoviesSnapshotted(Integer moviesSnapshotted) { this.moviesSnapshotted = moviesSnapshotted; }
+    public Integer getMoviesDeleted() { return moviesDeleted; }
+    public void setMoviesDeleted(Integer moviesDeleted) { this.moviesDeleted = moviesDeleted; }
+    public Integer getMoviesRetentionSkipped() { return moviesRetentionSkipped; }
+    public void setMoviesRetentionSkipped(Integer moviesRetentionSkipped) { this.moviesRetentionSkipped = moviesRetentionSkipped; }
     public String getMessage() { return message; }
     public void setMessage(String message) { this.message = message; }
 }
