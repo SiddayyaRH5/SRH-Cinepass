@@ -1,10 +1,10 @@
 # Render Blueprint for the one-off migration job.
 #
-# MANUAL RELEASE GATE: Render does not automatically gate the web service on
-# this job. The operator must run this job, confirm "All migrations applied
-# successfully", and only then deploy/restart the web service. See
-# PHASE-33A-MIGRATION-INFRASTRUCTURE-REPAIR.md and
-# backend/database/migration-validation/README.md.
+# MIGRATION GATE: run this job, confirm "All migrations applied successfully",
+# and only then deploy the web service. The web service also runs a read-only
+# pre-deploy schema gate, so a backend cannot start on an incomplete schema even
+# if its deploy is triggered early. See PHASE-33A-MIGRATION-INFRASTRUCTURE-REPAIR.md
+# and backend/database/migration-validation/README.md.
 #
 # MIGRATION_DB_* must target the SAME database as the web service's DB_*
 # variables. Use a dedicated least-privilege account with DDL privileges.

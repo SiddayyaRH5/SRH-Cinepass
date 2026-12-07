@@ -2,7 +2,7 @@
 
 This workflow provides a free, controlled, non-local execution path for the SRH
 CinePass production migrations, as an alternative to the paid Render Shell/Blueprint
-flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-016 unchanged.
+flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-017 unchanged.
 
 ## Workflow
 
@@ -12,9 +12,28 @@ flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-016 uncha
 - Concurrency group `production-database-migrations` (no concurrent runs).
 - Two jobs:
   - `preflight` (read-only): identity check, `preflight.sql`, duplicate-blocker check.
-  - `migrate` (only when `mode=execute`): runs the existing migration runner.
+  - `migrate` (only when `mode=execute`): validates the applied baseline prefix,
+    runs the existing migration runner, then verifies every migration and history
+    row after the run.
 - Both jobs use the protected GitHub Environment `production-database`, which
   requires manual approval before secrets are exposed.
+
+## Baseline gate ordering
+
+The `migrate` job must be able to apply a new migration before that migration's
+objects exist. It therefore uses two different gates:
+
+1. **Before applying** — `verify-schema-objects.sh gate-repair` rejects conflicts
+   and conditionally blocked indexes. `reconcile-baseline.sh gate-prefix` requires
+   the applied migrations to be a contiguous, checksum-correct prefix of the
+   repository files. A pending suffix (for example 017) is allowed to be absent
+   or partially present. A migration whose effects are already fully present but
+   whose history row is missing is refused so it is reconciled instead of being
+   re-executed.
+2. **After applying** — `verify-schema-objects.sh gate-complete` and
+   `reconcile-baseline.sh gate` require all 18 migrations to be fully verified
+   and recorded with the exact repository checksums. A partial application fails
+   the job and must not reach a backend deploy.
 
 ## Required GitHub configuration
 
@@ -31,7 +50,9 @@ flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-016 uncha
 
 - Preflight only: Actions -> "Production Database Migrations" -> Run workflow ->
   mode=preflight. Review logs/artifacts.
-- Execute: mode=execute, confirm=EXECUTE. Requires environment approval.
+- Execute: mode=execute, confirm=EXECUTE, baseline_reconciled=true. Requires
+  environment approval. The job fails unless the pre-apply prefix gate and the
+  post-apply complete gate both pass.
 
 A successful preflight does NOT automatically trigger migrations.
 

@@ -8,25 +8,31 @@
 # checksum is invented.
 #
 # Usage:
-#   reconcile-baseline.sh <verification-report> <migrations-dir> [gate|apply]
+#   reconcile-baseline.sh <verification-report> <migrations-dir> [gate|gate-prefix|apply]
 # Modes:
-#   gate  (default) read-only: fail unless baseline is complete and correct
-#   apply            insert rows; refuses unless ALL 17 migrations are FULLY VERIFIED
+#   gate         read-only: fail unless every migration is FULLY VERIFIED and
+#                schema_migrations has one checksum-correct row per migration.
+#   gate-prefix  read-only: fail unless the applied migrations form a contiguous
+#                prefix of FULLY VERIFIED, checksum-correct rows and the pending
+#                suffix contains no CONFLICT or CONDITIONALLY BLOCKED object.
+#                This is the safe gate to run BEFORE applying pending migrations.
+#   apply        insert rows; refuses unless ALL 18 migrations are FULLY VERIFIED
 #
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 <verification-report> <migrations-dir> [gate|apply]" >&2
+  echo "Usage: $0 <verification-report> <migrations-dir> [gate|gate-prefix|apply]" >&2
 }
 
 [ $# -ge 2 ] || { usage; exit 2; }
 REPORT="$1"
 MIGDIR="$2"
 MODE="${3:-gate}"
-case "$MODE" in gate|apply) ;; *) usage; exit 2 ;; esac
+case "$MODE" in gate|gate-prefix|apply) ;; *) usage; exit 2 ;; esac
 [ -f "$REPORT" ] || { echo "ERROR: verification report not found: $REPORT" >&2; exit 1; }
 [ -d "$MIGDIR" ] || { echo "ERROR: migrations directory not found: $MIGDIR" >&2; exit 1; }
-for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+MIGRATIONS=(000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017)
+for n in "${MIGRATIONS[@]}"; do
   comp=( "$MIGDIR"/${n}_*.sql )
   [ -f "${comp[0]}" ] || { echo "ERROR: missing migration file for $n" >&2; exit 1; }
 done
@@ -64,22 +70,57 @@ mysql_cmd() {
 
 sqlq() { printf "'%s'" "${1//\'/\'\'}"; }
 
-# --- Report must say FULLY VERIFIED for every migration --------------------
-not_verified=0
+# --- Report classification ---------------------------------------------------
+# gate / apply require every migration to be FULLY VERIFIED. gate-prefix
+# accepts a pending suffix, but only when it is genuinely unapplied/partial:
+# a FULLY VERIFIED migration after a pending one means effects exist without
+# truthful history and must be reconciled explicitly before the runner starts.
+declare -A CLASS=()
 while IFS=$'\t' read -r mig cls detail; do
-  [ "$cls" = "FULLY VERIFIED" ] || {
-    echo "ERROR: migration $mig is $cls (expected FULLY VERIFIED)" >&2
-    not_verified=$((not_verified + 1))
-  }
+  [ -n "${mig:-}" ] || continue
+  CLASS["$mig"]="$cls"
 done < "$REPORT"
-if [ "$not_verified" -gt 0 ]; then
-  echo "ERROR: $not_verified migration(s) are not fully verified; refusing to create/modify a partial baseline" >&2
-  exit 1
+
+not_verified=0
+PREFIX_COUNT="${#MIGRATIONS[@]}"
+if [ "$MODE" != "gate-prefix" ]; then
+  for n in "${MIGRATIONS[@]}"; do
+    cls="${CLASS[$n]:-MISSING}"
+    if [ "$cls" != "FULLY VERIFIED" ]; then
+      echo "ERROR: migration $n is $cls (expected FULLY VERIFIED)" >&2
+      not_verified=$((not_verified + 1))
+    fi
+  done
+  if [ "$not_verified" -gt 0 ]; then
+    echo "ERROR: $not_verified migration(s) are not fully verified; refusing to create/modify a partial baseline" >&2
+    exit 1
+  fi
+else
+  PREFIX_COUNT=0
+  pending=0
+  for n in "${MIGRATIONS[@]}"; do
+    cls="${CLASS[$n]:-MISSING}"
+    if [ "$pending" -eq 0 ] && [ "$cls" = "FULLY VERIFIED" ]; then
+      PREFIX_COUNT=$((PREFIX_COUNT + 1))
+      continue
+    fi
+    pending=1
+    case "$cls" in
+      "FULLY VERIFIED")
+        echo "ERROR: migration $n is FULLY VERIFIED after a pending migration; reconcile the baseline before applying" >&2
+        exit 1
+        ;;
+      CONFLICT|"CONDITIONALLY BLOCKED")
+        echo "ERROR: pending migration $n is $cls; refusing to apply migrations over a conflict" >&2
+        exit 1
+        ;;
+    esac
+  done
 fi
 
 # --- Exact checksums from repository files --------------------------------
 declare -A SUM=()
-for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+for n in "${MIGRATIONS[@]}"; do
   comp=( "$MIGDIR"/${n}_*.sql )
   file="${comp[0]}"
   sum="$(sha256sum "$file" | cut -d' ' -f1)"
@@ -93,7 +134,7 @@ if [ "$MODE" = "apply" ]; then
     checksum CHAR(64) NOT NULL,
     applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
   ) ENGINE=InnoDB"
-  for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+  for n in "${MIGRATIONS[@]}"; do
     comp=( "$MIGDIR"/${n}_*.sql )
     file="$(basename "${comp[0]}")"
     existing="$(mysql_cmd -e "SELECT checksum FROM schema_migrations WHERE filename=$(sqlq "$file");" 2>/dev/null || true)"
@@ -110,18 +151,22 @@ if [ "$MODE" = "apply" ]; then
   done
 fi
 
-# --- Gate: complete, unique, checksum-correct baseline ---------------------
+# --- Gate: complete prefix, unique, checksum-correct baseline --------------
 exists="$(mysql_cmd -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='schema_migrations';" 2>/dev/null)"
 if [ "$exists" != "1" ]; then
   echo "ERROR: schema_migrations does not exist" >&2
   exit 1
 fi
 count="$(mysql_cmd -e "SELECT COUNT(*) FROM schema_migrations;" 2>/dev/null)"
-if [ "$count" != "17" ]; then
-  echo "ERROR: expected 17 baseline rows, found $count" >&2
+if [ "$count" != "$PREFIX_COUNT" ]; then
+  echo "ERROR: expected $PREFIX_COUNT baseline rows, found $count" >&2
   exit 1
 fi
-for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+i=0
+for n in "${MIGRATIONS[@]}"; do
+  if [ "$i" -ge "$PREFIX_COUNT" ]; then
+    break
+  fi
   comp=( "$MIGDIR"/${n}_*.sql )
   file="$(basename "${comp[0]}")"
   rows="$(mysql_cmd -e "SELECT COUNT(*) FROM schema_migrations WHERE filename=$(sqlq "$file");" 2>/dev/null)"
@@ -134,6 +179,7 @@ for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
     echo "ERROR: checksum mismatch for $file; STOP" >&2
     exit 1
   fi
+  i=$((i + 1))
 done
 
-echo ":: baseline gate passed: 17 rows, checksums match repository files"
+echo ":: baseline gate passed: $PREFIX_COUNT rows, checksums match repository files"

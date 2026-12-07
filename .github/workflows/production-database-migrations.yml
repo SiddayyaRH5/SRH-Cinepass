@@ -2,12 +2,16 @@
 #
 # This workflow is MANUAL ONLY (workflow_dispatch). It never runs on push or on a
 # schedule. It reuses the existing backend/scripts/run-migrations.sh and the
-# repository migration files 000-016 unchanged.
+# repository migration files 000-017 unchanged.
 #
 # It is split into two operations:
 #   1. preflight  - read-only inspection (always runs).
 #   2. migrate    - production migration execution (only when mode=execute,
 #                   and only after the protected environment is approved).
+#                   Before applying, the applied baseline must be a contiguous,
+#                   checksum-correct prefix and the pending suffix must have no
+#                   conflicts. After applying, every migration and history row
+#                   must be complete or the job fails.
 #
 # Read-only checks use backend/scripts/production-db-checks.sh with
 # --protocol=TCP --ssl-mode=REQUIRED and a mode-0600 credentials file.
@@ -176,16 +180,20 @@ jobs:
             exit 1
           fi
 
-      - name: Enforce complete truthful baseline (read-only)
+      - name: Enforce truthful applied baseline and no conflicts (read-only)
         env:
           PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
           PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
           PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          # Refuses to proceed unless every object is verified AND the
-          # baseline has 17 checksum-correct rows. No partial baseline can
-          # reach a runner execution.
+          # Pre-apply gate. The applied baseline must be a contiguous prefix
+          # of FULLY VERIFIED, checksum-correct migrations. The pending suffix
+          # (for example 017) may be absent or partially present, but a
+          # CONFLICT or CONDITIONALLY BLOCKED object is rejected, and a
+          # migration that is FULLY VERIFIED without a history row is refused
+          # so it can be reconciled instead of re-executed. This avoids the
+          # circular "all 18 must be verified before 017 can be applied" gate.
           docker run --rm -i \
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
@@ -194,9 +202,9 @@ jobs:
           set -euo pipefail
           bash /app/backend/scripts/verify-schema-objects.sh \
             /app/backend/database/migration-validation/object-manifest.tsv \
-            /tmp/object-report.tsv /tmp/missing-objects.sql gate-complete
+            /tmp/object-report.tsv /tmp/missing-objects.sql gate-repair
           bash /app/backend/scripts/reconcile-baseline.sh \
-            /tmp/object-report.tsv /app/backend/database/migrations gate
+            /tmp/object-report.tsv /app/backend/database/migrations gate-prefix
           SCRIPT
 
       - name: Re-check duplicate blockers (fail closed)
@@ -225,7 +233,31 @@ jobs:
             mysql:8.4 \
             bash /app/backend/scripts/run-migrations.sh
 
+      - name: Verify complete schema and baseline after migration (read-only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Post-apply gate. The job is not successful unless every migration
+          # effect (including 017) is present AND schema_migrations now holds
+          # all 18 checksum-correct rows. A partial application therefore fails
+          # the run instead of silently reaching a backend deploy.
+          docker run --rm -i \
+            -v "${{ github.workspace }}/backend:/app/backend:ro" \
+            -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
+            mysql:8.4 \
+            bash -s <<'SCRIPT'
+          set -euo pipefail
+          bash /app/backend/scripts/verify-schema-objects.sh \
+            /app/backend/database/migration-validation/object-manifest.tsv \
+            /tmp/object-report.tsv /tmp/missing-objects.sql gate-complete
+          bash /app/backend/scripts/reconcile-baseline.sh \
+            /tmp/object-report.tsv /app/backend/database/migrations gate
+          SCRIPT
+
       - name: Note
         run: |
-          echo "Migration job finished. Verify schema, history and health before any backend deploy."
+          echo "Migration job finished and all 18 migrations verified."
           echo "Do not deploy the Render backend until separately approved."

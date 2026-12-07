@@ -129,9 +129,10 @@ class Phase33AInfrastructureTests {
     }
 
     @Test
-    void renderConfigsKeepExpectedNamesAndHaveNoUnsupportedOrderingFields() throws IOException {
+    void renderConfigsEnforceSchemaBeforeWebStartup() throws IOException {
         String job = read("..", "render-migration.yaml");
         String web = read("..", "render.yaml");
+        String gate = read("scripts", "verify-deployment-schema.sh");
 
         assertThat(job)
                 .contains("type: job")
@@ -141,6 +142,7 @@ class Phase33AInfrastructureTests {
                 .contains("MIGRATION_DB_USER")
                 .contains("MIGRATION_DB_PASSWORD")
                 .doesNotContain("dependsOn")
+                // Jobs use startCommand; preDeployCommand is a web-service field.
                 .doesNotContain("preDeployCommand");
 
         assertThat(web)
@@ -149,8 +151,22 @@ class Phase33AInfrastructureTests {
                 .contains("DB_URL")
                 .contains("DB_USERNAME")
                 .contains("DB_PASSWORD")
-                .doesNotContain("dependsOn")
-                .doesNotContain("preDeployCommand");
+                .contains("preDeployCommand: bash ./scripts/verify-deployment-schema.sh")
+                .doesNotContain("dependsOn");
+
+        // The pre-deploy gate must prove the complete schema and baseline, and
+        // must never execute migrations or DDL from application startup.
+        assertThat(gate)
+                .contains("gate-complete")
+                .contains("reconcile-baseline.sh")
+                .contains(" gate")
+                .doesNotContain("run-migrations.sh", "ALTER TABLE", "CREATE TABLE", "INSERT INTO");
+
+        // The scripts require --ssl-mode=REQUIRED, which the MariaDB client
+        // shipped as Ubuntu's default-mysql-client does not understand.
+        assertThat(read("Dockerfile"))
+                .contains("apt-get install -y --no-install-recommends mysql-client-8.0")
+                .doesNotContain("apt-get install -y --no-install-recommends default-mysql-client");
     }
 
     @Test

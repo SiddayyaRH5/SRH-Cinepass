@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Object-level schema reconciliation for SRH CinePass migrations 000-016.
+# Object-level schema reconciliation for SRH CinePass migrations 000-017.
 #
 # READ-ONLY against production. Generates:
 #   1. a per-migration report with one of five statuses:
@@ -16,7 +16,12 @@
 # Modes:
 #   report        (default) write report + repair SQL, always exit 0
 #   gate-repair   additionally fail if any CONFLICT or CONDITIONALLY BLOCKED
-#   gate-complete additionally fail unless all 17 migrations are FULLY VERIFIED
+#   gate-complete additionally fail unless all 18 migrations are FULLY VERIFIED
+#
+# Manifest kinds beginning with "final-" (final-column / final-fk) assert a
+# shape produced by a migration that changes an object created earlier. They
+# are ignored by report/gate-repair because the old shape is expected before
+# the migration runs, and are enforced only by gate-complete after it.
 #
 # Credentials: PROD_DB_URL / PROD_DB_USER / PROD_DB_PASSWORD (never printed).
 # All MySQL calls use --protocol=TCP --ssl-mode=REQUIRED and a mode-0600
@@ -117,7 +122,7 @@ ddl_requires() {
   local ddl="$1" kind="$2" f1="$3" f2="$4" f3="$5" f4="$6" out=""
   local token
   case "$kind" in
-    column)
+    column|final-column)
       [[ "$ddl" == *"$f1"* ]] && out="${out}type "
       [ "$f2" = "NO" ] && [[ "$ddl" == *"NOT NULL"* ]] && out="${out}nullability "
       [ "$f3" != "-" ] && [[ "$ddl" == *"$f3"* ]] && out="${out}default "
@@ -129,13 +134,13 @@ ddl_requires() {
     index|unique|pk)
       [[ "$ddl" == *"${f1// /}"* ]] && out="${out}columns "
       ;;
-    fk)
+    fk|final-fk)
       local lc
       lc="$(fk_local_cols "$ddl")"
       [[ "$ddl" == *"$f1"* ]] && out="${out}referenced_table "
       [ -n "$lc" ] && [[ "$ddl" == *"FOREIGN KEY ($lc)"* ]] && out="${out}local_columns "
-      [[ "$ddl" == *"ON UPDATE $f3"* ]] && out="${out}on_update "
-      [[ "$ddl" == *"ON DELETE $f4"* ]] && out="${out}on_delete "
+      [ "$f3" != "-" ] && [[ "$ddl" == *"ON UPDATE $f3"* ]] && out="${out}on_update "
+      [ "$f4" != "-" ] && [[ "$ddl" == *"ON DELETE $f4"* ]] && out="${out}on_delete "
       ;;
   esac
   [ -n "$out" ] && printf '%s' "${out% }" || printf 'none'
@@ -143,6 +148,13 @@ ddl_requires() {
 
 while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
   case "$mig" in ''|'#'*) continue ;; esac
+  # "final-*" rows assert the shape produced by a migration whose objects
+  # already exist with an earlier shape. They must not be evaluated by the
+  # pre-apply gate (before the migration runs they are expected to differ), but
+  # gate-complete must enforce them after all migrations are applied.
+  if [[ "$kind" == final-* && "$MODE" != "gate-complete" ]]; then
+    continue
+  fi
   printf -v M "'%s'" "${mig//\'/\'\'}"
   printf -v T "'%s'" "${tbl//\'/\'\'}"
   printf -v N "'%s'" "${name//\'/\'\'}"
@@ -167,8 +179,16 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS" \
         " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND CONSTRAINT_TYPE='PRIMARY KEY';" >> "$SQLFILE"
       ;;
-    column)
-      printf -v nullable "'%s'" "$f2"
+    column|final-column)
+      # A manifest nullability of "-" means the attribute is legitimately
+      # changed by a later migration (for example 017 makes bookings.show_id
+      # nullable). The SQL shape is still verified here; the later migration
+      # must carry an explicit row that enforces the final nullability.
+      nullcond=""
+      if [ "$f2" != "-" ]; then
+        printf -v nullable "'%s'" "$f2"
+        nullcond=" AND MAX(IS_NULLABLE)=$nullable"
+      fi
       # A manifest default of "-" means "no default requirement" (the legacy
       # migration default may legitimately differ from production). Only an
       # explicitly recorded default is enforced.
@@ -195,9 +215,9 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
           enum_cond="$enum_cond AND JSON_CONTAINS($json_expr,$jv)"
         done
         printf '%s\n' \
-          "SELECT $M,'column',$T,$N," \
+          "SELECT $M,'$kind',$T,$N," \
           " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
-          "      WHEN MAX(IS_NULLABLE)=$nullable AND $enum_cond$defcond" \
+          "      WHEN 1=1$nullcond AND $enum_cond$defcond" \
           "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
           " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
       else
@@ -205,9 +225,9 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         [ "$dtype" = "boolean" ] && dtype="tinyint"
         printf -v dtype "'%s'" "$dtype"
         printf '%s\n' \
-          "SELECT $M,'column',$T,$N," \
+          "SELECT $M,'$kind',$T,$N," \
           " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
-          "      WHEN MAX(DATA_TYPE)=$dtype AND MAX(IS_NULLABLE)=$nullable$defcond" \
+          "      WHEN MAX(DATA_TYPE)=$dtype$nullcond$defcond" \
           "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.COLUMNS" \
           " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND COLUMN_NAME=$N;" >> "$SQLFILE"
       fi
@@ -226,7 +246,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         "      THEN 'OK' ELSE 'CONFLICT' END,'' FROM INFORMATION_SCHEMA.STATISTICS" \
         " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=$T AND INDEX_NAME=$N;" >> "$SQLFILE"
       ;;
-    fk)
+    fk|final-fk)
       # Manifest FK fields: f1=referenced table, f2=referenced column(s),
       # f3=ON UPDATE rule, f4=ON DELETE rule. The local FK column(s) are taken
       # from the repair DDL. Verify BOTH sides so the check is not weakened.
@@ -239,10 +259,21 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         exit 1
       fi
       printf -v lcols "'%s'" "$lcols"
-      printf -v ou "'%s'" "$f3"
-      printf -v od "'%s'" "$f4"
+      # "-" here means a later migration changes the rule (017 re-creates
+      # fk_core_bookings_show with ON DELETE SET NULL). The FK identity and its
+      # referenced/local columns are still verified; the final rule is enforced
+      # by the later migration's explicit manifest row.
+      rulecond=""
+      if [ "$f3" != "-" ]; then
+        printf -v ou "'%s'" "$f3"
+        rulecond="$rulecond AND MAX(rc.UPDATE_RULE)=$ou"
+      fi
+      if [ "$f4" != "-" ]; then
+        printf -v od "'%s'" "$f4"
+        rulecond="$rulecond AND MAX(rc.DELETE_RULE)=$od"
+      fi
       printf '%s\n' \
-        "SELECT $M,'fk',$T,$N," \
+        "SELECT $M,'$kind',$T,$N," \
         " CASE WHEN COUNT(*)=0 THEN 'MISSING'" \
         "      WHEN MAX(k.REFERENCED_TABLE_NAME)=$ref AND" \
         "           (SELECT REPLACE(GROUP_CONCAT(k2.REFERENCED_COLUMN_NAME ORDER BY k2.ORDINAL_POSITION SEPARATOR ','),' ','')" \
@@ -250,8 +281,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
         "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$rcols AND" \
         "           (SELECT REPLACE(GROUP_CONCAT(k2.COLUMN_NAME ORDER BY k2.ORDINAL_POSITION SEPARATOR ','),' ','')" \
         "            FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k2" \
-        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$lcols AND" \
-        "           MAX(rc.UPDATE_RULE)=$ou AND MAX(rc.DELETE_RULE)=$od" \
+        "            WHERE k2.TABLE_SCHEMA=DATABASE() AND k2.TABLE_NAME=$T AND k2.CONSTRAINT_NAME=$N)=$lcols$rulecond" \
         "      THEN 'OK' ELSE 'CONFLICT' END,''" \
         " FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k" \
         " JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS rc" \
@@ -371,7 +401,7 @@ done < "$MANIFEST"
   echo "SET @dbname = DATABASE();"
 } >> "$REPAIR"
 
-for mig in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+for mig in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017; do
   ok=${OKCNT[$mig]:-0}; miss=${MISSCNT[$mig]:-0}
   conf=${CONFCNT[$mig]:-0}; cond=${CONDBLK[$mig]:-0}
   if [ "$conf" -gt 0 ]; then
@@ -402,7 +432,7 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
     table)
       echo "$ddl" >> "$REPAIR"
       ;;
-    column)
+    column|final-column)
       cat >> "$REPAIR" <<SQL
 SET @c=(SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=@dbname AND TABLE_NAME=$T AND COLUMN_NAME=$N);
 SET @s=IF(@c>0,'SELECT 1','$D');
@@ -423,7 +453,7 @@ SET @s=IF(@c>0,'SELECT 1','$D');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 SQL
       ;;
-    fk)
+    fk|final-fk)
       cat >> "$REPAIR" <<SQL
 SET @c=(SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=@dbname AND TABLE_NAME=$T AND CONSTRAINT_NAME=$N);
 SET @s=IF(@c>0,'SELECT 1','$D');
@@ -468,7 +498,7 @@ enum_set_equal() {
 expect_def() {
   local kind="$1" f1="$2" f2="$3" f3="$4" f4="$5" ddl="${6:-}" nu
   case "$kind" in
-    column)
+    column|final-column)
       if [ "$f1" = "enum" ]; then
         printf 'type=enum(%s)|null=%s|default=%s' "${f4// /}" "$f2" "$f3"
       else
@@ -477,7 +507,7 @@ expect_def() {
       ;;
     table)  printf 'engine=%s|collation=%s' "$f1" "$f3" ;;
     index|unique) nu=1; [ "$kind" = "unique" ] && nu=0; printf 'columns=%s|non_unique=%s' "${f1// /}" "$nu" ;;
-    fk) printf 'ref=%s|cols=%s|local=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$(fk_local_cols "$ddl")" "$f3" "$f4" ;;
+    fk|final-fk) printf 'ref=%s|cols=%s|local=%s|on_update=%s|on_delete=%s' "$f1" "${f2// /}" "$(fk_local_cols "$ddl")" "$f3" "$f4" ;;
     pk) printf 'columns=%s' "${f1// /}" ;;
   esac
 }
@@ -493,7 +523,7 @@ norm_default() {
 mismatch_flags() {
   local kind="$1" exp="$2" act="$3" flags="" e1 e2 e3 e4 a1 a2 a3 a4
   case "$kind" in
-    column)
+    column|final-column)
       IFS='|' read -r e1 e2 e3 <<< "$exp"
       IFS='|' read -r a1 a2 a3 <<< "$act"
       e3raw="${e3#default=}"
@@ -502,7 +532,7 @@ mismatch_flags() {
         type=enum\(*) enum_set_equal "${e1#type=}" "$a1" || flags="${flags}type " ;;
         *) [ "$e1" = "type=${a1%%(*}" ] || flags="${flags}type " ;;
       esac
-      [ "$e2" = "null=$a2" ] || flags="${flags}nullability "
+      [ "$e2" = "null=-" ] || [ "$e2" = "null=$a2" ] || flags="${flags}nullability "
       # "-" means no default requirement, so a differing production default is
       # not a conflict.
       [ "$e3raw" = "-" ] || [ "$e3" = "$a3" ] || flags="${flags}default "
@@ -519,14 +549,14 @@ mismatch_flags() {
       [ "$e1" = "columns=$a1" ] || flags="${flags}column_order "
       [ "$e2" = "non_unique=$a2" ] || flags="${flags}uniqueness "
       ;;
-    fk)
+    fk|final-fk)
       IFS='|' read -r e1 e2 e3 e4 e5 <<< "$exp"
       IFS='|' read -r a1 a2 a3 a4 a5 <<< "$act"
       [ "$e1" = "ref=$a1" ] || flags="${flags}referenced_table "
       [ "$e2" = "cols=$a2" ] || flags="${flags}referenced_columns "
       [ "$e3" = "local=$a3" ] || flags="${flags}local_columns "
-      [ "$e4" = "on_update=$a4" ] || flags="${flags}on_update "
-      [ "$e5" = "on_delete=$a5" ] || flags="${flags}on_delete "
+      [ "$e4" = "on_update=-" ] || [ "$e4" = "on_update=$a4" ] || flags="${flags}on_update "
+      [ "$e5" = "on_delete=-" ] || [ "$e5" = "on_delete=$a5" ] || flags="${flags}on_delete "
       ;;
     pk)
       [ "$exp" = "columns=$act" ] || flags="${flags}columns "
@@ -540,7 +570,12 @@ while IFS=$'\t' read -r mig kind tbl name f1 f2 f3 f4 blocker ddl; do
   case "$mig" in ''|'#'*) continue ;; esac
   ckey="$mig|$kind|$tbl|$name"
   [ -n "${CONFLICTOBJ[$ckey]:-}" ] || continue
-  lookup="$kind"; [ "$kind" = "unique" ] && lookup="index"
+  lookup="$kind"
+  case "$lookup" in
+    unique) lookup="index" ;;
+    final-column) lookup="column" ;;
+    final-fk) lookup="fk" ;;
+  esac
   exp="$(expect_def "$kind" "$f1" "$f2" "$f3" "$f4" "$ddl")"
   act="${ACTUAL[$tbl|$lookup|$name]:-<not captured>}"
   mm="$(mismatch_flags "$kind" "$exp" "$act")"

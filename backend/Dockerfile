@@ -22,9 +22,12 @@ RUN mvn -B -s /root/.m2/settings.xml clean package -DskipTests
 # Runtime stage: slim Java 21 runtime image.
 FROM eclipse-temurin:21-jre
 
-# mysql client is required by scripts/run-migrations.sh in the migration job.
+# MySQL client binaries are required by the migration runner and the read-only
+# pre-deploy schema gate. Install the genuine MySQL client: Ubuntu's
+# default-mysql-client is MariaDB, whose client rejects the --ssl-mode=REQUIRED
+# option these scripts use and would abort every protected deploy.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends default-mysql-client \
+    && apt-get install -y --no-install-recommends mysql-client-8.0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

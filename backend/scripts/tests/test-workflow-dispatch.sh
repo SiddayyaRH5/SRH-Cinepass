@@ -36,6 +36,15 @@ job_block() {
   ' "$WF"
 }
 
+# Print a step block by exact step name from an arbitrary workflow file.
+step_block() {
+  awk -v step="$2" '
+    $0 == "      - name: " step { inblock = 1 }
+    inblock { print }
+    inblock && /^      - name: / && $0 != "      - name: " step { exit }
+  ' "$1"
+}
+
 job_if() {
   # Capture the block first. Piping job_block directly into an awk that exits
   # early lets the writer receive SIGPIPE, which `set -o pipefail` turns into
@@ -364,7 +373,7 @@ else
   fail "baseline reconciliation input gate missing"
 fi
 if grep -qF 'gate-complete' <<< "$BL_BLOCK"; then
-  pass "baseline requires all 17 migrations FULLY VERIFIED"
+  pass "baseline requires all 18 migrations FULLY VERIFIED"
 else
   fail "baseline does not require gate-complete"
 fi
@@ -378,6 +387,73 @@ if grep -qF 'run-migrations.sh' <<< "$BL_BLOCK"; then
   fail "baseline re-executes migrations"
 else
   pass "baseline does not re-execute migration files"
+fi
+
+echo "===== 7. migration workflow applies pending migrations safely ====="
+WF_MIG="$ROOT/.github/workflows/production-database-migrations.yml"
+if [ -f "$WF_MIG" ]; then pass "migration workflow exists"; else fail "migration workflow missing"; fi
+PRE_BLOCK="$(step_block "$WF_MIG" 'Enforce truthful applied baseline and no conflicts (read-only)')"
+RUN_BLOCK="$(step_block "$WF_MIG" 'Execute migrations via existing runner (Dockerized MySQL 8.4 client)')"
+POST_BLOCK="$(step_block "$WF_MIG" 'Verify complete schema and baseline after migration (read-only)')"
+if [ -n "$PRE_BLOCK" ]; then pass "pre-apply gate step exists"; else fail "pre-apply gate step missing"; fi
+if grep -qF 'gate-prefix' <<< "$PRE_BLOCK"; then
+  pass "pre-apply gate accepts a truthful pending migration prefix"
+else
+  fail "pre-apply gate does not use gate-prefix"
+fi
+if grep -qF 'gate-repair' <<< "$PRE_BLOCK"; then
+  pass "pre-apply gate rejects conflicts"
+else
+  fail "pre-apply gate does not use gate-repair"
+fi
+if grep -qF 'gate-complete' <<< "$PRE_BLOCK"; then
+  fail "pre-apply gate still requires complete schema (circular gate)"
+else
+  pass "pre-apply gate does not require the pending migration to exist"
+fi
+if grep -qF 'run-migrations.sh' <<< "$RUN_BLOCK"; then
+  pass "migration runner step is present and separate"
+else
+  fail "migration runner step missing"
+fi
+if grep -qF 'gate-complete' <<< "$POST_BLOCK"; then
+  pass "post-apply gate requires the complete schema"
+else
+  fail "post-apply gate missing gate-complete"
+fi
+if grep -qE '/app/backend/database/migrations gate$' <<< "$POST_BLOCK"; then
+  pass "post-apply gate requires all 18 checksum-correct history rows"
+else
+  fail "post-apply complete baseline gate missing"
+fi
+PRE_LINE="$(grep -n 'name: Enforce truthful applied baseline and no conflicts' "$WF_MIG" | cut -d: -f1)"
+RUN_LINE="$(grep -n 'name: Execute migrations via existing runner' "$WF_MIG" | cut -d: -f1)"
+POST_LINE="$(grep -n 'name: Verify complete schema and baseline after migration' "$WF_MIG" | cut -d: -f1)"
+if [ -n "$PRE_LINE" ] && [ -n "$RUN_LINE" ] && [ -n "$POST_LINE" ] \
+   && [ "$PRE_LINE" -lt "$RUN_LINE" ] && [ "$RUN_LINE" -lt "$POST_LINE" ]; then
+  pass "gates run before, runner in the middle, complete verification after"
+else
+  fail "migration workflow gate ordering is wrong"
+fi
+
+echo "===== 8. Render pre-deploy gate blocks an incomplete schema ====="
+RENDER_YAML="$ROOT/render.yaml"
+GATE="$ROOT/backend/scripts/verify-deployment-schema.sh"
+if grep -qF 'preDeployCommand: bash ./scripts/verify-deployment-schema.sh' "$RENDER_YAML"; then
+  pass "Render web service runs the pre-deploy schema gate"
+else
+  fail "Render pre-deploy schema gate is not configured"
+fi
+if [ -f "$GATE" ]; then pass "pre-deploy gate script exists"; else fail "pre-deploy gate script missing"; fi
+if grep -qF 'gate-complete' "$GATE" && grep -qF 'gate' "$GATE"; then
+  pass "pre-deploy gate requires the complete schema and baseline"
+else
+  fail "pre-deploy gate does not require complete verification"
+fi
+if grep -qE 'run-migrations\.sh|reconcile-baseline\.sh.*apply|INSERT INTO|ALTER TABLE|CREATE TABLE' "$GATE"; then
+  fail "pre-deploy gate can execute DDL/DML"
+else
+  pass "pre-deploy gate is read-only"
 fi
 
 printf '\nTOTAL: %d passed, %d failed\n' "$PASSED" "$FAILED"

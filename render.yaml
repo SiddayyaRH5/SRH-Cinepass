@@ -1,6 +1,8 @@
-# Web service. Deploy/restart ONLY after the one-off migration job in
-# render-migration.yaml has completed successfully. Render does not enforce
-# this ordering automatically; it is an operator-controlled release gate.
+# Web service. Render runs the read-only pre-deploy command before starting a
+# new backend instance. The deploy is aborted unless every migration effect and
+# all 18 schema_migrations checksums are present, so a backend can never start
+# on an incomplete schema. DDL still runs only through the protected
+# production-database GitHub workflow or the one-off migration job.
 services:
   - type: web
     name: srh-cinepass
@@ -8,6 +10,7 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
+    preDeployCommand: bash ./scripts/verify-deployment-schema.sh
     envVars:
       - key: DB_URL
         sync: false

@@ -16,6 +16,7 @@ mkdir -p "$BIN"
 export FAKE_STATE="$TMP/state.json"
 export FAKE_MIGDIR="$MIGDIR"
 export FAKE_FIXTURE="$ROOT/backend/scripts/tests/fixtures/production-conflicts-21.tsv"
+export FAKE_MANIFEST="$MANIFEST"
 
 # GitHub runners provide python3 natively; provide a local shim when absent.
 if ! command -v python3 >/dev/null 2>&1; then
@@ -52,9 +53,20 @@ if fixture_path and os.path.exists(fixture_path):
 state = {}
 if state_path and os.path.exists(state_path):
     state = json.load(open(state_path))
+manifest = {}
+manifest_path = os.environ.get('FAKE_MANIFEST', '')
+if manifest_path and os.path.exists(manifest_path):
+    for line in open(manifest_path, encoding='utf-8'):
+        if not line.strip() or line.startswith('#'):
+            continue
+        p = line.rstrip('\r\n').split('\t')
+        manifest[(p[0], p[1], p[2], p[3])] = p
 if scenario.startswith('baseline') and not state:
     for f in sorted(glob.glob(os.path.join(migdir, '*.sql'))):
-        state[os.path.basename(f)] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
+        name = os.path.basename(f)
+        if scenario == 'baseline_prefix' and name.startswith('017_'):
+            continue
+        state[name] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
 
 def checksum(fn):
     for f in glob.glob(os.path.join(migdir, '*.sql')):
@@ -116,7 +128,7 @@ if scenario.startswith('baseline'):
     sys.exit(0)
 
 # ---- object verification scenarios ----
-pat = re.compile(r"SELECT\s+'(\d{3})','(\w+)','([\w]+)','([\w]+)'", re.I)
+pat = re.compile(r"SELECT\s+'(\d{3})','([\w-]+)','([\w]+)','([\w]+)'", re.I)
 for stmt in sql.split(';'):
     s = stmt.strip()
     low = s.lower()
@@ -165,6 +177,34 @@ for stmt in sql.split(';'):
             'uk_shows_movie_theatre_time', 'uk_movie_tmdb_id', 'uk_reward_redemptions_booking') else 'OK'
     elif scenario == 'empty':
         status = 'MISSING'
+    elif scenario == 'pending_017':
+        status = 'MISSING' if mig == '017' else 'OK'
+    elif scenario == 'pre_017':
+        # Production before 017: bookings.show_id / ticket_admissions.show_id
+        # are NOT NULL and fk_core_bookings_show is ON DELETE RESTRICT. The
+        # historical manifest rows must defer those attributes to 017.
+        key = (mig, kind, tbl, name)
+        row = manifest.get(key)
+        if mig == '017':
+            status = 'MISSING'
+        elif key == ('000', 'column', 'bookings', 'show_id'):
+            status = 'OK' if row and row[4] == 'bigint' and row[5] == '-' else 'CONFLICT'
+        elif key == ('012', 'column', 'ticket_admissions', 'show_id'):
+            status = 'OK' if row and row[4] == 'bigint' and row[5] == '-' else 'CONFLICT'
+        elif key == ('000', 'fk', 'bookings', 'fk_core_bookings_show'):
+            status = 'OK' if row and row[4] == 'shows' and row[5] == 'id' \
+                and row[6] == 'CASCADE' and row[7] == '-' else 'CONFLICT'
+        else:
+            status = 'OK'
+    elif scenario == 'final_bad':
+        if (mig, tbl, name) in {
+            ('017', 'bookings', 'show_id'),
+            ('017', 'ticket_admissions', 'show_id'),
+            ('017', 'bookings', 'fk_core_bookings_show'),
+        }:
+            status = 'CONFLICT'
+        else:
+            status = 'OK'
     else:
         status = 'OK'
     print('\t'.join([mig, kind, tbl, name, status, '']))
@@ -197,10 +237,10 @@ run_verify_explicit_di() {
 
 echo '===== 1. Full schema: all FULLY VERIFIED ====='
 if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
-if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 17 ]; then
-  pass 'all 17 migrations FULLY VERIFIED'
+if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 18 ]; then
+  pass 'all 18 migrations FULLY VERIFIED'
 else
-  fail 'expected 17 FULLY VERIFIED rows'
+  fail 'expected 18 FULLY VERIFIED rows'
 fi
 if [ "$(grep -c '^-- ' "$TMP/repair.sql")" -le 5 ]; then pass 'no repair DDL generated for complete schema'; else fail 'repair SQL not empty'; fi
 
@@ -238,7 +278,7 @@ if run_verify empty gate-repair "$TMP/out"; then
 else
   fail 'gate-repair rejected empty schema'
 fi
-if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 17 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
+if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 18 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
 
 echo '===== 6. Baseline gate requires complete, correct history ====='
 run_baseline() {
@@ -259,6 +299,56 @@ else
 fi
 if grep -q 'checksum mismatch' "$TMP/out"; then pass 'checksum mismatch reported precisely'; else fail 'checksum mismatch not reported'; fi
 
+echo '===== 6b. Prefix gate permits a truthful pending migration ====='
+run_verify pending_017 report "$TMP/out"
+if grep -qE '^017.*MISSING' "$TMP/report.tsv"; then pass 'pending 017 classified MISSING'; else fail 'pending 017 classification wrong'; fi
+rm -f "$FAKE_STATE"
+if run_baseline baseline_prefix gate-prefix "$TMP/out"; then pass 'prefix gate accepts applied 000-016 with pending 017'; else fail 'prefix gate rejected truthful pending baseline'; fi
+if grep -q 'baseline gate passed: 17 rows' "$TMP/out"; then pass 'prefix gate counts 17 applied rows'; else fail 'prefix gate row count wrong'; fi
+rm -f "$FAKE_STATE"
+if run_baseline baseline_prefix gate "$TMP/out"; then fail 'complete gate accepted pending 017'; else pass 'complete gate rejects pending 017'; fi
+rm -f "$FAKE_STATE"
+# A fully verified migration without a history row must not be re-executed.
+run_verify full report "$TMP/out"
+if run_baseline baseline_prefix gate-prefix "$TMP/out"; then fail 'prefix gate accepted unrecorded fully verified 017'; else pass 'prefix gate rejects unrecorded fully verified 017'; fi
+rm -f "$FAKE_STATE"
+# A history row for a migration whose effects are still missing is inconsistent.
+run_verify pending_017 report "$TMP/out"
+if run_baseline baseline_complete gate-prefix "$TMP/out"; then fail 'prefix gate accepted history row without effects'; else pass 'prefix gate rejects history row without effects'; fi
+rm -f "$FAKE_STATE"
+# All 18 fully verified and recorded passes both gates.
+run_verify full report "$TMP/out"
+if run_baseline baseline_complete gate-prefix "$TMP/out"; then pass 'prefix gate accepts complete baseline'; else fail 'prefix gate rejected complete baseline'; fi
+rm -f "$FAKE_STATE"
+
+echo '===== 6c. Pre-017 shape passes the pre-apply gate ====='
+run_verify pre_017 report "$TMP/out"
+if grep -qE '^000.*FULLY VERIFIED' "$TMP/report.tsv" && grep -qE '^012.*FULLY VERIFIED' "$TMP/report.tsv"; then
+  pass 'pre-017 shape-change objects are not conflicts'
+else
+  fail 'pre-017 shape-change objects were misclassified'
+fi
+if grep -qE '^017.*MISSING' "$TMP/report.tsv"; then
+  pass 'pre-017 report still classifies 017 as pending'
+else
+  fail 'pre-017 report did not classify 017 as pending'
+fi
+if run_verify pre_017 gate-repair "$TMP/out"; then
+  pass 'gate-repair accepts the pre-017 shape with 017 pending'
+else
+  fail 'gate-repair rejects production before 017 can run'
+fi
+run_verify pre_017 gate-complete "$TMP/out" && fail 'gate-complete accepted the pre-017 shape' || pass 'gate-complete still rejects the pre-017 shape'
+# Post-017 the same report must be fully verified, with the final shape
+# enforced by the explicit final-* rows rather than the historical rows.
+run_verify full gate-complete "$TMP/out" && pass 'post-017 final shape passes gate-complete' || fail 'post-017 final shape failed gate-complete'
+if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 18 ]; then
+  pass 'post-017 final shape is fully verified'
+else
+  fail 'post-017 final shape is not fully verified'
+fi
+run_verify final_bad gate-complete "$TMP/out" && fail 'gate-complete accepted a wrong final shape' || pass 'gate-complete enforces the final shape'
+
 echo '===== 7. Baseline apply is truthful and refuses partial verification ====='
 run_verify missing_1012 report "$TMP/out"
 rm -f "$FAKE_STATE"
@@ -272,10 +362,10 @@ if grep -q 'sha256sum' "$BASELINE"; then pass 'apply uses actual file checksums'
 echo '===== 8. Manifest completeness ====='
 total="$(grep -vc '^#' "$MANIFEST")"
 if [ "$total" -ge 450 ]; then pass "manifest contains $total expected objects"; else fail "manifest too small: $total"; fi
-for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016; do
+for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017; do
   if grep -q "^$n"$'\t' "$MANIFEST"; then :; else fail "manifest missing migration $n"; fi
 done
-pass 'all 17 migrations represented in manifest'
+pass 'all 18 migrations represented in manifest'
 for k in table column pk index unique fk; do
   if cut -f2 "$MANIFEST" | grep -qx "$k"; then pass "manifest includes $k objects"; else fail "manifest missing $k objects"; fi
 done
@@ -438,7 +528,8 @@ else
   fail 'missing ARCHIVED mismatch not reported'
 fi
 
-# Manifest expectations: default-only requirements removed, strict nullability kept.
+# Manifest expectations: default-only requirements removed, strict nullability
+# kept except where a later migration explicitly changes the shape.
 for spec in '000|users|role' '000|seats|booked' '006|movie_interactions|view_count' '008|support_tickets|source' '015|support_tickets|version'; do
   mig="${spec%%|*}"; rest="${spec#*|}"; tbl="${rest%%|*}"; obj="${rest#*|}"
   if awk -F '\t' -v m="$mig" -v t="$tbl" -v o="$obj" '$1==m && $2=="column" && $3==t && $4==o && $7=="-" {found=1} END{exit !found}' "$MANIFEST"; then
@@ -455,6 +546,31 @@ for spec in '000|seats|show_id' '000|booking_seats|seat_number' '015|support_tic
     fail "nullability expectation wrong: $spec"
   fi
 done
+# Shape changes must be deferred on the historical row and enforced by 017,
+# otherwise the pre-apply gate would reject production before 017 can run.
+for spec in '000|bookings|show_id' '012|ticket_admissions|show_id'; do
+  mig="${spec%%|*}"; rest="${spec#*|}"; tbl="${rest%%|*}"; obj="${rest#*|}"
+  if awk -F '\t' -v m="$mig" -v t="$tbl" -v o="$obj" '$1==m && $2=="column" && $3==t && $4==o && $6=="-" {found=1} END{exit !found}' "$MANIFEST"; then
+    pass "pre-017 nullability deferred: $mig $tbl.$obj"
+  else
+    fail "pre-017 nullability not deferred: $mig $tbl.$obj"
+  fi
+  if awk -F '\t' -v t="$tbl" -v o="$obj" '$1=="017" && $2=="final-column" && $3==t && $4==o && $6=="YES" {found=1} END{exit !found}' "$MANIFEST"; then
+    pass "017 enforces final nullability: $tbl.$obj"
+  else
+    fail "017 does not enforce final nullability: $tbl.$obj"
+  fi
+done
+if awk -F '\t' '$1=="000" && $2=="fk" && $3=="bookings" && $4=="fk_core_bookings_show" && $8=="-" {found=1} END{exit !found}' "$MANIFEST"; then
+  pass 'pre-017 FK delete rule is deferred'
+else
+  fail 'pre-017 FK delete rule is over-constrained'
+fi
+if grep -qF $'017\tfinal-fk\tbookings\tfk_core_bookings_show\tshows\tid\tCASCADE\tSET NULL\t-' "$MANIFEST"; then
+  pass '017 enforces ON DELETE SET NULL'
+else
+  fail '017 does not enforce the final FK rule'
+fi
 if grep -qF $'000\tcolumn\tshows\tstatus\tenum\tYES\t-\tARCHIVED,CANCELLED,COMPLETED,EXPIRED,SCHEDULED' "$MANIFEST"; then
   pass 'shows.status expects exact ENUM value set including ARCHIVED'
 else
@@ -497,7 +613,7 @@ emit(not bad, 'no manifest DDL embeds SQL comments', brief(bad))
 
 bad = []
 for ln, r in rows:
-    if r[1] == 'column' and r[4] == 'enum':
+    if r[1] in ('column', 'final-column') and r[4] == 'enum':
         m = re.search(r'\bENUM\s*\(([^)]*)\)', r[9], re.I)
         if not m:
             bad.append((ln, r[2], r[3], 'no ENUM'))
@@ -509,20 +625,25 @@ for ln, r in rows:
 emit(not bad, 'every ENUM column repair DDL declares the exact expected value set', brief(bad))
 
 bad = [(ln, r[2], r[3]) for ln, r in rows
-       if r[1] == 'column' and r[4] == 'bit(1)' and not re.search(r'\bBIT\b', r[9], re.I)]
+       if r[1] in ('column', 'final-column') and r[4] == 'bit(1)' and not re.search(r'\bBIT\b', r[9], re.I)]
 emit(not bad, 'every BIT(1) column repair DDL uses BIT', brief(bad))
 
 valid_rules = {'CASCADE', 'RESTRICT', 'SET NULL', 'NO ACTION'}
 bad = []
 for ln, r in rows:
-    if r[1] != 'fk':
+    if r[1] not in ('fk', 'final-fk'):
         continue
-    if r[6] not in valid_rules or r[7] not in valid_rules:
-        bad.append((ln, r[2], r[3], 'rules=%s/%s' % (r[6], r[7])))
+    # "-" defers a rule to a later migration (for example 017 re-creates
+    # fk_core_bookings_show). A concrete rule must still match the repair DDL.
+    if r[6] != '-' and r[6] not in valid_rules:
+        bad.append((ln, r[2], r[3], 'on_update=%s' % r[6]))
         continue
-    if not re.search(r'ON\s+UPDATE\s+' + re.escape(r[6]) + r'\b', r[9], re.I):
+    if r[7] != '-' and r[7] not in valid_rules:
+        bad.append((ln, r[2], r[3], 'on_delete=%s' % r[7]))
+        continue
+    if r[6] != '-' and not re.search(r'ON\s+UPDATE\s+' + re.escape(r[6]) + r'\b', r[9], re.I):
         bad.append((ln, r[2], r[3], 'ddl on_update mismatch'))
-    if not re.search(r'ON\s+DELETE\s+' + re.escape(r[7]) + r'\b', r[9], re.I):
+    if r[7] != '-' and not re.search(r'ON\s+DELETE\s+' + re.escape(r[7]) + r'\b', r[9], re.I):
         bad.append((ln, r[2], r[3], 'ddl on_delete mismatch'))
 emit(not bad, 'every FK uses a valid MySQL rule and matches its repair DDL', brief(bad))
 
@@ -542,7 +663,7 @@ for ln, r in rows:
         continue
     table = r[2]
     for ln2, c in rows:
-        if c[1] != 'column' or c[2] != table:
+        if c[1] not in ('column', 'final-column') or c[2] != table:
             continue
         if c[4] == 'enum':
             m = re.search(r'\b' + re.escape(c[3]) + r'\s+ENUM\s*\(([^)]*)\)', r[9], re.I)
@@ -582,7 +703,7 @@ fi
 echo '===== 13. Manifest default semantics ====='
 SQLDUMP="$TMP/generated-sql.dump"
 rm -f "$SQLDUMP"
-FAKE_SQL_DUMP="$SQLDUMP" FAKE_SCENARIO=full bash "$VERIFY" "$MANIFEST" "$TMP/report.tsv" "$TMP/repair.sql" report > "$TMP/out" 2>&1 || true
+FAKE_SQL_DUMP="$SQLDUMP" FAKE_SCENARIO=full bash "$VERIFY" "$MANIFEST" "$TMP/report.tsv" "$TMP/repair.sql" gate-complete > "$TMP/out" 2>&1 || true
 default_checks="$(python3 - "$SQLDUMP" <<'PY'
 import sys
 
@@ -600,6 +721,13 @@ def find(mig, tbl, col):
             return s
     return ''
 
+def find_key(mig, kind, tbl, name):
+    key = "'%s','%s','%s','%s'" % (mig, kind, tbl, name)
+    for s in stmts:
+        if key in s:
+            return s
+    return ''
+
 def emit(ok, msg):
     print(('PASS: ' if ok else 'FAIL: ') + msg)
 
@@ -610,6 +738,19 @@ emit(bool(neg) and 'COLUMN_DEFAULT' not in neg,
      'manifest default "-" imposes no default requirement')
 emit(bool(pos) and 'COLUMN_DEFAULT' in pos,
      'an explicit manifest default is still enforced')
+
+old_col = find_key('000', 'column', 'bookings', 'show_id')
+new_col = find_key('017', 'final-column', 'bookings', 'show_id')
+old_fk = find_key('000', 'fk', 'bookings', 'fk_core_bookings_show')
+new_fk = find_key('017', 'final-fk', 'bookings', 'fk_core_bookings_show')
+emit(bool(old_col) and 'IS_NULLABLE' not in old_col,
+     'pre-017 nullability is not over-constrained')
+emit(bool(new_col) and "IS_NULLABLE)='YES'" in new_col,
+     '017 requires the final nullable column')
+emit(bool(old_fk) and 'DELETE_RULE' not in old_fk,
+     'pre-017 FK delete rule is not over-constrained')
+emit(bool(new_fk) and "DELETE_RULE)='SET NULL'" in new_fk,
+     '017 requires ON DELETE SET NULL')
 PY
 )"
 if [ -n "$default_checks" ]; then
