@@ -5,6 +5,23 @@ const API_BASE = (
 
 export const apiUrl = (path) => `${API_BASE}${path}`;
 
+/*
+ * A 401 from an authenticated endpoint means the stored token is no longer
+ * valid (expired, signed with a rotated secret, or the account changed). Keeping
+ * the stale token would make every subsequent request fail with the same
+ * "Authentication required" message, so clear it and let AuthContext/AdminRoute
+ * redirect to the login page. This never weakens server-side authorisation.
+ */
+function clearStaleSession() {
+  try {
+    localStorage.removeItem("cinepassToken");
+    localStorage.removeItem("cinepassUser");
+  } catch {
+    // Storage can be unavailable in private/embedded contexts.
+  }
+  window.dispatchEvent(new Event("cinepass-auth"));
+}
+
 export async function apiFetch(path, options = {}) {
   const token = localStorage.getItem("cinepassToken");
 
@@ -41,6 +58,15 @@ export async function apiFetch(path, options = {}) {
     : await response.text().catch(() => "");
 
   if (!response.ok) {
+    /*
+     * Do not clear a valid session when a signed-in user simply mistypes
+     * credentials on the login form. Every other authenticated endpoint that
+     * returns 401 is treated as a stale session.
+     */
+    if (response.status === 401 && token && path !== "/api/auth/login") {
+      clearStaleSession();
+    }
+
     const message =
       typeof data === "string" && data
         ? data
