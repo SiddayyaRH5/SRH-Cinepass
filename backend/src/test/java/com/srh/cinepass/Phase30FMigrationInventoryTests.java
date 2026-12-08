@@ -35,7 +35,8 @@ class Phase30FMigrationInventoryTests {
                 "014_reward_redemption_booking_unique.sql",
                 "015_support_ticket_version.sql",
                 "016_show_retention_index.sql",
-                "017_permanent_retention_snapshots.sql");
+                "017_permanent_retention_snapshots.sql",
+                "018_email_otp_verification.sql");
     }
 
     @Test

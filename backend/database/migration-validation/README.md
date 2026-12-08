@@ -22,7 +22,7 @@ later migration changes an existing attribute (for example `017` makes
 for that attribute and the later migration carries an explicit
 `final-column`/`final-fk` row that enforces the final value. Those final rows
 are ignored by `report`/`gate-repair` (the old shape is expected before the
-pending migration runs) and are enforced only by `gate-complete` after all 18
+pending migration runs) and are enforced only by `gate-complete` after all 19
 migrations are applied. This keeps the pre-apply gate usable without weakening
 post-apply verification.
 
@@ -31,7 +31,7 @@ Full safe validation procedure:
 1. Provision a disposable MySQL 8.4 instance (do **not** use Aiven).
 2. Restore a sanitised copy of the current schema/data, or build representative synthetic data.
 3. Run `preflight.sql` and confirm zero rows for all blocking queries.
-4. Apply migrations 000-017 with `backend/scripts/run-migrations.sh`.
+4. Apply migrations 000-018 with `backend/scripts/run-migrations.sh`.
 5. Re-run preflight and verify constraints via `SHOW INDEX` / `SHOW CREATE TABLE`.
 6. Start the application with `HIBERNATE_DDL_AUTO=validate`.
 7. Repeat steps 2–6 on a second fresh database to prove clean-install reproducibility.
@@ -42,7 +42,7 @@ The migration job (`render-migration.yaml`) and the web service (`render.yaml`)
 are separate Render blueprints. **The migration job must complete successfully before the new backend version is started.** As defense in depth, the web
 service's `preDeployCommand` runs
 `backend/scripts/verify-deployment-schema.sh`, a **read-only** gate that aborts
-the deploy unless every migration object exists and all 18 `schema_migrations`
+the deploy unless every migration object exists and all 19 `schema_migrations`
 rows match the repository checksums. This prevents a new backend from starting
 on an incomplete schema; DDL still runs only through the protected migration
 workflow or the one-off migration job. The exact operator sequence is:
@@ -53,7 +53,7 @@ workflow or the one-off migration job. The exact operator sequence is:
    values directly; compare only host/port/database metadata.
 2. Run the manual migration job from `render-migration.yaml`.
 3. Verify the job log ends with `All migrations applied successfully` and that
-   all 18 migrations (`000`-`017`) are recorded in `schema_migrations`.
+   all 19 migrations (`000`-`018`) are recorded in `schema_migrations`.
 4. If the job fails, **stop the release**. Do not deploy or restart the web
    service. Investigate preflight blockers or migration errors first.
 5. Only after success, deploy/restart the web service and verify

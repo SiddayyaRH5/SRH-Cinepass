@@ -16,7 +16,7 @@ Existing React/Vite frontend and Java 21/Spring Boot backend for movie discovery
 
 1. Install JDK 21.
 2. Copy `backend/.env.example` to `backend/.env` for your local environment, or export the variables in your shell.
-3. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and a `JWT_SECRET` containing at least 32 UTF-8 bytes. Set TMDB variables if using TMDB integration.
+3. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and a `JWT_SECRET` containing at least 32 UTF-8 bytes. Set TMDB variables if using TMDB integration. For registration and forgotten-password email OTP, also set `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM` (Brevo's free SMTP relay is the preferred provider); use `OTP_MAIL_ENABLED=false` only in automated tests.
 4. For payment testing, set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to **test-mode** values. Leave `APP_ENV` unset (or `development`) locally; production-only startup validation then stays off.
 5. From `backend/`, run `./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`).
 
@@ -158,6 +158,9 @@ The seat reservation lasts 10 minutes. If a genuine captured payment arrives aft
    - `RAZORPAY_KEY_ID` — live Razorpay key ID (public, but still server-side configuration)
    - `RAZORPAY_KEY_SECRET` — live Razorpay key secret; never expose it to the frontend
    - `RAZORPAY_WEBHOOK_SECRET` — the secret shown by Razorpay when the webhook is created
+   - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` — SMTP relay used only for registration and password-reset OTP emails; registration and recovery are unavailable until these are set
+   - `OTP_HASH_SECRET` — optional secret for stored OTP digests; defaults to `JWT_SECRET` and must contain at least 32 UTF-8 bytes
+   - `OTP_MAIL_ENABLED` — optional; default `true`. Only automated tests should set it to `false`
    - `TMDB_ACCESS_TOKEN` — TMDB read access token, required for the automatic movie catalogue
    - `TMDB_SYNC_KEY` — optional but required for the protected sync endpoint
    - `MOVIE_SYNC_ENABLED` — optional; default `true`, master switch for the TMDB catalogue sync
@@ -189,7 +192,7 @@ A successful response is a small JSON `200` response and does not touch MySQL. A
 
 - Real `.env` files are excluded from the deliverable.
 - Use the `.env.example` files as templates only.
-- Keep `JWT_SECRET`, database credentials, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TMDB_ACCESS_TOKEN`, and `TMDB_SYNC_KEY` in Render's environment settings, never in frontend variables or Git. `RAZORPAY_KEY_ID` is public, but it is still supplied as server-side configuration.
+- Keep `JWT_SECRET`, database credentials, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `TMDB_ACCESS_TOKEN`, `MAIL_PASSWORD`, `OTP_HASH_SECRET`, and `TMDB_SYNC_KEY` in Render's environment settings, never in frontend variables or Git. `RAZORPAY_KEY_ID` is public, but it is still supplied as server-side configuration.
 - Production startup (`APP_ENV=production`) refuses to start when `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, or `RAZORPAY_WEBHOOK_SECRET` is missing. The error names the variables and never prints their values.
 - If any real credential was committed or shared in an archive, rotate it in the provider dashboard.
 

@@ -373,7 +373,7 @@ else
   fail "baseline reconciliation input gate missing"
 fi
 if grep -qF 'gate-complete' <<< "$BL_BLOCK"; then
-  pass "baseline requires all 18 migrations FULLY VERIFIED"
+  pass "baseline requires all 19 migrations FULLY VERIFIED"
 else
   fail "baseline does not require gate-complete"
 fi
@@ -422,7 +422,7 @@ else
   fail "post-apply gate missing gate-complete"
 fi
 if grep -qE '/app/backend/database/migrations gate$' <<< "$POST_BLOCK"; then
-  pass "post-apply gate requires all 18 checksum-correct history rows"
+  pass "post-apply gate requires all 19 checksum-correct history rows"
 else
   fail "post-apply complete baseline gate missing"
 fi

@@ -4,10 +4,13 @@ import com.srh.cinepass.dto.LoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
 import com.srh.cinepass.dto.SignupRequest;
 import com.srh.cinepass.entity.User;
+import com.srh.cinepass.exception.OtpException;
 import com.srh.cinepass.repository.UserRepository;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.Locale;
 
 @Service
 public class AuthService {
@@ -25,31 +28,35 @@ public class AuthService {
         this.jwtService = jwtService;
     }
 
-    public User signup(SignupRequest request) {
+    /**
+     * Validates a public signup and hashes its password, but deliberately does
+     * not create a user. The caller must confirm the emailed OTP first.
+     */
+    public RegistrationDraft prepareRegistration(SignupRequest request) {
 
         if (request.getName() == null ||
             request.getName().isBlank()) {
-            throw new RuntimeException("Name is required");
+            throw OtpException.badRequest("Name is required");
         }
 
         if (request.getEmail() == null ||
             request.getEmail().isBlank()) {
-            throw new RuntimeException("Email is required");
+            throw OtpException.badRequest("Email is required");
         }
 
         if (request.getPassword() == null ||
             request.getPassword().length() < 6) {
-            throw new RuntimeException(
+            throw OtpException.badRequest(
                 "Password must contain at least 6 characters"
             );
         }
 
         String email = request.getEmail()
                 .trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(email)) {
-            throw new RuntimeException(
+            throw OtpException.badRequest(
                 "An account with this email already exists"
             );
         }
@@ -64,20 +71,60 @@ public class AuthService {
                 ? "THEATRE_OWNER"
                 : "USER";
 
-        User user = new User();
+        return new RegistrationDraft(
+                request.getName().trim(),
+                email,
+                role,
+                passwordEncoder.encode(request.getPassword())
+        );
+    }
 
-        user.setName(request.getName().trim());
-        user.setEmail(email);
+    /**
+     * Creates the user after the registration OTP has been verified. The role
+     * is re-normalised here so a tampered pending row can never create an
+     * administrator.
+     */
+    public User createVerifiedUser(RegistrationDraft draft) {
 
-        user.setPassword(
-            passwordEncoder.encode(
-                request.getPassword()
-            )
+        if (userRepository.existsByEmail(draft.email())) {
+            throw OtpException.conflict(
+                    "An account with this email already exists");
+        }
+
+        String role =
+            "THEATRE_OWNER".equals(draft.role())
+                ? "THEATRE_OWNER"
+                : "USER";
+
+        User user = new User(
+                draft.name(),
+                draft.email(),
+                draft.passwordHash(),
+                role
         );
 
-        user.setRole(role);
+        return userRepository.saveAndFlush(user);
+    }
 
-        return userRepository.save(user);
+    /**
+     * Issues the same 24-hour JWT shape the application has always used, now
+     * carrying the user's current session version.
+     */
+    public LoginResponse issueSession(User user) {
+
+        String token =
+            jwtService.generateToken(
+                user.getEmail(),
+                user.getTokenVersion()
+            );
+
+        return new LoginResponse(
+            token,
+            user.getId(),
+            user.getName(),
+            user.getEmail(),
+            user.getRole()
+        );
     }
 
     public LoginResponse login(LoginRequest request) {
@@ -91,7 +138,7 @@ public class AuthService {
 
         String email = request.getEmail()
                 .trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
         User user = userRepository
                 .findByEmail(email)
@@ -110,17 +157,6 @@ public class AuthService {
             );
         }
 
-        String token =
-            jwtService.generateToken(
-                user.getEmail()
-            );
-
-        return new LoginResponse(
-            token,
-            user.getId(),
-            user.getName(),
-            user.getEmail(),
-            user.getRole()
-        );
+        return issueSession(user);
     }
 }

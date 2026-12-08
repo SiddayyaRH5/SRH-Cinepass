@@ -65,7 +65,8 @@ class Phase33AInfrastructureTests {
                 "014_reward_redemption_booking_unique.sql",
                 "015_support_ticket_version.sql",
                 "016_show_retention_index.sql",
-                "017_permanent_retention_snapshots.sql");
+                "017_permanent_retention_snapshots.sql",
+                "018_email_otp_verification.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");
@@ -97,6 +98,13 @@ class Phase33AInfrastructureTests {
                 .contains("CREATE TABLE IF NOT EXISTS retired_movies")
                 .contains("ALTER TABLE bookings MODIFY COLUMN show_id BIGINT NULL")
                 .contains("ON DELETE SET NULL")
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "FOREIGN_KEY_CHECKS");
+        assertThat(read("database", "migrations", "018_email_otp_verification.sql"))
+                .contains("CREATE TABLE IF NOT EXISTS email_otp_challenges")
+                .contains("uk_email_otp_email")
+                .contains("otp_hash")
+                .contains("ALTER TABLE users ADD COLUMN token_version")
+                .contains("INFORMATION_SCHEMA.COLUMNS")
                 .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "FOREIGN_KEY_CHECKS");
     }
 

@@ -64,7 +64,8 @@ if manifest_path and os.path.exists(manifest_path):
 if scenario.startswith('baseline') and not state:
     for f in sorted(glob.glob(os.path.join(migdir, '*.sql'))):
         name = os.path.basename(f)
-        if scenario == 'baseline_prefix' and name.startswith('017_'):
+        if scenario == 'baseline_prefix' and (
+                name.startswith('017_') or name.startswith('018_')):
             continue
         state[name] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
 
@@ -178,14 +179,14 @@ for stmt in sql.split(';'):
     elif scenario == 'empty':
         status = 'MISSING'
     elif scenario == 'pending_017':
-        status = 'MISSING' if mig == '017' else 'OK'
+        status = 'MISSING' if mig in ('017', '018') else 'OK'
     elif scenario == 'pre_017':
         # Production before 017: bookings.show_id / ticket_admissions.show_id
         # are NOT NULL and fk_core_bookings_show is ON DELETE RESTRICT. The
         # historical manifest rows must defer those attributes to 017.
         key = (mig, kind, tbl, name)
         row = manifest.get(key)
-        if mig == '017':
+        if mig in ('017', '018'):
             status = 'MISSING'
         elif key == ('000', 'column', 'bookings', 'show_id'):
             status = 'OK' if row and row[4] == 'bigint' and row[5] == '-' else 'CONFLICT'
@@ -237,10 +238,10 @@ run_verify_explicit_di() {
 
 echo '===== 1. Full schema: all FULLY VERIFIED ====='
 if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
-if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 18 ]; then
-  pass 'all 18 migrations FULLY VERIFIED'
+if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 19 ]; then
+  pass 'all 19 migrations FULLY VERIFIED'
 else
-  fail 'expected 18 FULLY VERIFIED rows'
+  fail 'expected 19 FULLY VERIFIED rows'
 fi
 if [ "$(grep -c '^-- ' "$TMP/repair.sql")" -le 5 ]; then pass 'no repair DDL generated for complete schema'; else fail 'repair SQL not empty'; fi
 
@@ -278,7 +279,7 @@ if run_verify empty gate-repair "$TMP/out"; then
 else
   fail 'gate-repair rejected empty schema'
 fi
-if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 18 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
+if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 19 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
 
 echo '===== 6. Baseline gate requires complete, correct history ====='
 run_baseline() {
@@ -303,7 +304,7 @@ echo '===== 6b. Prefix gate permits a truthful pending migration ====='
 run_verify pending_017 report "$TMP/out"
 if grep -qE '^017.*MISSING' "$TMP/report.tsv"; then pass 'pending 017 classified MISSING'; else fail 'pending 017 classification wrong'; fi
 rm -f "$FAKE_STATE"
-if run_baseline baseline_prefix gate-prefix "$TMP/out"; then pass 'prefix gate accepts applied 000-016 with pending 017'; else fail 'prefix gate rejected truthful pending baseline'; fi
+if run_baseline baseline_prefix gate-prefix "$TMP/out"; then pass 'prefix gate accepts applied 000-016 with pending 017 and 018'; else fail 'prefix gate rejected truthful pending baseline'; fi
 if grep -q 'baseline gate passed: 17 rows' "$TMP/out"; then pass 'prefix gate counts 17 applied rows'; else fail 'prefix gate row count wrong'; fi
 rm -f "$FAKE_STATE"
 if run_baseline baseline_prefix gate "$TMP/out"; then fail 'complete gate accepted pending 017'; else pass 'complete gate rejects pending 017'; fi
@@ -316,7 +317,7 @@ rm -f "$FAKE_STATE"
 run_verify pending_017 report "$TMP/out"
 if run_baseline baseline_complete gate-prefix "$TMP/out"; then fail 'prefix gate accepted history row without effects'; else pass 'prefix gate rejects history row without effects'; fi
 rm -f "$FAKE_STATE"
-# All 18 fully verified and recorded passes both gates.
+# All 19 fully verified and recorded passes both gates.
 run_verify full report "$TMP/out"
 if run_baseline baseline_complete gate-prefix "$TMP/out"; then pass 'prefix gate accepts complete baseline'; else fail 'prefix gate rejected complete baseline'; fi
 rm -f "$FAKE_STATE"
@@ -342,7 +343,7 @@ run_verify pre_017 gate-complete "$TMP/out" && fail 'gate-complete accepted the 
 # Post-017 the same report must be fully verified, with the final shape
 # enforced by the explicit final-* rows rather than the historical rows.
 run_verify full gate-complete "$TMP/out" && pass 'post-017 final shape passes gate-complete' || fail 'post-017 final shape failed gate-complete'
-if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 18 ]; then
+if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 19 ]; then
   pass 'post-017 final shape is fully verified'
 else
   fail 'post-017 final shape is not fully verified'
@@ -362,10 +363,10 @@ if grep -q 'sha256sum' "$BASELINE"; then pass 'apply uses actual file checksums'
 echo '===== 8. Manifest completeness ====='
 total="$(grep -vc '^#' "$MANIFEST")"
 if [ "$total" -ge 450 ]; then pass "manifest contains $total expected objects"; else fail "manifest too small: $total"; fi
-for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017; do
+for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018; do
   if grep -q "^$n"$'\t' "$MANIFEST"; then :; else fail "manifest missing migration $n"; fi
 done
-pass 'all 18 migrations represented in manifest'
+pass 'all 19 migrations represented in manifest'
 for k in table column pk index unique fk; do
   if cut -f2 "$MANIFEST" | grep -qx "$k"; then pass "manifest includes $k objects"; else fail "manifest missing $k objects"; fi
 done

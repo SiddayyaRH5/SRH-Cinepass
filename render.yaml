@@ -1,6 +1,6 @@
 # Web service. Render runs the read-only pre-deploy command before starting a
 # new backend instance. The deploy is aborted unless every migration effect and
-# all 18 schema_migrations checksums are present, so a backend can never start
+# all 19 schema_migrations checksums are present, so a backend can never start
 # on an incomplete schema. DDL still runs only through the protected
 # production-database GitHub workflow or the one-off migration job.
 services:
@@ -29,6 +29,18 @@ services:
       - key: RAZORPAY_KEY_SECRET
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_PORT
+        sync: false
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: OTP_HASH_SECRET
         sync: false
       - key: TMDB_ACCESS_TOKEN
         sync: false

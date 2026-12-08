@@ -28,6 +28,14 @@ public class User {
     @Column(nullable = false)
     private String role = "USER";
 
+    /**
+     * Incremented whenever a password reset must invalidate previously issued
+     * JWTs. Tokens without a version claim are treated as version 0, so
+     * sessions created before this column existed remain valid until a reset.
+     */
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion = 0L;
+
     // Default constructor required by JPA
     public User() {
     }
@@ -86,5 +94,13 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(long tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 }

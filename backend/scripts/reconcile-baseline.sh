@@ -16,7 +16,7 @@
 #                prefix of FULLY VERIFIED, checksum-correct rows and the pending
 #                suffix contains no CONFLICT or CONDITIONALLY BLOCKED object.
 #                This is the safe gate to run BEFORE applying pending migrations.
-#   apply        insert rows; refuses unless ALL 18 migrations are FULLY VERIFIED
+#   apply        insert rows; refuses unless ALL 19 migrations are FULLY VERIFIED
 #
 set -euo pipefail
 
@@ -31,7 +31,7 @@ MODE="${3:-gate}"
 case "$MODE" in gate|gate-prefix|apply) ;; *) usage; exit 2 ;; esac
 [ -f "$REPORT" ] || { echo "ERROR: verification report not found: $REPORT" >&2; exit 1; }
 [ -d "$MIGDIR" ] || { echo "ERROR: migrations directory not found: $MIGDIR" >&2; exit 1; }
-MIGRATIONS=(000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017)
+MIGRATIONS=(000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018)
 for n in "${MIGRATIONS[@]}"; do
   comp=( "$MIGDIR"/${n}_*.sql )
   [ -f "${comp[0]}" ] || { echo "ERROR: missing migration file for $n" >&2; exit 1; }

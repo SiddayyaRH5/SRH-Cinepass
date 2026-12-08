@@ -119,13 +119,22 @@ export default function Login() {
         </div>
 
         <div>
-          <label
-            htmlFor="login-password"
-            className="mb-2.5 flex items-center gap-2 text-xs font-medium text-white/55"
-          >
-            <Lock size={15} className="text-cyan-300" />
-            Password
-          </label>
+          <div className="mb-2.5 flex items-center justify-between gap-3">
+            <label
+              htmlFor="login-password"
+              className="flex items-center gap-2 text-xs font-medium text-white/55"
+            >
+              <Lock size={15} className="text-cyan-300" />
+              Password
+            </label>
+
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-cyan-300 transition hover:text-cyan-200"
+            >
+              Forgot password?
+            </Link>
+          </div>
 
           <div className="relative">
             <input

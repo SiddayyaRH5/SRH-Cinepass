@@ -509,7 +509,7 @@ jobs:
             echo "Confirmation input must be REPAIR for repair mode." >&2
             exit 1
           fi
-          # Baseline is reconciled AFTER repair, once all 18 migrations are
+          # Baseline is reconciled AFTER repair, once all 19 migrations are
           # fully verified. Requiring it here would create a circular gate.
           if [ "${{ github.event.inputs.baseline_reconciled }}" != "false" ]; then
             echo "baseline_reconciled must be false during repair; reconcile only after verification." >&2
@@ -702,7 +702,7 @@ jobs:
           bash /app/backend/scripts/verify-schema-objects.sh \
             /app/backend/database/migration-validation/object-manifest.tsv \
             /tmp/object-report.tsv /tmp/missing-objects.sql gate-complete
-          # apply refuses unless the same report is FULLY VERIFIED for all 18.
+          # apply refuses unless the same report is FULLY VERIFIED for all 19.
           # It inserts only missing rows, with the exact repository SHA-256 and
           # the insertion timestamp; existing checksums are verified, never
           # updated, and no migration file is re-executed.

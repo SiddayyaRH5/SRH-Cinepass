@@ -72,7 +72,8 @@ public class JwtAuthenticationFilter
                 if (user != null &&
                         jwtService.isTokenValid(
                                 token,
-                                user.getEmail())) {
+                                user.getEmail(),
+                                user.getTokenVersion())) {
 
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             user,

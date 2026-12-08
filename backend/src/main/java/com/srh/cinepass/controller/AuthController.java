@@ -2,7 +2,6 @@ package com.srh.cinepass.controller;
 
 import com.srh.cinepass.dto.LoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
-import com.srh.cinepass.dto.SignupRequest;
 import com.srh.cinepass.entity.User;
 import com.srh.cinepass.exception.RateLimitExceededException;
 import com.srh.cinepass.service.ActionRateLimiter;
@@ -25,40 +24,6 @@ public class AuthController {
     public AuthController(AuthService authService, ActionRateLimiter rateLimiter) {
         this.authService = authService;
         this.rateLimiter = rateLimiter;
-    }
-
-    // ============================
-    // NORMAL SIGNUP
-    // ============================
-
-    @PostMapping("/signup")
-    public ResponseEntity<?> signup(
-            @RequestBody SignupRequest request,
-            HttpServletRequest httpRequest) {
-
-        rateLimiter.checkSignup(remoteAddress(httpRequest));
-
-        try {
-
-            User user = authService.signup(request);
-
-            // Do NOT return password/hash to frontend
-            return ResponseEntity.ok(
-                    new LoginResponse(
-                            null,
-                            user.getId(),
-                            user.getName(),
-                            user.getEmail(),
-                            user.getRole()
-                    )
-            );
-
-        } catch (Exception e) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(e.getMessage());
-        }
     }
 
     // ============================

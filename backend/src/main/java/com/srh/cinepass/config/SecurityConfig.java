@@ -56,7 +56,11 @@ public class SecurityConfig {
                                                                 "/api/health/live",
                                                                 "/api/health/ready",
                                                                 "/api/auth/login",
-                                                                "/api/auth/signup")
+                                                                "/api/auth/signup",
+                                                                "/api/auth/signup/verify",
+                                                                "/api/auth/signup/resend",
+                                                                "/api/auth/password-reset/request",
+                                                                "/api/auth/password-reset/verify")
                                                 .permitAll()
 
                                                 /*

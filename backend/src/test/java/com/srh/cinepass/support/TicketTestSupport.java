@@ -13,6 +13,7 @@ import com.srh.cinepass.entity.TheatreVerification;
 import com.srh.cinepass.entity.Ticket;
 import com.srh.cinepass.entity.User;
 import com.srh.cinepass.repository.BookingRepository;
+import com.srh.cinepass.repository.EmailOtpChallengeRepository;
 import com.srh.cinepass.repository.LocationRepository;
 import com.srh.cinepass.repository.MovieInteractionRepository;
 import com.srh.cinepass.repository.MovieRepository;
@@ -99,6 +100,9 @@ public abstract class TicketTestSupport {
 
     @Autowired
     protected UserRepository userRepository;
+
+    @Autowired
+    protected EmailOtpChallengeRepository emailOtpChallengeRepository;
 
     @Autowired
     protected MovieInteractionRepository movieInteractionRepository;
@@ -224,6 +228,7 @@ public abstract class TicketTestSupport {
         retainedMovieSnapshotRepository.deleteAll();
         retiredMovieRepository.deleteAll();
         movieRepository.deleteAll();
+        emailOtpChallengeRepository.deleteAll();
         userRepository.deleteAll();
 
         // Clear all caches to ensure test isolation

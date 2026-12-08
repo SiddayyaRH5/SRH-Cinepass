@@ -26,6 +26,7 @@ const Favorite = React.lazy(() => import("./pages/Favorite"));
 const Rewards = React.lazy(() => import("./pages/Rewards"));
 const Login = React.lazy(() => import("./pages/Login"));
 const Signup = React.lazy(() => import("./pages/Signup"));
+const ForgotPassword = React.lazy(() => import("./pages/ForgotPassword"));
 const Theaters = React.lazy(() => import("./pages/Theaters"));
 const TheatreShows = React.lazy(() => import("./pages/TheatreShows"));
 const OAuth2Success = React.lazy(() => import("./pages/OAuth2Success"));
@@ -218,6 +219,15 @@ function Shell() {
           element={
             <AuthLayout mode="signup">
               <Signup />
+            </AuthLayout>
+          }
+        />
+
+        <Route
+          path="/forgot-password"
+          element={
+            <AuthLayout mode="login">
+              <ForgotPassword />
             </AuthLayout>
           }
         />
