@@ -558,8 +558,11 @@ public class EmailOtpService {
 
             markSendFailed(prepared.challengeId());
 
-            log.warn("OTP mail delivery failed for purpose {}: {}",
-                    prepared.purpose(),
+            // Log with challenge ID for correlation between log entries and DB records.
+            // Never log the OTP value, recipient email address, or exception full
+            // message that may contain credentials.
+            log.warn("OTP mail delivery failed for purpose {} [challengeId={}]: {}",
+                    prepared.purpose(), prepared.challengeId(),
                     exception.getClass().getSimpleName());
         }
     }

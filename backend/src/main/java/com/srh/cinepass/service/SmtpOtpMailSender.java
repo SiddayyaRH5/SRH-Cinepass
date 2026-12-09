@@ -66,13 +66,122 @@ public class SmtpOtpMailSender implements OtpMailSender {
 
         } catch (RuntimeException exception) {
 
-            /*
-             * Never include the OTP, credentials or recipient address in the
-             * log line. The exception type is enough to diagnose transport
-             * failures during a rollout.
-             */
-            log.warn("OTP mail delivery failed for purpose {}: {}",
-                    message.purpose(), exception.getClass().getSimpleName());
+            // Traverse the complete exception cause chain to find the nested
+            // mail server exception that carries SMTP response codes. Never log
+            // credentials, OTP values, recipient addresses, or exception full
+            // messages that may contain sensitive personal information.
+            int smtpCode = 0;
+            String failureType = "delivery-failed";
+
+            Throwable current = exception;
+            while (current != null) {
+                // Check if this level of the cause chain is a mail-related
+                // exception by class name patterns from Spring/Jakarta Mail.
+                String clz = current.getClass().getSimpleName().toLowerCase();
+
+                if (clz.contains("messagingexception")
+                        || clz.contains("mailnescapeexception")
+                        || clz.contains("mailsendfailedexception")
+                        || clz.contains("mailauthenticationexception")
+                        || clz.contains("mailconnectexception")
+                        || clz.contains("mailtimoutexception")
+                        || clz.contains("mailspsiexception")) {
+
+                    // Attempt to extract SMTP response code from the exception
+                    // message, which follows the pattern: "535 5.7.8 Authentication
+                    // failed" or similar. Never log the full message for security.
+                    String msg = current.getMessage();
+                    if (msg != null) {
+                        // Extract SMTP response code (3-digit number) from the
+                        // beginning of the exception message.
+                        java.util.regex.Pattern p =
+                                java.util.regex.Pattern.compile("^\\s*(\\d{1,3})");
+                        java.util.regex.Matcher m = p.matcher(msg);
+                        if (m.find()) {
+                            try {
+                                smtpCode = Integer.parseInt(m.group(1));
+                            } catch (NumberFormatException nfe) {
+                                // Ignore, keep smtpCode = 0
+                            }
+                        }
+                    }
+
+                    // Classify based on the extracted SMTP response code.
+                    if (smtpCode == 535) {
+                        failureType = "auth-failure";
+                    } else if (smtpCode == 550) {
+                        failureType = "recipient-rejected";
+                    } else if (smtpCode == 554) {
+                        failureType = "transmission-failed";
+                    } else if (smtpCode >= 500) {
+                        failureType = "smtp-permanent";
+                    } else if (smtpCode >= 400) {
+                        failureType = "smtp-transient";
+                    } else if (smtpCode >= 300) {
+                        failureType = "smtp-positive-intermediate";
+                    } else {
+                        failureType = "smtp-response";
+                    }
+                }
+
+                // If not a recognized mail exception, also check the original
+                // exception class name for basic classification.
+                if (smtpCode == 0) {
+                    String ec = current.getClass().getSimpleName().toLowerCase();
+                    if (ec.contains("auth")) {
+                        failureType = "auth-failure";
+                        break;
+                    } else if (ec.contains("sendfailed")
+                            || ec.contains("sendfailedexception")) {
+                        failureType = "send-failed";
+                        break;
+                    } else if (ec.contains("connect")) {
+                        failureType = "connect-error";
+                        break;
+                    } else if (ec.contains("timeout")) {
+                        failureType = "timeout";
+                        break;
+                    } else if (ec.contains("tls")
+                            || ec.contains("ss")) {
+                        failureType = "tls-failure";
+                        break;
+                    }
+                }
+
+                current = current.getCause();
+            }
+
+            // If no SMTP code was found and no class-name classification
+            // matched, use the original exception's class name for logging.
+            if (smtpCode == 0) {
+                String ec = exception.getClass().getSimpleName().toLowerCase();
+                if (ec.contains("auth")) {
+                    failureType = "auth-failure";
+                } else if (ec.contains("sendfailed")
+                        || ec.contains("sendfailedexception")) {
+                    failureType = "send-failed";
+                } else if (ec.contains("connect")) {
+                    failureType = "connect-error";
+                } else if (ec.contains("timeout")) {
+                    failureType = "timeout";
+                } else if (ec.contains("tls")
+                        || ec.contains("ss")) {
+                    failureType = "tls-failure";
+                }
+            }
+
+            // Log sanitized diagnostic information — never log credentials,
+            // OTP values, recipient addresses, or exception full messages that
+            // may contain sensitive personal information. Include the SMTP
+            // response code if available, otherwise use the failure type.
+            if (smtpCode > 0) {
+                log.warn("OTP mail delivery failed for purpose {}: {} [smtp-{}]",
+                        message.purpose(), failureType,
+                        String.valueOf(smtpCode));
+            } else {
+                log.warn("OTP mail delivery failed for purpose {}: {}",
+                        message.purpose(), failureType);
+            }
 
             throw OtpException.serviceUnavailable(
                     "Verification email could not be sent");
