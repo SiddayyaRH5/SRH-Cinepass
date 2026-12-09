@@ -13,4 +13,11 @@ public interface AutomationRunRepository extends JpaRepository<AutomationRun, Lo
      * without loading the whole audit table.
      */
     List<AutomationRun> findTop50ByOrderByStartedAtDesc();
+
+    /**
+     * Backfill runs are audited in the same append-only table with their own
+     * trigger type, so the staged snapshot backfill keeps its own history
+     * without a new schema object.
+     */
+    List<AutomationRun> findByTriggerTypeOrderByStartedAtDesc(String triggerType);
 }
