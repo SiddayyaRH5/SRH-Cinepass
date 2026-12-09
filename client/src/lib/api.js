@@ -22,6 +22,15 @@ function clearStaleSession() {
   window.dispatchEvent(new Event("cinepass-auth"));
 }
 
+const PUBLIC_API_PATHS = [
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/signup/verify",
+  "/api/auth/signup/resend",
+  "/api/auth/password-reset/request",
+  "/api/auth/password-reset/verify",
+];
+
 export async function apiFetch(path, options = {}) {
   const token = localStorage.getItem("cinepassToken");
 
@@ -35,7 +44,10 @@ export async function apiFetch(path, options = {}) {
     headers.set("Content-Type", "application/json");
   }
 
-  if (token) {
+  // Attach JWT only for protected endpoints; public OTP routes must work
+  // without an existing login session so that unauthenticated users can
+  // initiate password recovery and registration.
+  if (token && !PUBLIC_API_PATHS.includes(path)) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 

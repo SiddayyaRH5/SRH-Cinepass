@@ -25,9 +25,12 @@ FROM eclipse-temurin:21-jre
 # MySQL client binaries are required by the migration runner and the read-only
 # pre-deploy schema gate. Install the genuine MySQL client: Ubuntu's
 # default-mysql-client is MariaDB, whose client rejects the --ssl-mode=REQUIRED
-# option these scripts use and would abort every protected deploy.
+# option these scripts use and would abort every protected deploy. The runtime
+# base currently resolves to Ubuntu 26.04, where the versioned mysql-client-8.0
+# package no longer exists; the versionless mysql-client package provides the
+# genuine MySQL 8.4 client these scripts require.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends mysql-client-8.0 \
+    && apt-get install -y --no-install-recommends mysql-client \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
