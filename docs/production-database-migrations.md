@@ -2,7 +2,7 @@
 
 This workflow provides a free, controlled, non-local execution path for the SRH
 CinePass production migrations, as an alternative to the paid Render Shell/Blueprint
-flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-018 unchanged.
+flow. It reuses `backend/scripts/run-migrations.sh` and migrations 000-019 unchanged.
 
 ## Workflow
 
@@ -26,12 +26,12 @@ objects exist. It therefore uses two different gates:
 1. **Before applying** — `verify-schema-objects.sh gate-repair` rejects conflicts
    and conditionally blocked indexes. `reconcile-baseline.sh gate-prefix` requires
    the applied migrations to be a contiguous, checksum-correct prefix of the
-   repository files. A pending suffix (for example 018) is allowed to be absent
+   repository files. A pending suffix (for example 019) is allowed to be absent
    or partially present. A migration whose effects are already fully present but
    whose history row is missing is refused so it is reconciled instead of being
    re-executed.
 2. **After applying** — `verify-schema-objects.sh gate-complete` and
-   `reconcile-baseline.sh gate` require all 19 migrations to be fully verified
+   `reconcile-baseline.sh gate` require all 20 migrations to be fully verified
    and recorded with the exact repository checksums. A partial application fails
    the job and must not reach a backend deploy.
 

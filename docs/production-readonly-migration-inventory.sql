@@ -33,6 +33,9 @@
 --   014 88d4f0dd5fc96647975f694836d428d6fb350f0edcf9e1e7c557db48f6ac2b1c
 --   015 522483cfee8475178a22778d00fbf1699c03392270814ad77333165edb43a184
 --   016 3ea343fae0709287ff755e3ecd0d7948af72b11966d265f5e9a7b9e946042d6f
+--   017 7f030d6b95cfb9caef550f0d4d5d29c0cf8ed1ec8ae25c2294bb48dc8d7cbf37
+--   018 c8885d82c0dea6b2d5cf2a4a08d34298a27161e44157198ca72659b3204cdc74
+--   019 d55f823436450de236dbadcd2dcdd2c7ee21367047852fe213a9a2df7af2d382
 -- ============================================================
 
 -- ============================================================
@@ -82,7 +85,10 @@ UNION ALL SELECT '012_seat_admissions.sql', (SELECT COUNT(*) FROM schema_migrati
 UNION ALL SELECT '013_reward_ledger_index.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '013_reward_ledger_index.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '013_reward_ledger_index.sql' LIMIT 1)
 UNION ALL SELECT '014_reward_redemption_booking_unique.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '014_reward_redemption_booking_unique.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '014_reward_redemption_booking_unique.sql' LIMIT 1)
 UNION ALL SELECT '015_support_ticket_version.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '015_support_ticket_version.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '015_support_ticket_version.sql' LIMIT 1)
-UNION ALL SELECT '016_show_retention_index.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '016_show_retention_index.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '016_show_retention_index.sql' LIMIT 1);
+UNION ALL SELECT '016_show_retention_index.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '016_show_retention_index.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '016_show_retention_index.sql' LIMIT 1)
+UNION ALL SELECT '017_permanent_retention_snapshots.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '017_permanent_retention_snapshots.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '017_permanent_retention_snapshots.sql' LIMIT 1)
+UNION ALL SELECT '018_email_otp_verification.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '018_email_otp_verification.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '018_email_otp_verification.sql' LIMIT 1)
+UNION ALL SELECT '019_automation_run_retention_columns_repair.sql', (SELECT COUNT(*) FROM schema_migrations WHERE filename = '019_automation_run_retention_columns_repair.sql'), (SELECT checksum FROM schema_migrations WHERE filename = '019_automation_run_retention_columns_repair.sql' LIMIT 1);
 
 -- ============================================================
 -- SECTION 2: TABLE INVENTORY
@@ -430,6 +436,36 @@ UNION ALL
 SELECT 'booking_refunds','fk_refund_cancellation_unit'
 WHERE EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_refunds')
   AND NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_refunds' AND CONSTRAINT_NAME='fk_refund_cancellation_unit');
+
+-- ============================================================
+-- SECTION 19: 017 / 019 AUTOMATION_RUN RETENTION COLUMNS
+-- ============================================================
+
+SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME = 'automation_run'
+  AND COLUMN_NAME IN ('shows_snapshotted','shows_deleted','shows_retention_skipped',
+                      'movies_snapshotted','movies_deleted','movies_retention_skipped')
+ORDER BY COLUMN_NAME;
+
+SELECT 'automation_run' AS tbl, c.name AS missing_object
+FROM (
+    SELECT 'shows_snapshotted' AS name
+    UNION ALL SELECT 'shows_deleted'
+    UNION ALL SELECT 'shows_retention_skipped'
+    UNION ALL SELECT 'movies_snapshotted'
+    UNION ALL SELECT 'movies_deleted'
+    UNION ALL SELECT 'movies_retention_skipped'
+) c
+WHERE EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'automation_run')
+  AND NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'automation_run'
+          AND COLUMN_NAME = c.name);
 
 -- ============================================================
 -- END OF READ-ONLY INVENTORY

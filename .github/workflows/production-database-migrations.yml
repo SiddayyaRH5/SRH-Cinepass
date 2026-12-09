@@ -2,7 +2,7 @@
 #
 # This workflow is MANUAL ONLY (workflow_dispatch). It never runs on push or on a
 # schedule. It reuses the existing backend/scripts/run-migrations.sh and the
-# repository migration files 000-018 unchanged.
+# repository migration files 000-019 unchanged.
 #
 # It is split into two operations:
 #   1. preflight  - read-only inspection (always runs).
@@ -189,11 +189,11 @@ jobs:
           set -euo pipefail
           # Pre-apply gate. The applied baseline must be a contiguous prefix
           # of FULLY VERIFIED, checksum-correct migrations. The pending suffix
-          # (for example 018) may be absent or partially present, but a
+          # (for example 019) may be absent or partially present, but a
           # CONFLICT or CONDITIONALLY BLOCKED object is rejected, and a
           # migration that is FULLY VERIFIED without a history row is refused
           # so it can be reconciled instead of re-executed. This avoids the
-          # circular "all 19 must be verified before 018 can be applied" gate.
+          # circular "all 20 must be verified before 019 can be applied" gate.
           docker run --rm -i \
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
             -e PROD_DB_URL -e PROD_DB_USER -e PROD_DB_PASSWORD \
@@ -241,8 +241,8 @@ jobs:
         run: |
           set -euo pipefail
           # Post-apply gate. The job is not successful unless every migration
-          # effect (including 018) is present AND schema_migrations now holds
-          # all 19 checksum-correct rows. A partial application therefore fails
+          # effect (including 019) is present AND schema_migrations now holds
+          # all 20 checksum-correct rows. A partial application therefore fails
           # the run instead of silently reaching a backend deploy.
           docker run --rm -i \
             -v "${{ github.workspace }}/backend:/app/backend:ro" \
@@ -259,5 +259,5 @@ jobs:
 
       - name: Note
         run: |
-          echo "Migration job finished and all 19 migrations verified."
+          echo "Migration job finished and all 20 migrations verified."
           echo "Do not deploy the Render backend until separately approved."

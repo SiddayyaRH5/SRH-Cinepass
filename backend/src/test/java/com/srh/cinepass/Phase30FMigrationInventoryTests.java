@@ -36,7 +36,25 @@ class Phase30FMigrationInventoryTests {
                 "015_support_ticket_version.sql",
                 "016_show_retention_index.sql",
                 "017_permanent_retention_snapshots.sql",
-                "018_email_otp_verification.sql");
+                "018_email_otp_verification.sql",
+                "019_automation_run_retention_columns_repair.sql");
+    }
+
+    @Test
+    void automationRunRetentionRepairIsAdditiveAndIdempotent() throws IOException {
+        String repair = sql("019_automation_run_retention_columns_repair.sql");
+
+        for (String column : List.of(
+                "shows_snapshotted", "shows_deleted", "shows_retention_skipped",
+                "movies_snapshotted", "movies_deleted", "movies_retention_skipped")) {
+            assertThat(repair).contains("'" + column + "'");
+            assertThat(repair).contains("ADD COLUMN " + column + " INT NULL");
+        }
+
+        assertThat(repair)
+                .contains("INFORMATION_SCHEMA.COLUMNS")
+                .contains("TABLE_NAME = 'automation_run'")
+                .doesNotContain("DROP", "DELETE", "TRUNCATE", "FOREIGN_KEY_CHECKS");
     }
 
     @Test

@@ -66,7 +66,8 @@ class Phase33AInfrastructureTests {
                 "015_support_ticket_version.sql",
                 "016_show_retention_index.sql",
                 "017_permanent_retention_snapshots.sql",
-                "018_email_otp_verification.sql");
+                "018_email_otp_verification.sql",
+                "019_automation_run_retention_columns_repair.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");
@@ -104,6 +105,15 @@ class Phase33AInfrastructureTests {
                 .contains("uk_email_otp_email")
                 .contains("otp_hash")
                 .contains("ALTER TABLE users ADD COLUMN token_version")
+                .contains("INFORMATION_SCHEMA.COLUMNS")
+                .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "FOREIGN_KEY_CHECKS");
+        assertThat(read("database", "migrations", "019_automation_run_retention_columns_repair.sql"))
+                .contains("ALTER TABLE automation_run ADD COLUMN shows_snapshotted INT NULL")
+                .contains("ALTER TABLE automation_run ADD COLUMN shows_deleted INT NULL")
+                .contains("ALTER TABLE automation_run ADD COLUMN shows_retention_skipped INT NULL")
+                .contains("ALTER TABLE automation_run ADD COLUMN movies_snapshotted INT NULL")
+                .contains("ALTER TABLE automation_run ADD COLUMN movies_deleted INT NULL")
+                .contains("ALTER TABLE automation_run ADD COLUMN movies_retention_skipped INT NULL")
                 .contains("INFORMATION_SCHEMA.COLUMNS")
                 .doesNotContain("DROP TABLE", "DELETE FROM", "TRUNCATE", "FOREIGN_KEY_CHECKS");
     }
@@ -173,7 +183,7 @@ class Phase33AInfrastructureTests {
         // The scripts require --ssl-mode=REQUIRED, which the MariaDB client
         // shipped as Ubuntu's default-mysql-client does not understand.
         assertThat(read("Dockerfile"))
-                .contains("apt-get install -y --no-install-recommends mysql-client-8.0")
+                .contains("apt-get install -y --no-install-recommends mysql-client")
                 .doesNotContain("apt-get install -y --no-install-recommends default-mysql-client");
     }
 

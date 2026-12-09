@@ -632,3 +632,9 @@
 018	unique	email_otp_challenges	uk_email_otp_challenge_id	challenge_id	0	-	-	-	ALTER TABLE email_otp_challenges ADD UNIQUE KEY uk_email_otp_challenge_id (challenge_id);
 018	unique	email_otp_challenges	uk_email_otp_email	email	0	-	-	-	ALTER TABLE email_otp_challenges ADD UNIQUE KEY uk_email_otp_email (email);
 018	index	email_otp_challenges	idx_email_otp_expires	expires_at	1	-	-	-	CREATE INDEX idx_email_otp_expires ON email_otp_challenges (expires_at);
+019	column	automation_run	shows_snapshotted	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN shows_snapshotted INT NULL;
+019	column	automation_run	shows_deleted	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN shows_deleted INT NULL;
+019	column	automation_run	shows_retention_skipped	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN shows_retention_skipped INT NULL;
+019	column	automation_run	movies_snapshotted	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN movies_snapshotted INT NULL;
+019	column	automation_run	movies_deleted	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN movies_deleted INT NULL;
+019	column	automation_run	movies_retention_skipped	int	YES	-	-	-	ALTER TABLE automation_run ADD COLUMN movies_retention_skipped INT NULL;
