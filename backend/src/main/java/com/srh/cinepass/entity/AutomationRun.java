@@ -27,6 +27,13 @@ public class AutomationRun {
     /** Triggered by an administrator through the admin API. */
     public static final String TRIGGER_MANUAL = "MANUAL";
 
+    /**
+     * Triggered by the staged permanent-retention snapshot backfill. The run
+     * only writes immutable history; permanent deletion stays gated behind the
+     * retention activation flags.
+     */
+    public static final String TRIGGER_BACKFILL = "BACKFILL";
+
     /** Every phase completed successfully. */
     public static final String OUTCOME_SUCCESS = "SUCCESS";
 
