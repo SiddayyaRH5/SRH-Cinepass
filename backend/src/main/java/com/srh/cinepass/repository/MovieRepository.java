@@ -6,6 +6,8 @@ import com.srh.cinepass.entity.MovieStatus;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
@@ -97,6 +99,19 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
 
     /** All movies in a lifecycle state, used by permanent retention. */
     List<Movie> findByStatusOrderByIdAsc(MovieStatus status);
+
+    /** All movies in a lifecycle state, used by permanent retention with pagination. */
+    Page<Movie> findByStatusOrderByIdAsc(MovieStatus status, Pageable pageable);
+
+    /** Count of retired movies (ARCHIVED status) as of the given date. */
+    @Query("""
+            SELECT COUNT(m) FROM Movie m
+            WHERE m.status = :status
+              AND m.archivedAt <= :date
+            """)
+    long countRetiredMoviesWithoutSnapshot(
+            @Param("status") MovieStatus status,
+            @Param("date") LocalDate date);
 
     /**
      * TMDB identifiers that are stored on more than one movie row. Reported

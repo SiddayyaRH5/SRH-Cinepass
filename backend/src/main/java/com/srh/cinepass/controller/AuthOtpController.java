@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Public registration-OTP and forgotten-password endpoints.
@@ -62,8 +63,9 @@ public class AuthOtpController {
 
         rateLimiter.checkSignup(remoteAddress(httpRequest));
 
+        String correlationId = UUID.randomUUID().toString();
         return ResponseEntity.ok(
-                emailOtpService.startRegistration(request));
+                emailOtpService.startRegistration(request, correlationId));
     }
 
     @PostMapping("/signup/verify")
@@ -85,12 +87,8 @@ public class AuthOtpController {
 
         rateLimiter.checkSignup(remoteAddress(httpRequest));
 
-        /*
-         * The response is identical whether a pending registration exists,
-         * whether the cooldown is active or whether the hourly quota is
-         * exhausted.
-         */
-        emailOtpService.resendRegistration(request.getEmail());
+        String correlationId = UUID.randomUUID().toString();
+        emailOtpService.resendRegistration(request.getEmail(), correlationId);
 
         return ResponseEntity.ok(
                 new ApiMessageResponse(GENERIC_RESEND_MESSAGE));
@@ -107,12 +105,8 @@ public class AuthOtpController {
 
         rateLimiter.checkSignup(remoteAddress(httpRequest));
 
-        /*
-         * Never reveal account existence. This response is returned even when
-         * the address is unknown, the cooldown is active, the hourly quota is
-         * exhausted or email delivery is temporarily unavailable.
-         */
-        emailOtpService.requestPasswordReset(request.getEmail());
+        String correlationId = UUID.randomUUID().toString();
+        emailOtpService.requestPasswordReset(request.getEmail(), correlationId);
 
         return ResponseEntity.ok(
                 new ApiMessageResponse(GENERIC_RESET_MESSAGE));

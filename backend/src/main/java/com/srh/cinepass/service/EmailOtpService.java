@@ -16,6 +16,7 @@ import com.srh.cinepass.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -28,7 +29,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
-import java.util.UUID;
 
 /**
  * MySQL-backed, single-use email OTP flows for registration and password
@@ -60,6 +60,8 @@ public class EmailOtpService {
     private final int resendCooldownSeconds;
     private final int sendsPerHour;
     private final int maxAttempts;
+    private final boolean otpEnabled;
+    private final String correlationId;
 
     public EmailOtpService(
             EmailOtpChallengeRepository challengeRepository,
@@ -73,7 +75,9 @@ public class EmailOtpService {
             @Value("${app.otp.expiry-seconds:300}") int expirySeconds,
             @Value("${app.otp.resend-cooldown-seconds:60}") int resendCooldownSeconds,
             @Value("${app.otp.sends-per-hour:5}") int sendsPerHour,
-            @Value("${app.otp.max-attempts:5}") int maxAttempts) {
+            @Value("${app.otp.max-attempts:5}") int maxAttempts,
+            @Value("${app.otp.enabled:false}") boolean otpEnabled,
+            String correlationId) {
 
         this.challengeRepository = challengeRepository;
         this.userRepository = userRepository;
@@ -87,6 +91,8 @@ public class EmailOtpService {
         this.resendCooldownSeconds = Math.max(1, resendCooldownSeconds);
         this.sendsPerHour = Math.max(1, sendsPerHour);
         this.maxAttempts = Math.max(1, maxAttempts);
+        this.otpEnabled = otpEnabled;
+        this.correlationId = correlationId;
     }
 
     // ==================================================================
@@ -98,7 +104,7 @@ public class EmailOtpService {
      * no authenticated session is issued until {@link #verifyRegistration}
      * succeeds.
      */
-    public RegistrationOtpResponse startRegistration(SignupRequest request) {
+    public RegistrationOtpResponse startRegistration(SignupRequest request, String correlationId) {
 
         RegistrationDraft draft = authService.prepareRegistration(request);
 
@@ -107,7 +113,9 @@ public class EmailOtpService {
                 OtpPurpose.REGISTRATION,
                 draft);
 
-        deliverRegistrationCode(prepared);
+        log.info("OTP_REQUEST_RECEIVED, correlationId={}, purpose=REGISTRATION", correlationId);
+
+        deliverRegistrationCode(prepared, correlationId);
 
         return new RegistrationOtpResponse(
                 "Verification code sent",
@@ -121,7 +129,7 @@ public class EmailOtpService {
      * Re-sends a registration code only when a pending registration still
      * exists. The response is deliberately identical for every email.
      */
-    public void resendRegistration(String rawEmail) {
+    public void resendRegistration(String rawEmail, String correlationId) {
 
         String email = normalizeEmail(rawEmail);
 
@@ -134,7 +142,7 @@ public class EmailOtpService {
                 OtpPurpose.REGISTRATION);
 
         if (prepared != null) {
-            deliverSilently(prepared);
+            deliverSilently(prepared, correlationId);
         }
     }
 
@@ -212,11 +220,7 @@ public class EmailOtpService {
     // Forgot password
     // ==================================================================
 
-    /**
-     * Starts a password reset. The caller always receives the same generic
-     * response: unknown addresses create no row and send no email.
-     */
-    public void requestPasswordReset(String rawEmail) {
+    public void requestPasswordReset(String rawEmail, String correlationId) {
 
         String email = normalizeEmail(rawEmail);
 
@@ -233,14 +237,10 @@ public class EmailOtpService {
                 OtpPurpose.PASSWORD_RESET);
 
         if (prepared != null) {
-            deliverSilently(prepared);
+            deliverSilently(prepared, correlationId);
         }
     }
 
-    /**
-     * Verifies the code, replaces the BCrypt password and increments the
-     * session version so every token issued before the reset stops working.
-     */
     public void resetPassword(PasswordResetVerifyRequest request) {
 
         String email = normalizeEmail(request.getEmail());
@@ -299,11 +299,6 @@ public class EmailOtpService {
     // Shared challenge lifecycle
     // ==================================================================
 
-    /**
-     * Locks the one row for this email, applies the cooldown and hourly quota,
-     * writes a fresh hashed code and returns the plaintext code for delivery
-     * after the transaction commits.
-     */
     private PreparedOtp prepareSend(
             String email,
             OtpPurpose purpose,
@@ -533,37 +528,62 @@ public class EmailOtpService {
         return true;
     }
 
-    private void deliverRegistrationCode(PreparedOtp prepared) {
+    private void deliverRegistrationCode(PreparedOtp prepared, String correlationId) {
+
+        if (!otpEnabled) {
+            log.warn("OTP_DELIVERY_ENABLED, correlationId={}, purpose={}, otpEnabled=false",
+                    correlationId, prepared.purpose());
+            throw OtpException.serviceUnavailable(
+                    "Email delivery is disabled. OTP functionality is currently disabled.");
+        }
+
+        log.info("OTP_SENDER_INVOKED, correlationId={}, purpose={}, sender=BrevoOtpMailSender",
+                correlationId, prepared.purpose());
 
         try {
 
             mailSender.send(mailMessage(prepared));
 
+            log.info("BREVO_RESPONSE_RECEIVED, correlationId={}, purpose={}",
+                    correlationId, prepared.purpose());
+
         } catch (RuntimeException exception) {
 
             markSendFailed(prepared.challengeId());
+
+            log.info("OTP_DELIVERY_FAILED, correlationId={}, purpose={}, error={}",
+                    correlationId, prepared.purpose(), exception.getClass().getSimpleName());
 
             throw OtpException.serviceUnavailable(
                     "Verification email could not be sent. Please try again shortly.");
         }
     }
 
-    private void deliverSilently(PreparedOtp prepared) {
+    private void deliverSilently(PreparedOtp prepared, String correlationId) {
+
+        if (!otpEnabled) {
+            log.warn("OTP_DELIVERY_ENABLED, correlationId={}, purpose={}, otpEnabled=false",
+                    correlationId, prepared.purpose());
+            throw OtpException.serviceUnavailable(
+                    "Email delivery is disabled. OTP functionality is currently disabled.");
+        }
+
+        log.info("OTP_SENDER_INVOKED, correlationId={}, purpose={}, sender=BrevoOtpMailSender",
+                correlationId, prepared.purpose());
 
         try {
 
             mailSender.send(mailMessage(prepared));
 
+            log.info("BREVO_RESPONSE_RECEIVED, correlationId={}, purpose={}",
+                    correlationId, prepared.purpose());
+
         } catch (RuntimeException exception) {
 
             markSendFailed(prepared.challengeId());
 
-            // Log with challenge ID for correlation between log entries and DB records.
-            // Never log the OTP value, recipient email address, or exception full
-            // message that may contain credentials.
-            log.warn("OTP mail delivery failed for purpose {} [challengeId={}]: {}",
-                    prepared.purpose(), prepared.challengeId(),
-                    exception.getClass().getSimpleName());
+            log.info("OTP_DELIVERY_FAILED, correlationId={}, purpose={}, error={}",
+                    correlationId, prepared.purpose(), exception.getClass().getSimpleName());
         }
     }
 

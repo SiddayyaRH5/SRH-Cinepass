@@ -227,6 +227,24 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
     /** Archived history for the administrator-only inspection endpoint. */
     List<Show> findByStatusOrderByShowTimeDesc(ShowStatus status);
 
+    /**
+     * Counts retention candidates without snapshot for the given threshold and eligible statuses.
+     * Shows whose scheduled start is older than the threshold and have an eligible status are counted.
+     * ARCHIVED rows are excluded for idempotency.
+     *
+     * @param threshold shows with showTime before this date are candidates
+     * @param eligible eligible show statuses (excludes ARCHIVED)
+     * @return the count of retention candidates without a snapshot
+     */
+    @Query("""
+            SELECT COUNT(s) FROM Show s
+            WHERE s.showTime < :threshold
+              AND (s.status IS NULL OR s.status IN :eligible)
+            """)
+    long countRetentionCandidatesWithoutSnapshot(
+            @Param("threshold") LocalDateTime threshold,
+            @Param("eligible") List<ShowStatus> eligible);
+
     /** Default listing: retained history exists but must not clutter the view. */
     @Query("""
             SELECT s FROM Show s
