@@ -5,24 +5,25 @@ import com.srh.cinepass.exception.OtpException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.DefaultUriBuilderFactory;
-import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.core.ParameterizedTypeReference;
 
-import java.time.Duration;
 import java.util.*;
-import java.util.Collections;
 
 @Service
 @ConditionalOnProperty(
         name = "app.otp.enabled",
         havingValue = "true",
         matchIfMissing = false)
+@ConditionalOnProperty(
+        name = "app.otp.provider",
+        havingValue = "brevo",
+        matchIfMissing = true)
 public class BrevoOtpMailSender implements OtpMailSender {
 
     private static final Logger log = LoggerFactory.getLogger(BrevoOtpMailSender.class);
@@ -36,12 +37,12 @@ public class BrevoOtpMailSender implements OtpMailSender {
     private final String mailFromName;
 
     public BrevoOtpMailSender(
-            RestTemplate restTemplate,
+            @Qualifier("brevoOtpRestTemplate") RestTemplate restTemplate,
             @Value("${brevo.api.key:}") String apiKey,
             @Value("${app.mail.from:}") String mailFrom,
-            @Value("${app.mail.from.name:SRH CinePass}") String mailFromName) {
+            @Value("${app.mail.from.name:SRH CodeVerse}") String mailFromName) {
 
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = restTemplate;
         this.apiKey = apiKey;
         this.mailFrom = mailFrom;
         this.mailFromName = mailFromName;
@@ -53,6 +54,10 @@ public class BrevoOtpMailSender implements OtpMailSender {
             throw OtpException.serviceUnavailable(
                     "Brevo API key not configured");
         }
+        if (mailFrom == null || mailFrom.isBlank()) {
+            throw OtpException.serviceUnavailable(
+                    "OTP sender email is not configured");
+        }
 
         try {
             Map<String, Object> request = brevoRequest(message);
@@ -62,11 +67,11 @@ public class BrevoOtpMailSender implements OtpMailSender {
 
             String url = BREVO_API_BASE_URL + BREVO_ENDPOINT;
 
-            ResponseEntity<Map> response = restTemplate.exchange(
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     url,
                     HttpMethod.POST,
                     entity,
-                    new ParameterizedTypeReference<Map>() {});
+                    new ParameterizedTypeReference<Map<String, Object>>() {});
 
             if (!response.getStatusCode().is2xxSuccessful()) {
                 log.warn("Brevo API returned HTTP error for purpose {}", message.purpose());
@@ -87,28 +92,16 @@ public class BrevoOtpMailSender implements OtpMailSender {
         sender.put("name", mailFromName);
         sender.put("email", mailFrom);
 
-        Map<String, Object> subjectObj = new HashMap<>();
-        subjectObj.put("type", "text/plain");
-        subjectObj.put("value", subject(message.purpose()));
-
-        Map<String, Object> textContent = new HashMap<>();
-        textContent.put("type", "text/plain");
-        textContent.put("value", body(message));
-
-        Map<String, Object> htmlContent = new HashMap<>();
-        htmlContent.put("type", "text/html");
-        htmlContent.put("value", htmlBody(message));
-
         Map<String, Object> replyTo = new HashMap<>();
         replyTo.put("name", mailFromName);
         replyTo.put("email", mailFrom);
 
         Map<String, Object> request = new HashMap<>();
         request.put("sender", sender);
-        request.put("to", Collections.singletonMap("email", message.toEmail()));
+        request.put("to", List.of(Collections.singletonMap("email", message.toEmail())));
         request.put("subject", subject(message.purpose()));
-        request.put("textContent", textContent);
-        request.put("htmlContent", htmlContent);
+        request.put("textContent", body(message));
+        request.put("htmlContent", htmlBody(message));
         request.put("replyTo", replyTo);
 
         return request;

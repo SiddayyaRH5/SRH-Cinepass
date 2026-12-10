@@ -31,19 +31,27 @@ public class OtpHashService {
 
     public OtpHashService(
             @Value("${app.otp.hash-secret:}") String otpSecret,
+            @Value("${app.otp.hash-secret.legacy:}") String legacyOtpSecret,
             @Value("${app.jwt.secret:}") String jwtSecret) {
 
-        String secret = otpSecret != null && !otpSecret.isBlank()
-                ? otpSecret
-                : jwtSecret;
+        String secret = firstNonBlank(otpSecret, legacyOtpSecret, jwtSecret);
 
         if (secret == null
                 || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException(
-                    "OTP_HASH_SECRET (or JWT_SECRET) must contain at least 32 UTF-8 bytes");
+                    "OTP_HASH_SECRET, OTP_HMAC_SECRET, or JWT_SECRET must contain at least 32 UTF-8 bytes");
         }
 
         this.hashKey = secret.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
     }
 
     public String generateCode() {

@@ -12,7 +12,16 @@ public record OtpMailMessage(
         String toEmail,
         String code,
         OtpPurpose purpose,
-        Duration ttl) {
+        Duration ttl,
+        String correlationId) {
+
+    public OtpMailMessage(
+            String toEmail,
+            String code,
+            OtpPurpose purpose,
+            Duration ttl) {
+        this(toEmail, code, purpose, ttl, null);
+    }
 
     @Override
     public String toString() {

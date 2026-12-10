@@ -69,6 +69,7 @@ public class MovieRetentionWriter {
         }
         RetainedMovieSnapshot snapshot = new RetainedMovieSnapshot();
         snapshot.setMovieId(movieId);
+        snapshot.setTmdbId(movie.getTmdbId());
         snapshot.setSnapshotCreatedAt(finishedAt);
         snapshot.setTitle(movie.getTitle());
         snapshot.setDescription(movie.getDescription());

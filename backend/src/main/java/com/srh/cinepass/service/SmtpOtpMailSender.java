@@ -15,9 +15,13 @@ import org.springframework.stereotype.Service;
 
 @Service
 @ConditionalOnProperty(
-        name = "app.otp.mail.enabled",
+        name = "app.otp.enabled",
         havingValue = "true",
-        matchIfMissing = true)
+        matchIfMissing = false)
+@ConditionalOnProperty(
+        name = "app.otp.provider",
+        havingValue = "smtp",
+        matchIfMissing = false)
 public class SmtpOtpMailSender implements OtpMailSender {
 
     private static final Logger log =

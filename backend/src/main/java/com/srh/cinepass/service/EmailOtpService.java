@@ -61,7 +61,6 @@ public class EmailOtpService {
     private final int sendsPerHour;
     private final int maxAttempts;
     private final boolean otpEnabled;
-    private final String correlationId;
 
     public EmailOtpService(
             EmailOtpChallengeRepository challengeRepository,
@@ -76,8 +75,7 @@ public class EmailOtpService {
             @Value("${app.otp.resend-cooldown-seconds:60}") int resendCooldownSeconds,
             @Value("${app.otp.sends-per-hour:5}") int sendsPerHour,
             @Value("${app.otp.max-attempts:5}") int maxAttempts,
-            @Value("${app.otp.enabled:false}") boolean otpEnabled,
-            String correlationId) {
+            @Value("${app.otp.enabled}") boolean otpEnabled) {
 
         this.challengeRepository = challengeRepository;
         this.userRepository = userRepository;
@@ -92,7 +90,6 @@ public class EmailOtpService {
         this.sendsPerHour = Math.max(1, sendsPerHour);
         this.maxAttempts = Math.max(1, maxAttempts);
         this.otpEnabled = otpEnabled;
-        this.correlationId = correlationId;
     }
 
     // ==================================================================
@@ -542,7 +539,7 @@ public class EmailOtpService {
 
         try {
 
-            mailSender.send(mailMessage(prepared));
+            mailSender.send(mailMessage(prepared, correlationId));
 
             log.info("BREVO_RESPONSE_RECEIVED, correlationId={}, purpose={}",
                     correlationId, prepared.purpose());
@@ -573,7 +570,7 @@ public class EmailOtpService {
 
         try {
 
-            mailSender.send(mailMessage(prepared));
+            mailSender.send(mailMessage(prepared, correlationId));
 
             log.info("BREVO_RESPONSE_RECEIVED, correlationId={}, purpose={}",
                     correlationId, prepared.purpose());
@@ -587,12 +584,15 @@ public class EmailOtpService {
         }
     }
 
-    private OtpMailMessage mailMessage(PreparedOtp prepared) {
+    private OtpMailMessage mailMessage(
+            PreparedOtp prepared,
+            String correlationId) {
         return new OtpMailMessage(
                 prepared.email(),
                 prepared.code(),
                 prepared.purpose(),
-                Duration.ofSeconds(expirySeconds));
+                Duration.ofSeconds(expirySeconds),
+                correlationId);
     }
 
     private void markSendFailed(String challengeId) {

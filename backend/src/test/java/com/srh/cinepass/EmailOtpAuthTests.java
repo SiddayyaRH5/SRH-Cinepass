@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -44,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>The mail sender is a Mockito replacement: no SMTP connection is opened
  * and no real address can receive a code.</p>
  */
+@SpringBootTest(properties = "app.otp.enabled=true")
 class EmailOtpAuthTests extends TicketTestSupport {
 
     private static final String GENERIC_RESET_MESSAGE =
@@ -91,6 +93,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
         assertThat(mail.toEmail()).isEqualTo(email);
         assertThat(mail.purpose()).isEqualTo(OtpPurpose.REGISTRATION);
         assertThat(mail.code()).matches("\\d{6}");
+        assertThat(mail.correlationId()).isNotBlank();
         assertThat(challenge.getOtpHash()).isNotEqualTo(mail.code());
         assertThat(challenge.getRegistrationPasswordHash())
                 .doesNotContain("Password123!");
@@ -227,6 +230,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
         signup("OTP Resend", email, "Password123!", "USER");
 
         resend(email);
+        assertThat(lastMail().correlationId()).isNotBlank();
 
         // The immediate resend is inside the 60-second cooldown.
         verify(mailSender, times(1)).send(any());
@@ -292,6 +296,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
         resend(email);
 
         String secondCode = lastMail().code();
+        assertThat(lastMail().correlationId()).isNotBlank();
 
         MvcResult oldCode = verifySignup(email, challengeId, firstCode);
         assertThat(oldCode.getResponse().getStatus()).isEqualTo(400);
@@ -358,6 +363,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
 
         assertThat(mail.toEmail()).isEqualTo(user.getEmail());
         assertThat(mail.purpose()).isEqualTo(OtpPurpose.PASSWORD_RESET);
+        assertThat(mail.correlationId()).isNotBlank();
         assertThat(challenge(user.getEmail(), OtpPurpose.PASSWORD_RESET)
                 .getStatus()).isEqualTo(OtpChallengeStatus.ACTIVE);
     }

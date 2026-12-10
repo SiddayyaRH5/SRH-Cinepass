@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -103,15 +104,19 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
     /** All movies in a lifecycle state, used by permanent retention with pagination. */
     Page<Movie> findByStatusOrderByIdAsc(MovieStatus status, Pageable pageable);
 
-    /** Count of retired movies (ARCHIVED status) as of the given date. */
+    /** Count of archived movies without a retention snapshot as of the given time. */
     @Query("""
             SELECT COUNT(m) FROM Movie m
             WHERE m.status = :status
               AND m.archivedAt <= :date
+              AND NOT EXISTS (
+                  SELECT snapshot.id FROM RetainedMovieSnapshot snapshot
+                  WHERE snapshot.movieId = m.id
+              )
             """)
     long countRetiredMoviesWithoutSnapshot(
             @Param("status") MovieStatus status,
-            @Param("date") LocalDate date);
+            @Param("date") LocalDateTime date);
 
     /**
      * TMDB identifiers that are stored on more than one movie row. Reported

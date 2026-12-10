@@ -9,14 +9,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * Active only when {@code app.otp.mail.enabled=false}. The test profile uses
- * it so a misconfigured test can never reach a real SMTP server. It fails the
- * send instead of silently pretending the message was delivered.
+ * Active only when {@code app.otp.enabled=false}. It fails the send instead
+ * of silently pretending the message was delivered.
  */
 @Service
 @ConditionalOnProperty(
-        name = "app.otp.mail.enabled",
-        havingValue = "false")
+        name = "app.otp.enabled",
+        havingValue = "false",
+        matchIfMissing = false)
 public class DisabledOtpMailSender implements OtpMailSender {
 
     private static final Logger log =
