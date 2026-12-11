@@ -50,6 +50,30 @@ function ratingText(value) {
   return Number(value || 0).toFixed(1);
 }
 
+function reviewErrorMessage(error, fallback, publicRequest = false) {
+  if (error?.status === 401) {
+    return "Your session has expired. Sign in again to manage your reviews.";
+  }
+  if (error?.status === 403) {
+    return publicRequest
+      ? "The server denied access to published reviews (HTTP 403)."
+      : "You do not have permission to perform this review action (HTTP 403). Only the review's author can manage it.";
+  }
+  if (error?.status === 404) {
+    return "This movie or review could not be found.";
+  }
+  if (error?.status === 429) {
+    return error.message || "Too many review actions. Please try again shortly.";
+  }
+  if (error?.status >= 500) {
+    return "The review service is unavailable right now. Please try again shortly.";
+  }
+  if (!error?.status && error instanceof TypeError) {
+    return "Could not reach the review service. Check your connection and try again.";
+  }
+  return error?.message || fallback;
+}
+
 function RatingSelect({ label, value, onChange, required = false }) {
   return (
     <label className="grid gap-1 text-xs text-white/55">
@@ -137,7 +161,7 @@ export default function MovieReviews({ movieId }) {
       queryClient.invalidateQueries({ queryKey: ["reviews", movieId] });
       queryClient.invalidateQueries({ queryKey: ["my-reviews"] });
     },
-    onError: (error) => toast.error(error.message || "Unable to submit review."),
+    onError: (error) => toast.error(reviewErrorMessage(error, "Unable to submit review.")),
   });
 
   const deleteMutation = useMutation({
@@ -146,13 +170,13 @@ export default function MovieReviews({ movieId }) {
       toast.success("Your review was removed.");
       queryClient.invalidateQueries({ queryKey: ["reviews", movieId] });
     },
-    onError: (error) => toast.error(error.message || "Unable to remove review."),
+    onError: (error) => toast.error(reviewErrorMessage(error, "Unable to remove review.")),
   });
 
   const voteMutation = useMutation({
     mutationFn: toggleReviewHelpful,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reviews", movieId] }),
-    onError: (error) => toast.error(error.message || "Unable to update helpful vote."),
+    onError: (error) => toast.error(reviewErrorMessage(error, "Unable to update helpful vote.")),
   });
 
   const reportMutation = useMutation({
@@ -161,7 +185,7 @@ export default function MovieReviews({ movieId }) {
       setReportingId(null);
       toast.success("Report sent to the moderation team.");
     },
-    onError: (error) => toast.error(error.message || "Unable to report review."),
+    onError: (error) => toast.error(reviewErrorMessage(error, "Unable to report review.")),
   });
 
   const updateForm = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -225,9 +249,12 @@ export default function MovieReviews({ movieId }) {
         </div>
 
         {summaryQuery.isError && (
-          <p role="alert" className="mt-5 text-sm text-rose-300">
-            {summaryQuery.error.message || "Could not load review ratings."}
-          </p>
+          <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-rose-300">
+            <span>{reviewErrorMessage(summaryQuery.error, "Could not load review ratings.", true)}</span>
+            <button type="button" onClick={() => summaryQuery.refetch()} className="underline">
+              Retry ratings
+            </button>
+          </div>
         )}
 
         <div
@@ -302,13 +329,17 @@ export default function MovieReviews({ movieId }) {
             )}
 
             {eligibilityQuery.isError && (
-              <p role="alert" className="mt-3 text-xs text-rose-300">
-                {eligibilityQuery.error?.message || "Could not verify past attendance."} You can still submit a general review.
-              </p>
+              <div role="alert" className="mt-3 text-xs text-rose-300">
+                {reviewErrorMessage(eligibilityQuery.error, "Could not verify past attendance.")}
+                {" "}You can still submit a general review.
+                <button type="button" onClick={() => eligibilityQuery.refetch()} className="ml-2 underline">
+                  Retry attendance check
+                </button>
+              </div>
             )}
             {mineQuery.isError && (
               <p role="alert" className="mt-3 text-xs text-rose-300">
-                Could not load your existing review.
+                {reviewErrorMessage(mineQuery.error, "Could not load your existing review.")}
                 <button type="button" onClick={() => mineQuery.refetch()} className="ml-2 underline">
                   Retry
                 </button>
@@ -393,8 +424,8 @@ export default function MovieReviews({ movieId }) {
             </div>
           ) : reviewsQuery.isError ? (
             <div role="alert" className="rounded-xl border border-rose-300/15 bg-rose-300/[.04] p-4 text-sm text-rose-200">
-              {reviewsQuery.error.message || "Could not load reviews."}
-              <button type="button" onClick={() => reviewsQuery.refetch()} className="ml-3 underline">Retry</button>
+              {reviewErrorMessage(reviewsQuery.error, "Could not load reviews.", true)}
+              <button type="button" onClick={() => reviewsQuery.refetch()} className="ml-3 underline">Retry reviews</button>
             </div>
           ) : reviews.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center text-sm text-white/40">

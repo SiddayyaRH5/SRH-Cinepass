@@ -7,8 +7,10 @@ import { MemoryRouter } from "react-router-dom";
 
 import MovieReviews from "../components/MovieReviews";
 
+const authState = vi.hoisted(() => ({ isAuthenticated: true }));
+
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ isAuthenticated: true }),
+  useAuth: () => authState,
 }));
 
 vi.mock("../lib/reviews", () => ({
@@ -52,6 +54,8 @@ describe("movie audience reviews", () => {
   });
 
   beforeEach(() => {
+    vi.clearAllMocks();
+    authState.isAuthenticated = true;
     getMovieReviewSummary.mockResolvedValue({
       reviewCount: 1,
       averageRating: 4,
@@ -83,6 +87,52 @@ describe("movie audience reviews", () => {
     deleteMovieReview.mockResolvedValue(null);
     toggleReviewHelpful.mockResolvedValue({ helpful: true });
     reportMovieReview.mockResolvedValue(null);
+  });
+
+  it("loads published reviews for logged-out visitors without private requests", async () => {
+    authState.isAuthenticated = false;
+    renderReviews();
+
+    expect(await screen.findByText("A thoughtful film.")).toBeInTheDocument();
+    expect(getMovieReviewSummary).toHaveBeenCalledWith("42");
+    expect(getMovieReviews).toHaveBeenCalledWith("42", 0);
+    expect(getMyMovieReview).not.toHaveBeenCalled();
+    expect(getReviewEligibility).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("shows a public-access error and retries the failed request", async () => {
+    const user = userEvent.setup();
+    getMovieReviewSummary.mockRejectedValueOnce(
+      Object.assign(new Error("Access denied"), { status: 403 })
+    );
+    getMovieReviews.mockRejectedValueOnce(
+      Object.assign(new Error("Access denied"), { status: 403 })
+    );
+
+    renderReviews();
+
+    expect(await screen.findAllByText(/published reviews \(HTTP 403\)/i)).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Retry ratings" }));
+    expect(await screen.findAllByText("4.0")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Retry reviews" }));
+    expect(await screen.findByText("A thoughtful film.")).toBeInTheDocument();
+    expect(getMovieReviewSummary).toHaveBeenCalledTimes(2);
+    expect(getMovieReviews).toHaveBeenCalledTimes(2);
+  });
+
+  it("explains a private-review authorization failure and retries it", async () => {
+    const user = userEvent.setup();
+    getMyMovieReview
+      .mockRejectedValueOnce(Object.assign(new Error("Access denied"), { status: 403 }))
+      .mockResolvedValueOnce(null);
+
+    renderReviews();
+
+    expect(await screen.findByText(/Only the review's author can manage it/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(getMyMovieReview).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
   });
 
   it("shows overall, general and verified ratings with their explanations", async () => {

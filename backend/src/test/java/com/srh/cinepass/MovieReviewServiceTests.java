@@ -146,6 +146,37 @@ class MovieReviewServiceTests extends TicketTestSupport {
     }
 
     @Test
+    void eligibleCustomerCanSubmitVerifiedReviewThroughHttp() throws Exception {
+        testClock.set(NOW);
+        User customer = createUser("Eligible HTTP Reviewer", "USER");
+        User staff = createUser("Eligible HTTP Staff", "STAFF");
+        Movie movie = createMovie("Eligible HTTP Movie");
+        Show show = createShow(movie, NOW.minusMinutes(90));
+        Booking booking = createConfirmedBooking(customer, show);
+        Ticket ticket = issueTicket(booking);
+        saveAdmission(booking, ticket, show, staff, "S1");
+        testClock.set(NOW.plusMinutes(31));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/eligibility/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].bookingId").value(booking.getId()));
+
+        mockMvc.perform(MockMvcRequestBuilders.post(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(
+                                "{\"overallRating\":5,\"reviewText\":\"A great screening.\","
+                                        + "\"spoiler\":false,\"bookingId\":%d,\"verifiedAttendance\":false}",
+                                booking.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verifiedAttendance").value(true))
+                .andExpect(jsonPath("$.bookingId").value(booking.getId()));
+    }
+
+    @Test
     void authorCannotEditAnotherUsersReviewAndRemovingIsRecoverable() {
         User author = createUser("Review Owner", "USER");
         User other = createUser("Review Stranger", "USER");
@@ -173,26 +204,63 @@ class MovieReviewServiceTests extends TicketTestSupport {
     @Test
     void publicReadingDoesNotExposePrivateOrAdminEndpoints() throws Exception {
         User customer = createUser("Review Route Customer", "USER");
+        User otherCustomer = createUser("Other Review Route Customer", "USER");
+        User admin = createUser("Review Route Admin", "ADMIN");
         Movie movie = createMovie("Route Movie");
+        var publishedReview = reviewService.create(
+                movie.getId(),
+                new ReviewRequest(4, null, null, null, null, null, "Published review.", false, null, false),
+                otherCustomer);
+        reviewService.moderate(
+                publishedReview.id(),
+                new ModerationRequest("PUBLISHED", "Approved."),
+                admin);
 
         mockMvc.perform(MockMvcRequestBuilders.get(
                         "/api/reviews/movies/{movieId}/summary", movie.getId()))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.reviews[0].id").value(publishedReview.id()));
+
         mockMvc.perform(MockMvcRequestBuilders.get("/api/reviews/mine"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication required"));
 
         mockMvc.perform(MockMvcRequestBuilders.get(
                         "/api/reviews/movies/{movieId}/mine", movie.getId()))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication required"));
 
         mockMvc.perform(MockMvcRequestBuilders.get(
                         "/api/reviews/eligibility/movies/{movieId}", movie.getId()))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication required"));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/mine", movie.getId())
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/eligibility/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/admin/reviews")
                         .header("Authorization", bearer(customer)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message")
+                        .value("You do not have permission to perform this action"));
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/admin/reviews")
+                        .header("Authorization", bearer(admin)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(MockMvcRequestBuilders.post(
                         "/api/reviews/movies/{movieId}", movie.getId())
@@ -208,6 +276,13 @@ class MovieReviewServiceTests extends TicketTestSupport {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.verifiedAttendance").value(false));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/mine", movie.getId())
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewText")
+                        .value("Client-provided flag must not verify attendance."));
     }
 
     private void saveAdmission(
