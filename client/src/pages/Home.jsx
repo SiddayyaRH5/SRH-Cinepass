@@ -42,7 +42,7 @@ export default function Home() {
     staleTime: 1000 * 60 * 5,
   });
 
-  useQuery({
+  const { data: showsData } = useQuery({
     queryKey: queryKeys.shows.all(),
     queryFn: async () => {
       const data = await getShows();
@@ -60,13 +60,56 @@ export default function Home() {
     staleTime: 1000 * 60,
   });
 
-  const recommendationSections = (recommendationData?.sections || []).filter(
-    (section) => Array.isArray(section.items) && section.items.length > 0
+  const trendingSection = (recommendationData?.sections || []).find(
+    (s) => s.key === "trending"
   );
+  const trendingData = trendingSection?.items || [];
 
-  const movies = (moviesData || []).filter((m) => { const hasPosterField = "posterUrl" in m || "poster_path" in m || "poster" in m; if (!hasPosterField) return true; const p = m.posterUrl || m.poster_path || m.poster; return p && String(p).trim() !== ""; });
+  const recommendationSections = (recommendationData?.sections || [])
+    .filter(
+      (section) =>
+        Array.isArray(section.items) && section.items.length > 0 && section.key !== "trending"
+    )
+    .sort((a, b) => (a.key || "").localeCompare(b.key || ""));
+
+  const movies = (moviesData || [])
+    .filter((m) => {
+      const hasPosterField =
+        "posterUrl" in m || "poster_path" in m || "poster" in m;
+      if (!hasPosterField) return true;
+      const p = m.posterUrl || m.poster_path || m.poster;
+      return p && String(p).trim() !== "";
+    })
+    .sort((a, b) => {
+      // New Releases: sort by release date descending
+      const dateA = a.releaseDate || a.release_date;
+      const dateB = b.releaseDate || b.release_date;
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+      return new Date(dateB).getTime() - new Date(dateA).getTime();
+    });
+
   const loading = moviesLoading;
   const hero = movies[0] || null;
+
+  // --- Now showing: only movies with bookable shows ---
+  const today = new Date().toISOString().slice(0, 10);
+  const nowShowing = movies.filter((m) => {
+    const released = !m.releaseDate || m.releaseDate <= today;
+    if (!released) return false;
+    // A movie is "now showing" if it has at least one bookable show
+    return showsData.some(
+      (s) => s.movie?.id?.toString() === m.id?.toString() && s.status !== "ARCHIVED"
+    );
+  });
+
+  // --- Coming soon: movies not yet released ---
+  const comingSoon = movies.filter((m) => {
+    const d = m.releaseDate || m.release_date;
+    if (!d) return false;
+    return d > today;
+  });
 
   if (loading) {
     return (
@@ -80,19 +123,12 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[var(--page)]">
-
       {/* =========================================================
           HERO
       ========================================================= */}
 
       <section
-        className="
-          cine-dark-hero
-          relative
-          overflow-hidden
-          pt-[var(--cine-nav-offset)]
-          pb-16
-        "
+        className="cine-dark-hero relative overflow-hidden pt-[var(--cine-nav-offset)] pb-16"
       >
 
         {/* Background Image */}
@@ -101,67 +137,28 @@ export default function Home() {
           <img
             src={poster}
             alt=""
-            className="
-              absolute
-              inset-0
-              h-full
-              w-full
-              scale-105
-              object-cover
-              opacity-55
-            "
+            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-55"
           />
         )}
 
         {/* Dark Overlay */}
 
         <div
-          className="
-            absolute
-            inset-0
-            bg-gradient-to-r
-            from-[#05070b]
-            via-[#05070b]/75
-            to-[#05070b]/20
-          "
+          className="absolute inset-0 bg-gradient-to-r from-[#05070b] via-[#05070b]/75 to-[#05070b]/20"
         />
 
         <div
-          className="
-            absolute
-            inset-0
-            bg-gradient-to-t
-            from-[#05070b]
-            via-transparent
-            to-[#05070b]/60
-          "
+          className="absolute inset-0 bg-gradient-to-t from-[#05070b] via-transparent to-[#05070b]/60"
         />
 
         <div className="cine-noise absolute inset-0" />
-
 
         {/* =====================================================
             HERO CONTENT
         ===================================================== */}
 
-        <div
-          className="
-            relative
-            mx-auto
-            max-w-[1440px]
-            px-5
-            sm:px-8
-            lg:px-12
-          "
-        >
-
-          <div
-            className="
-              w-full
-              max-w-2xl
-              animate-cine-rise
-            "
-          >
+        <div className="relative mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
+          <div className="w-full max-w-2xl animate-cine-rise">
 
             {/* Badge */}
 
@@ -185,7 +182,6 @@ export default function Home() {
               Your next story starts here
             </div>
 
-
             {/* Brand */}
 
             <p
@@ -200,7 +196,6 @@ export default function Home() {
             >
               SRH CinePass
             </p>
-
 
             {/* Movie Title */}
 
@@ -217,7 +212,6 @@ export default function Home() {
               {hero?.title || "Cinema, reimagined."}
             </h1>
 
-
             {/* Description */}
 
             <p
@@ -233,7 +227,6 @@ export default function Home() {
               {hero?.description ||
                 "Discover movies, choose your theatre, pick your seats and make every night a movie night."}
             </p>
-
 
             {/* =================================================
                 BUTTONS
@@ -280,14 +273,13 @@ export default function Home() {
                   sm:text-sm
                 "
               >
+
                 <Ticket
                   size={16}
                   className="shrink-0 sm:h-[18px] sm:w-[18px]"
                 />
 
-                <span className="whitespace-nowrap">
-                  Book tickets
-                </span>
+                <span className="whitespace-nowrap">Book tickets</span>
 
                 <ArrowRight
                   size={16}
@@ -301,7 +293,6 @@ export default function Home() {
                   "
                 />
               </Link>
-
 
               {/* Explore Movies */}
 
@@ -333,18 +324,12 @@ export default function Home() {
                   sm:text-sm
                 "
               >
-                <Play
-                  size={15}
-                  className="shrink-0 sm:h-4 sm:w-4"
-                />
 
-                <span className="whitespace-nowrap">
-                  Explore movies
-                </span>
+                <Play size={15} className="shrink-0 sm:h-4 sm:w-4" />
+
+                <span className="whitespace-nowrap">Explore movies</span>
               </Link>
-
             </div>
-
 
             {/* =================================================
                 FEATURES
@@ -366,163 +351,289 @@ export default function Home() {
             >
 
               <span className="flex items-center gap-2">
-                <ShieldCheck
-                  size={15}
-                  className="text-cyan-300"
-                />
-                Secure booking
+                <ShieldCheck size={15} className="text-cyan-300" /> Secure booking
               </span>
 
               <span className="flex items-center gap-2">
-                <Zap
-                  size={15}
-                  className="text-cyan-300"
-                />
-                Fast checkout
+                <Zap size={15} className="text-cyan-300" /> Fast checkout
               </span>
 
               <span className="flex items-center gap-2">
-                <Users
-                  size={15}
-                  className="text-cyan-300"
-                />
-                Live seats
+                <Users size={15} className="text-cyan-300" /> Live seats
               </span>
-
             </div>
-
           </div>
-
         </div>
+        </section>
 
-      </section>
+        {/* =========================================================
+            TRENDING NOW
+        ========================================================= */}
 
-
-      {/* =========================================================
-          BLUE SEPARATION LINE
-      ========================================================= */}
-
-      <div
-        className="
-          h-[3px]
-          w-full
-          bg-gradient-to-r
-          from-cyan-400
-          via-cyan-300
-          to-blue-500
-          shadow-[0_0_10px_rgba(0,207,255,.75)]
-        "
-      />
-
-
-      {/* =========================================================
-          NOW SHOWING
-      ========================================================= */}
-
-      <section
-        className="
-          mx-auto
-          max-w-[1440px]
-          px-5
-          pt-10
-          pb-16
-          sm:px-8
-          lg:px-12
-        "
-      >
-
-        <div
-          className="
-            mb-4
-            flex
-            items-end
-            justify-between
-            gap-4
-          "
+        <section
+          className="mx-auto max-w-[1440px] px-5 pt-6 pb-4 sm:px-8 lg:px-12"
         >
 
-          <div>
-
-            <p
-              className="
-                text-xs
-                font-semibold
-                uppercase
-                tracking-[.25em]
-                text-cyan-300
-              "
-            >
-              Curated for you
-            </p>
-
-            <h2
-              className="
-                mt-2
-                text-3xl
-                font-semibold
-                sm:text-4xl
-              "
-            >
-              Now showing
-            </h2>
-
-            <p className="mt-2 text-sm text-white/40">
-              Big stories. Better seats. One place.
-            </p>
-
-          </div>
-
-
-          <Link
-            to="/movies"
-            className="
-              hidden
-              items-center
-              gap-1
-              text-sm
-              text-cyan-300
-              transition
-              hover:text-cyan-200
-              sm:flex
-            "
-          >
-            See all
-            <ChevronRight size={17} />
-          </Link>
-
-        </div>
-
-
-        {/* Movie Grid */}
-
-        {movies.length ? (
           <div
             className="
-              grid
-              grid-cols-2
+              mb-3
+              flex
+              items-end
+              justify-between
               gap-4
-              sm:grid-cols-3
-              lg:grid-cols-5
             "
           >
-            {movies.slice(0, 10).map((movie, index) => (
-              <MovieCard
-                key={movie.id ?? movie._id}
-                movie={movie}
-                index={index}
-              />
-            ))}
+
+            <div>
+
+              <p
+                className="
+                  text-xs
+                  font-semibold
+                  uppercase
+                  tracking-[.25em]
+                  text-cyan-300
+                "
+              >
+                Trending now
+              </p>
+
+              <h2
+                className="
+                  mt-2
+                  text-3xl
+                  font-semibold
+                  sm:text-4xl
+                "
+              >
+                Trending
+              </h2>
+
+              <p className="mt-2 text-sm text-white/40">
+                Popular with SRH CinePass viewers
+              </p>
+            </div>
+
+            <Link
+              to="/movies"
+              className="
+                hidden
+                items-center
+                gap-1
+                text-sm
+                text-cyan-300
+                transition
+                hover:text-cyan-200
+                sm:flex
+              "
+            >
+              See all
+              <ChevronRight size={17} />
+            </Link>
           </div>
-        ) : (
-          <Empty text="No movies are available right now." />
-        )}
 
-      </section>
+          {/* Trending Carousel */}
 
+          {trendingData.length ? (
+            <RecommendationCarousel
+              id="home-trending"
+              eyebrow="Trending now"
+              title="Trending For You"
+              subtitle="What SRH CinePass viewers are engaging with right now."
+              items={trendingData}
+              isLoading={recommendationsLoading}
+            />
+          ) : (
+            <Empty text="No trending movies available right now." />
+          )}
 
-      {/* =========================================================
-          PERSONALISED RECOMMENDATIONS
-      ========================================================= */}
+        </section>
+
+        {/* =========================================================
+            NOW SHOWING
+        ========================================================= */}
+
+        <section
+          className="mx-auto max-w-[1440px] px-5 pt-10 pb-16 sm:px-8 lg:px-12"
+        >
+
+          <div
+            className="
+              mb-4
+              flex
+              items-end
+              justify-between
+              gap-4
+            "
+          >
+
+            <div>
+
+              <p
+                className="
+                  text-xs
+                  font-semibold
+                  uppercase
+                  tracking-[.25em]
+                  text-cyan-300
+                "
+              >
+                Curated for you
+              </p>
+
+              <h2
+                className="
+                  mt-2
+                  text-3xl
+                  font-semibold
+                  sm:text-4xl
+                "
+              >
+                Now showing
+              </h2>
+
+              <p className="mt-2 text-sm text-white/40">
+                Big stories. Better seats. One place.
+              </p>
+            </div>
+
+            <Link
+              to="/movies"
+              className="
+                hidden
+                items-center
+                gap-1
+                text-sm
+                text-cyan-300
+                transition
+                hover:text-cyan-200
+                sm:flex
+              "
+            >
+              See all
+              <ChevronRight size={17} />
+            </Link>
+          </div>
+
+          {/* Movie Grid */}
+
+          {nowShowing.length ? (
+            <div
+              className="
+                grid
+                grid-cols-2
+                gap-4
+                sm:grid-cols-3
+                lg:grid-cols-5
+              "
+            >
+              {nowShowing.map((movie, index) => (
+                <MovieCard
+                  key={movie.id ?? movie._id}
+                  movie={movie}
+                  index={index}
+                />
+              ))}
+            </div>
+          ) : (
+            <Empty text="No movies are available right now." />
+          )}
+
+        </section>
+
+        {/* =========================================================
+            COMING SOON
+        ========================================================= */}
+
+        <section
+          className="mx-auto max-w-[1440px] px-5 pt-10 pb-20 sm:px-8 lg:px-12"
+        >
+
+          <div
+            className="
+              mb-4
+              flex
+              items-end
+              justify-between
+              gap-4
+            "
+          >
+
+            <div>
+
+              <p
+                className="
+                  text-xs
+                  font-semibold
+                  uppercase
+                  tracking-[.25em]
+                  text-cyan-300
+                "
+              >
+                Coming soon
+              </p>
+
+              <h2
+                className="
+                  mt-2
+                  text-3xl
+                  font-semibold
+                  sm:text-4xl
+                "
+              >
+                Coming soon
+              </h2>
+
+              <p className="mt-2 text-sm text-white/40">
+                Movies releasing soon.
+              </p>
+            </div>
+
+            <Link
+              to="/movies"
+              className="
+                hidden
+                items-center
+                gap-1
+                text-sm
+                text-cyan-300
+                transition
+                hover:text-cyan-200
+                sm:flex
+              "
+            >
+              See all
+              <ChevronRight size={17} />
+            </Link>
+          </div>
+
+          {comingSoon.length ? (
+            <div
+              className="
+                grid
+                grid-cols-2
+                gap-4
+                sm:grid-cols-3
+                lg:grid-cols-5
+              "
+            >
+              {comingSoon.map((movie, index) => (
+                <MovieCard
+                  key={movie.id ?? movie._id}
+                  movie={movie}
+                  index={index}
+                />
+              ))}
+            </div>
+          ) : (
+            <Empty text="No upcoming movies at this time." />
+          )}
+
+        </section>
+
+        {/* =========================================================
+            PERSONALISED RECOMMENDATIONS
+        ========================================================= */}
 
       {recommendationsLoading ? (
         <RecommendationCarousel
@@ -535,13 +646,15 @@ export default function Home() {
         <>
           {recommendationData?.personalized &&
             recommendationData?.preferences && (
-              <div className="mx-auto max-w-[1440px] px-5 pt-4 sm:px-8 lg:px-12">
-                <RecommendationPreferences
-                  preferences={recommendationData.preferences}
-                  defaultOpen={!recommendationData.hasPreferences}
-                />
-              </div>
-            )}
+            <div
+              className="mx-auto max-w-[1440px] px-5 pt-4 sm:px-8 lg:px-12"
+            >
+              <RecommendationPreferences
+                preferences={recommendationData.preferences}
+                defaultOpen={!recommendationData.hasPreferences}
+              />
+            </div>
+          )}
 
           {recommendationSections.map((section) => (
             <RecommendationCarousel
@@ -558,20 +671,12 @@ export default function Home() {
         </>
       ) : null}
 
-
       {/* =========================================================
           THEATRE PROMOTION
       ========================================================= */}
 
       <section
-        className="
-          mx-auto
-          max-w-[1440px]
-          px-5
-          pb-20
-          sm:px-8
-          lg:px-12
-        "
+        className="mx-auto max-w-[1440px] px-5 pb-20 sm:px-8 lg:px-12"
       >
 
         <div
@@ -651,17 +756,11 @@ export default function Home() {
                   text-white/45
                 "
               >
-                <MapPin
-                  size={15}
-                  className="text-cyan-300"
-                />
+                <MapPin size={15} className="text-cyan-300" />
 
-                {selectedLocation?.city ||
-                  "Choose a location to begin"}
+                {selectedLocation?.city || "Choose a location to begin"}
               </p>
-
             </div>
-
 
             <Link
               to="/theaters"
@@ -685,23 +784,16 @@ export default function Home() {
                 size={16}
               />
             </Link>
-
           </div>
-
         </div>
-
       </section>
-
     </main>
   );
 }
 
-
 /* =========================================================
    EMPTY STATE
-========================================================= */
-
-function Empty({ text }) {
+======================================================= */function Empty({ text }) {
   return (
     <div
       className="

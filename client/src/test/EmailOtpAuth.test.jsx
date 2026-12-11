@@ -27,6 +27,8 @@ import {
 } from "react-router-dom";
 
 import { AuthProvider } from "../context/AuthContext";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import Signup from "../pages/Signup";
 import ForgotPassword from "../pages/ForgotPassword";
 import Login from "../pages/Login";
@@ -63,52 +65,62 @@ const SESSION = {
   role: "USER",
 };
 
+const QUERY_CLIENT = {
+  defaultOptions: { queries: { retry: false } },
+};
+
 function renderSignup() {
   return render(
-    <AuthProvider>
-      <MemoryRouter initialEntries={["/signup"]}>
-        <Routes>
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/" element={<div>Home destination</div>} />
-          <Route
-            path="/login"
-            element={<div>Login destination</div>}
-          />
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>
+    <QueryClientProvider client={new QueryClient(QUERY_CLIENT)}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/signup"]}>
+          <Routes>
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/" element={<div>Home destination</div>} />
+            <Route
+              path="/login"
+              element={<div>Login destination</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
 function renderForgotPassword() {
   return render(
-    <AuthProvider>
-      <MemoryRouter initialEntries={["/forgot-password"]}>
-        <Routes>
-          <Route
-            path="/forgot-password"
-            element={<ForgotPassword />}
-          />
-          <Route
-            path="/login"
-            element={<div>Login destination</div>}
-          />
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>
+    <QueryClientProvider client={new QueryClient(QUERY_CLIENT)}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/forgot-password"]}>
+          <Routes>
+            <Route
+              path="/forgot-password"
+              element={<ForgotPassword />}
+            />
+            <Route
+              path="/login"
+              element={<div>Login destination</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
 function renderLogin() {
   return render(
-    <AuthProvider>
-      <MemoryRouter initialEntries={["/login"]}>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/" element={<div>Home destination</div>} />
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>
+    <QueryClientProvider client={new QueryClient(QUERY_CLIENT)}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/login"]}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/" element={<div>Home destination</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 

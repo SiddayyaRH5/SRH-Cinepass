@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import BrandLogo from "./BrandLogo";
+import AuthMovieShowcase from "./AuthMovieShowcase";
 
 const FEATURES = [
   {
@@ -130,30 +131,8 @@ export default function AuthBrandPanel({ slides = [] }) {
           </p>
         </div>
 
-        {/* Clearly visible, reserved 3D showcase area */}
-        <div
-          className="cine-auth-showcase"
-          data-testid="auth-3d-showcase"
-          aria-hidden="true"
-        >
-          <span className="cine-auth-prop cine-auth-prop--ticket">
-            <i />
-          </span>
-          <span className="cine-auth-prop cine-auth-prop--reel">
-            <i />
-          </span>
-          <span className="cine-auth-prop cine-auth-prop--strip cine-auth-prop--strip-1" />
-          <span className="cine-auth-prop cine-auth-prop--strip cine-auth-prop--strip-2" />
-          <span className="cine-auth-prop cine-auth-prop--cube cine-auth-prop--cube-1">
-            <i />
-          </span>
-          <span className="cine-auth-prop cine-auth-prop--cube cine-auth-prop--cube-2">
-            <i />
-          </span>
-          <span className="cine-auth-prop cine-auth-prop--diamond" />
-          <span className="cine-auth-prop cine-auth-prop--panel cine-auth-prop--panel-1" />
-          <span className="cine-auth-prop cine-auth-prop--panel cine-auth-prop--panel-2" />
-        </div>
+        {/* Real trending movie showcase — shared between Login & Signup */}
+        <AuthMovieShowcase />
 
         <div className="min-w-0">
           <div
