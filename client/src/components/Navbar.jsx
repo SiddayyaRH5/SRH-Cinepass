@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
+  MessageSquareText,
   ScanLine,
   Search,
   Ticket,
@@ -209,6 +210,11 @@ export default function Navbar() {
 
                   <div className="py-1">
                     <MenuItem icon={Ticket} label="My Bookings" onClick={() => navigate("/My-Bookings")} />
+                    <MenuItem
+                      icon={MessageSquareText}
+                      label="My Reviews"
+                      onClick={() => navigate("/my-reviews")}
+                    />
                     {user?.role === "THEATRE_OWNER" && (
                       <MenuItem
                         icon={Building2}

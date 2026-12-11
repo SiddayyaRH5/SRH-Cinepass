@@ -12,6 +12,7 @@ import {
   Bot,
   LifeBuoy,
   RefreshCcw,
+  Star,
 } from "lucide-react";
 
 const items = [
@@ -65,6 +66,11 @@ const items = [
     to: "/admin/refunds",
     label: "Refunds",
     icon: RefreshCcw,
+  },
+  {
+    to: "/admin/reviews",
+    label: "Reviews",
+    icon: Star,
   },
 ];
 

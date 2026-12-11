@@ -21,6 +21,22 @@ public interface BookingRepository
 
     List<Booking> findByUserId(String userId);
 
+    @Query("""
+            SELECT b
+            FROM Booking b
+            LEFT JOIN FETCH b.show s
+            LEFT JOIN FETCH s.movie
+            LEFT JOIN FETCH b.showSnapshot ss
+            WHERE b.userId = :userId
+              AND b.status = 'CONFIRMED'
+              AND b.paymentStatus = 'PAID'
+              AND (s.movie.id = :movieId OR ss.movieId = :movieId)
+            ORDER BY b.bookingDate DESC
+            """)
+    List<Booking> findPaidConfirmedBookingsForReview(
+            @Param("userId") String userId,
+            @Param("movieId") Long movieId);
+
     List<Booking> findByUserEmail(String userEmail);
 
     List<Booking> findByShowId(Long showId);

@@ -19,6 +19,16 @@ public interface TicketAdmissionRepository extends JpaRepository<TicketAdmission
 
     List<TicketAdmission> findAllByBookingIdOrderByIdAsc(Long bookingId);
 
+    @Query("""
+            SELECT a
+            FROM TicketAdmission a, Ticket t
+            WHERE a.bookingId IN :bookingIds
+              AND t.id = a.ticketId
+              AND t.booking.id = a.bookingId
+            """)
+    List<TicketAdmission> findAllWithTicketMatchingBookingIds(
+            @Param("bookingIds") List<Long> bookingIds);
+
     boolean existsByBookingIdAndSeatNumber(Long bookingId, String seatNumber);
 
     /** Guards physical deletion: admission history must never be orphaned. */

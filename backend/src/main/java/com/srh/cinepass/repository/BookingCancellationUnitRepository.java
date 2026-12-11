@@ -14,6 +14,8 @@ public interface BookingCancellationUnitRepository extends JpaRepository<Booking
 
     List<BookingCancellationUnit> findAllByBookingId(Long bookingId);
 
+    List<BookingCancellationUnit> findAllByBookingIdIn(List<Long> bookingIds);
+
     /** Locked, id-ordered read so overlapping cancellations serialise deterministically. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM BookingCancellationUnit u WHERE u.bookingId = :bookingId ORDER BY u.id ASC")

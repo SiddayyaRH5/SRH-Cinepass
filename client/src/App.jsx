@@ -19,6 +19,7 @@ const Home = React.lazy(() => import("./pages/Home"));
 const Movies = React.lazy(() => import("./pages/Movies"));
 const MovieDetails = React.lazy(() => import("./pages/MovieDetails"));
 const MyBookings = React.lazy(() => import("./pages/MyBookings"));
+const MyReviews = React.lazy(() => import("./pages/MyReviews"));
 const Ticket = React.lazy(() => import("./pages/Ticket"));
 const StaffScanner = React.lazy(() => import("./pages/Staff/StaffScanner"));
 const SeatLayout = React.lazy(() => import("./pages/SeatLayout"));
@@ -51,6 +52,7 @@ const StaffManagement = React.lazy(() => import("./pages/Admin/StaffManagement")
 const Automation = React.lazy(() => import("./pages/Admin/Automation"));
 const SupportManagement = React.lazy(() => import("./pages/Admin/SupportManagement"));
 const AdminRefunds = React.lazy(() => import("./pages/Admin/Refunds"));
+const AdminMovieReviews = React.lazy(() => import("./pages/Admin/MovieReviews"));
 
 import { LocationProvider } from "./lib/LocationContext";
 import { useAuth } from "./context/AuthContext";
@@ -288,6 +290,15 @@ function Shell() {
         />
 
         <Route
+          path="/my-reviews"
+          element={
+            <ProtectedRoute>
+              <MyReviews />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/favorite"
           element={
             <ProtectedRoute>
@@ -423,6 +434,11 @@ function Shell() {
           <Route
             path="refunds"
             element={<AdminRefunds />}
+          />
+
+          <Route
+            path="reviews"
+            element={<AdminMovieReviews />}
           />
 
         </Route>

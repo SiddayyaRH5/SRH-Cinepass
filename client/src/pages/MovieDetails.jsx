@@ -30,6 +30,7 @@ import {
   recordMovieInteraction,
 } from "../lib/api";
 import Loading from "../components/Loading";
+import MovieReviews from "../components/MovieReviews";
 import RecommendationCarousel from "../components/RecommendationCarousel";
 import { useLocationContext } from "../lib/LocationContext";
 import { useAuth } from "../context/AuthContext";
@@ -1332,6 +1333,8 @@ export default function MovieDetails() {
         </div>
         )}
       </section>
+
+      {movie && !archived && <MovieReviews movieId={id} />}
 
     </main>
   );

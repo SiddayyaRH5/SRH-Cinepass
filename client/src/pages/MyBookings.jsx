@@ -610,6 +610,16 @@ function Booking({ booking: b, ticket }) {
                 </button>
               )}
 
+              {m.id && String(b.status || "").toUpperCase() === "CONFIRMED" && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/movie/${m.id}#audience-reviews`)}
+                  className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-medium text-white/60 transition hover:border-cyan-300/35 hover:text-cyan-100"
+                >
+                  Review movie
+                </button>
+              )}
+
               <p
                 className="
                   flex
