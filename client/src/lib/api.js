@@ -196,6 +196,30 @@ export const deleteShow = (id) =>
 export const getSeats = (showId) =>
   apiFetch(`/api/shows/${showId}/seats`);
 
+// SEAT RECOMMENDATIONS
+export const getSeatRecommendations = (showId, params) => {
+  const searchParams = new URLSearchParams();
+  if (params?.numberOfSeats) searchParams.set("numberOfSeats", params.numberOfSeats);
+  if (params?.experienceType) searchParams.set("experienceType", params.experienceType);
+  if (params?.maxBudget) searchParams.set("maxBudget", params.maxBudget);
+  if (params?.preferredSeatCategory) searchParams.set("preferredSeatCategory", params.preferredSeatCategory);
+  if (params?.accessibilityNeeded !== undefined) searchParams.set("accessibilityNeeded", params.accessibilityNeeded);
+  if (params?.allowAdjacent !== undefined) searchParams.set("allowAdjacent", params.allowAdjacent);
+  if (params?.allowSameRow !== undefined) searchParams.set("allowSameRow", params.allowSameRow);
+  if (params?.allowNearby !== undefined) searchParams.set("allowNearby", params.allowNearby);
+  if (params?.preferredViewingArea) searchParams.set("preferredViewingArea", params.preferredViewingArea);
+  return apiFetch(`/api/seats/${showId}/recommendations?${searchParams.toString()}`);
+};
+
+export const getSeatPreferences = () =>
+  apiFetch("/api/seats/preferences");
+
+export const updateSeatPreferences = (payload) =>
+  apiFetch("/api/seats/preferences", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
 // BOOKINGS
 export const getMyBookings = () =>
   apiFetch("/api/bookings/me");
@@ -281,6 +305,21 @@ export const runAutomation = () =>
   apiFetch("/api/admin/automation/run", {
     method: "POST",
   });
+
+export const executeRetentionBackfill = (confirm = true) =>
+  apiFetch("/api/admin/retention/backfill/execute", {
+    method: "POST",
+    body: JSON.stringify({ confirm }),
+  });
+
+export const getRetentionBackfillStatus = () =>
+  apiFetch("/api/admin/retention/backfill/status");
+
+export const getRetentionBackfillPreview = (limit = 100) =>
+  apiFetch(`/api/admin/retention/backfill/preview?limit=${limit}`);
+
+export const getRetentionBackfillRuns = () =>
+  apiFetch("/api/admin/retention/backfill/runs");
 
 // RECOMMENDATIONS
 export const getRecommendationHome = () =>

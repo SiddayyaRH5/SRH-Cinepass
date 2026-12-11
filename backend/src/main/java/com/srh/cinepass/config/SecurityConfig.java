@@ -80,6 +80,7 @@ public class SecurityConfig {
                                                                 "/api/tmdb/search")
                                                 .permitAll()
 
+
                                                 /*
                                                  * Recommendation rows that do not expose private
                                                  * customer data can be read before sign-in. The
@@ -94,6 +95,15 @@ public class SecurityConfig {
                                                                 "/api/recommendations/trending",
                                                                 "/api/recommendations/genres")
                                                 .permitAll()
+
+                                                // Advisory seat suggestions are public catalogue data only.
+                                                .requestMatchers(HttpMethod.GET, "/api/seats/*/recommendations")
+                                                .permitAll()
+                                                // A customer's saved preferences are private to that JWT subject.
+                                                .requestMatchers(HttpMethod.GET, "/api/seats/preferences")
+                                                .authenticated()
+                                                .requestMatchers(HttpMethod.PUT, "/api/seats/preferences")
+                                                .authenticated()
 
                                                 // Theatre owners need their own theatres; this must be
                                                 // declared before the public GET theatre rule.

@@ -18,6 +18,9 @@ vi.mock("../lib/api", async () => {
     getShowAvailability: vi.fn(),
     getRewardSummary: vi.fn(),
     previewReward: vi.fn(),
+    getSeatRecommendations: vi.fn(),
+    getSeatPreferences: vi.fn(),
+    updateSeatPreferences: vi.fn(),
     apiFetch: vi.fn(),
   };
 });
@@ -28,6 +31,7 @@ import {
   getShowAvailability,
   getRewardSummary,
   previewReward,
+  getSeatRecommendations,
   apiFetch,
 } from "../lib/api";
 
@@ -56,6 +60,20 @@ function setupMocks() {
     couponDiscount: 0,
     payableAmount: 490,
     message: "OK",
+  });
+  getSeatRecommendations.mockResolvedValue({
+    recommendationType: "BEST_OVERVIEW",
+    matchScore: 85,
+    seats: [
+      { seatId: 1, seatNumber: "S1", seatLabel: "A1", rowLabel: "A", columnNumber: 1, price: 250, category: "STANDARD" },
+      { seatId: 2, seatNumber: "S2", seatLabel: "A2", rowLabel: "A", columnNumber: 2, price: 250, category: "STANDARD" },
+    ],
+    totalPrice: 500,
+    currency: "INR",
+    explanation: "These seats provide a balanced viewing experience. Total price: 500 INR for 2 seats.",
+    matchingPreferences: [],
+    limitations: ["Seat layout is estimated"],
+    availabilityVersion: "1:2",
   });
   apiFetch.mockResolvedValue({});
 }
@@ -141,5 +159,44 @@ describe("SeatLayout rewards", () => {
     renderSeatLayout(false);
     await screen.findByText(/Select your seats/i);
     expect(screen.queryByText(/Available:/i)).not.toBeInTheDocument();
+  });
+
+  it("selects and deselects an available seat while keeping the summary in sync", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+    const seat = await screen.findByRole("button", { name: /Seat A1, available/i });
+
+    await user.click(seat);
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A1");
+    expect(screen.getByText("1/5")).toBeInTheDocument();
+
+    await user.click(seat);
+    expect(screen.getByText("Choose up to 5 seats")).toBeInTheDocument();
+    expect(screen.getByText("0/5")).toBeInTheDocument();
+  });
+
+  it("does not allow unavailable seats to be selected", async () => {
+    getSeats.mockResolvedValue([
+      { id: 1, seatNumber: "A1", booked: true },
+      { id: 2, seatNumber: "A2", booked: true },
+      { id: 3, seatNumber: "A3", booked: false },
+    ]);
+    renderSeatLayout(true);
+
+    expect(await screen.findByRole("button", { name: /Seat A1, booked/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Seat A2, booked/i })).toBeDisabled();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Seat A3, available/i }));
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A3");
+  });
+
+  it("highlights live available seats after a smart-seat request without selecting them", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Find My Best Seats" }));
+
+    expect(await screen.findByText(/These seats provide a balanced viewing experience/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Seat A1, available, AI recommended/i })).toHaveAttribute("aria-pressed", "false");
   });
 });
