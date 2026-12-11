@@ -80,6 +80,16 @@ public class SecurityConfig {
                                                                 "/api/tmdb/search")
                                                 .permitAll()
 
+                                                .requestMatchers(
+                                                                HttpMethod.GET,
+                                                                "/api/reviews/mine",
+                                                                "/api/reviews/movies/*/mine",
+                                                                "/api/reviews/eligibility/**")
+                                                .authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/reviews/movies/**")
+                                                .permitAll()
+                                                .requestMatchers("/api/reviews/**")
+                                                .authenticated()
 
                                                 /*
                                                  * Recommendation rows that do not expose private
