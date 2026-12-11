@@ -83,11 +83,11 @@ export default function Login() {
     <AuthExperience slides={SLIDES}>
       <div className="mb-8">
         <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-          Welcome back
+          SRH CinePass
         </div>
 
         <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-          Continue your movie night.
+          Welcome Back
         </h2>
 
         <p className="mt-4 max-w-[420px] text-sm leading-6 text-white/50">
@@ -161,7 +161,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 text-sm font-semibold text-[#031015] shadow-[0_10px_35px_rgba(34,211,238,0.15)] transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+          className="mt-2 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl cine-button-primary text-sm font-semibold text-[#031015] shadow-[0_10px_35px_rgba(34,211,238,0.15)] transition hover:bg-cyan-300 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
         >
           {loading ? (
             <>
@@ -180,14 +180,41 @@ export default function Login() {
         </button>
       </form>
 
-      <div className="mt-8 text-center">
-        <span className="text-sm text-white/40">Don&apos;t have an account?</span>
-        <Link
-          to="/signup"
-          className="ml-1 text-sm font-medium text-cyan-300 transition hover:text-cyan-200"
-        >
-          Create one
-        </Link>
+      <div className="mt-6 flex flex-col gap-3 text-center">
+        {/* Email/password auth preserved above */}
+
+        {/* Social auth buttons - not yet configured on backend */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-md mx-auto">
+          <button
+            type="button"
+            className="social-auth-button google disabled:opacity-50 disabled:cursor-will-change-none"
+            disabled
+            aria-label="Continue with Google - not yet configured"
+            title="Continue with Google - not yet configured"
+          >
+            Continue with Google
+          </button>
+
+          <button
+            type="button"
+            className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
+            disabled
+            aria-label="Continue with Apple - not yet configured"
+            title="Continue with Apple - not yet configured"
+          >
+            Continue with Apple
+          </button>
+        </div>
+
+        <div className="mt-4">
+          <span className="text-sm text-white/40">Don&apos;t have an account?</span>
+          <Link
+            to="/signup"
+            className="ml-1 text-sm font-medium text-cyan-300 transition hover:text-cyan-200"
+          >
+            Signup
+          </Link>
+        </div>
       </div>
     </AuthExperience>
   );

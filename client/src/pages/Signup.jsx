@@ -362,7 +362,7 @@ export default function Signup() {
           <button
             type="submit"
             disabled={submitting || resending}
-            className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+            className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl cine-button-primary text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
           >
             {submitting ? (
               <>
@@ -618,7 +618,7 @@ export default function Signup() {
         <button
           type="submit"
           disabled={disabled}
-          className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+          className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl cine-button-primary text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
         >
           {submitting ? "Sending code..." : "Create Account"}
           {!submitting && (
@@ -629,6 +629,28 @@ export default function Signup() {
           )}
         </button>
       </form>
+
+      <div className="social-auth-buttons mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-md mx-auto">
+          <button
+            type="button"
+            className="social-auth-button google disabled:opacity-50 disabled:cursor-will-change-none"
+            disabled
+            aria-label="Continue with Google - not yet configured"
+            title="Continue with Google - not yet configured"
+          >
+            Continue with Google
+          </button>
+
+          <button
+            type="button"
+            className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
+            disabled
+            aria-label="Continue with Apple - not yet configured"
+            title="Continue with Apple - not yet configured"
+          >
+            Continue with Apple
+          </button>
+        </div>
 
       <p className="mt-7 text-center text-sm text-white/45">
         Already have an account?
