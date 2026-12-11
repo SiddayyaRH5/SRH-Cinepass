@@ -42,7 +42,7 @@ export default function Home() {
     staleTime: 1000 * 60 * 5,
   });
 
-  const { data: showsData } = useQuery({
+  const { data: showsData, isLoading: showsLoading } = useQuery({
     queryKey: queryKeys.shows.all(),
     queryFn: async () => {
       const data = await getShows();
@@ -50,6 +50,8 @@ export default function Home() {
     },
     staleTime: 1000 * 60 * 1,
   });
+
+  const loading = moviesLoading || showsLoading;
 
   const {
     data: recommendationData,
@@ -90,7 +92,6 @@ export default function Home() {
       return new Date(dateB).getTime() - new Date(dateA).getTime();
     });
 
-  const loading = moviesLoading;
   const hero = movies[0] || null;
 
   // --- Now showing: only movies with bookable shows ---
@@ -98,10 +99,10 @@ export default function Home() {
   const nowShowing = movies.filter((m) => {
     const released = !m.releaseDate || m.releaseDate <= today;
     if (!released) return false;
-    // A movie is "now showing" if it has at least one bookable show
-    return showsData.some(
+    // Both queries are complete (loading is false), apply bookable show filter
+    return showsData?.some(
       (s) => s.movie?.id?.toString() === m.id?.toString() && s.status !== "ARCHIVED"
-    );
+    ) ?? false;
   });
 
   // --- Coming soon: movies not yet released ---
