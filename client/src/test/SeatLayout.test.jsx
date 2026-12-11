@@ -199,4 +199,44 @@ describe("SeatLayout rewards", () => {
     expect(await screen.findByText(/These seats provide a balanced viewing experience/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Seat A1, available, AI recommended/i })).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("shows the real ticket price tier and disables payment with no seats", async () => {
+    renderSeatLayout(true);
+
+    expect(await screen.findByText("REGULAR")).toBeInTheDocument();
+    const payButton = screen.getByRole("button", { name: /proceed to payment/i });
+    expect(payButton).toBeDisabled();
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+    expect(payButton).toBeEnabled();
+  });
+
+  it("keeps the total in sync when multiple seats are selected and deselected", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    const first = await screen.findByRole("button", { name: /Seat A1, available/i });
+    const second = screen.getByRole("button", { name: /Seat A2, available/i });
+
+    await user.click(first);
+    await user.click(second);
+    expect(screen.getByText("2/5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A1, A2");
+
+    await user.click(first);
+    expect(screen.getByText("1/5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A2");
+  });
+
+  it("zooms the seat map without changing the current selection", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+
+    expect(screen.getByRole("button", { name: /reset zoom, currently 110 percent/i })).toHaveTextContent("110%");
+    expect(screen.getByRole("button", { name: /Seat A1, selected/i })).toHaveAttribute("aria-pressed", "true");
+  });
 });

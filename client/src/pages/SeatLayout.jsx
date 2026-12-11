@@ -1,17 +1,11 @@
-
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Armchair,
   ArrowLeft,
   Bot,
   Check,
-  Clock3,
   Info,
-  LockKeyhole,
-  MapPin,
   Sparkles,
-  Ticket,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -25,34 +19,24 @@ import {
   getShowAvailability,
   getSeatRecommendations,
 } from "../lib/api";
-import { formatDate, formatTime, money } from "../lib/formatters";
-import { seatLabel } from "../lib/seatLabels";
+import { money } from "../lib/formatters";
+import {
+  buildSeatGroups,
+  resolveSeatCategory,
+  resolveSeatPrice,
+  seatPresentation,
+  supportsAccessibleSeats,
+} from "../lib/seatPresentation";
 import Loading from "../components/Loading";
+import BookingProgress from "../components/seat/BookingProgress";
+import BookingSummary from "../components/seat/BookingSummary";
+import CinemaScreen from "../components/seat/CinemaScreen";
+import MovieShowHeader from "../components/seat/MovieShowHeader";
+import Seat from "../components/seat/Seat";
+import SeatCategoryDivider from "../components/seat/SeatCategoryDivider";
+import SeatLegend from "../components/seat/SeatLegend";
+import SeatZoomControls from "../components/seat/SeatZoomControls";
 import { useAuth } from "../context/AuthContext";
-
-const seatDisplayLabel = (seat) =>
-  seatLabel(seat?.seatNumber) || seat?.seatNumber || `Seat ${seat?.id}`;
-
-// The seat endpoint currently guarantees only the booked flag. Keep the UI
-// honest about that contract rather than inferring premium, accessibility, or
-// transient-lock states from fields the API does not expose.
-const seatPresentation = (seat) => ({ unavailable: Boolean(seat?.booked) });
-
-const seatCategory = () => "Standard";
-
-function seatRows(seats) {
-  const grouped = new Map();
-
-  seats.forEach((seat, index) => {
-    const label = seatDisplayLabel(seat);
-    const [, row = "Seats"] = /^([A-Za-z]+)\d+$/.exec(label) || [];
-
-    if (!grouped.has(row)) grouped.set(row, []);
-    grouped.get(row).push({ seat, index, label });
-  });
-
-  return [...grouped.entries()].map(([row, items]) => ({ row, items }));
-}
 
 // Load Razorpay Checkout script only once.
 const loadRazorpayScript = () => {
@@ -101,6 +85,7 @@ export default function SeatLayout() {
   const [loading, setLoading] = React.useState(true);
   const [booking, setBooking] = React.useState(false);
   const [availability, setAvailability] = React.useState(null);
+  const [zoom, setZoom] = React.useState(1);
 
   const [rewardSummary, setRewardSummary] = React.useState(null);
   const [pointsInput, setPointsInput] = React.useState("");
@@ -206,15 +191,26 @@ export default function SeatLayout() {
 
   const price = Number(show?.ticketPrice || 0);
   const total = price * selected.length;
-  const rows = React.useMemo(() => seatRows(seats), [seats]);
-  const selectedCategoryBreakdown = React.useMemo(() => {
-    const categories = new Map();
-    selected.forEach((seat) => {
-      const category = seatCategory(seat);
-      categories.set(category, (categories.get(category) || 0) + 1);
-    });
-    return [...categories.entries()];
-  }, [selected]);
+  const seatGroups = React.useMemo(
+    () => buildSeatGroups(seats, show),
+    [seats, show]
+  );
+  const accessibleSupported = React.useMemo(
+    () => supportsAccessibleSeats(seats),
+    [seats]
+  );
+
+  const screenLabel =
+    show?.screenNumber ||
+    show?.screen ||
+    show?.auditorium ||
+    show?.theatre?.screenNumber ||
+    "";
+  const audioFormat =
+    show?.audioFormat || show?.soundFormat || show?.format || "";
+
+  const availableSeatCount = availability?.availableSeats ??
+    seats.filter((seat) => !seatPresentation(seat).unavailable).length;
 
   const fetchRecommendations = async () => {
     setRecommendationLoading(true);
@@ -635,6 +631,12 @@ export default function SeatLayout() {
     }
   };
 
+  const zoomIn = () =>
+    setZoom((value) => Math.min(1.4, Math.round((value + 0.1) * 10) / 10));
+  const zoomOut = () =>
+    setZoom((value) => Math.max(0.6, Math.round((value - 0.1) * 10) / 10));
+  const resetZoom = () => setZoom(1);
+
   if (loading) {
     return (
       <main className="pt-28">
@@ -651,53 +653,47 @@ export default function SeatLayout() {
     );
   }
 
+  const proceedDisabled =
+    booking ||
+    selected.length === 0 ||
+    seats.length === 0 ||
+    availability?.bookable === false ||
+    (availability && Number(availability.availableSeats) === 0);
+
   return (
-    <main className="cine-seat-page min-h-screen px-4 pb-20 pt-28 sm:px-6 lg:px-10">
-      <div className="mx-auto max-w-[1360px]">
+    <main className="premium-seat-page min-h-screen px-4 pb-20 pt-28 sm:px-6 lg:px-10">
+      <div className="premium-seat-shell">
         <button
+          type="button"
           onClick={() => navigate(-1)}
-          className="mb-6 flex items-center gap-2 text-sm text-[var(--text-secondary)] transition hover:text-[var(--brand)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus-ring)]"
+          className="premium-back"
         >
-          <ArrowLeft size={17} />
+          <ArrowLeft size={17} aria-hidden="true" />
           Back to showtimes
         </button>
 
-        <header className="cine-seat-hero mb-6">
-          <div>
-            <p className="cine-seat-eyebrow">Select your seats</p>
-            <h1>{show.movie?.title || "Movie"}</h1>
-            <p className="cine-seat-meta">
-              <span><MapPin size={14} />{show.theatre?.name || "Theatre"}</span>
-              <span>{formatDate(show.showDate)}</span>
-              <span><Clock3 size={14} />{formatTime(show.showTime)}</span>
-            </p>
-          </div>
-          <div className="cine-seat-price">
-            <span>Ticket price</span>
-            <strong>{money(price)}</strong>
-            <small>per seat</small>
-          </div>
-        </header>
+        <MovieShowHeader show={show} />
+        <BookingProgress currentStep={3} />
 
         {availability && availability.bookable === false && (
-          <div className="cine-seat-alert cine-seat-alert--warning">
-            <Info size={17} />
+          <div className="premium-alert premium-alert--warning">
+            <Info size={17} aria-hidden="true" />
             <span>This show is no longer open for booking. The seat map is shown for reference only.</span>
           </div>
         )}
 
         {availability && availability.bookable !== false && Number(availability.availableSeats) === 0 && (
-          <div className="cine-seat-alert cine-seat-alert--danger">
-            <Info size={17} />
+          <div className="premium-alert premium-alert--danger">
+            <Info size={17} aria-hidden="true" />
             <span>This show is sold out.</span>
           </div>
         )}
 
-        <section className="cine-ai-panel" aria-labelledby="smart-seat-heading">
-          <div className="cine-ai-panel__intro">
-            <span className="cine-ai-panel__icon"><Bot size={19} /></span>
+        <section className="premium-ai" aria-labelledby="smart-seat-heading">
+          <div className="premium-ai__intro">
+            <span className="premium-ai__icon"><Bot size={19} aria-hidden="true" /></span>
             <div>
-              <p className="cine-seat-eyebrow">CinePass Smart Seats</p>
+              <p className="premium-eyebrow">CinePass Smart Seats</p>
               <h2 id="smart-seat-heading">Find My Best Seats</h2>
               <p>Explore a live, availability-aware suggestion. It never reserves or books anything for you.</p>
             </div>
@@ -707,17 +703,17 @@ export default function SeatLayout() {
             onClick={requestRecommendations}
             disabled={recommendationLoading || availability?.bookable === false}
             aria-expanded={recommendationOpen}
-            className="cine-ai-panel__action"
+            className="premium-ai__action"
           >
-            {recommendationLoading ? <span className="cine-spinner" aria-hidden="true" /> : <Sparkles size={16} />}
+            {recommendationLoading ? <span className="premium-spinner" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
             {recommendationLoading ? "Finding your view..." : "Find My Best Seats"}
           </button>
 
           {recommendationOpen && (
-            <div className="cine-ai-panel__preferences">
-              <div className="cine-ai-panel__pref-group">
-                <p className="cine-ai-panel__label">Number of seats</p>
-                <div className="cine-seat-count-select">
+            <div className="premium-ai__preferences">
+              <div className="premium-ai__pref-group">
+                <p className="premium-ai__label">Number of seats</p>
+                <div className="premium-ai__count">
                   {[2, 3, 4].map((n) => (
                     <button
                       type="button"
@@ -732,9 +728,9 @@ export default function SeatLayout() {
                 </div>
               </div>
 
-              <div className="cine-ai-panel__pref-group">
-                <p className="cine-ai-panel__label">Viewing experience</p>
-                <div className="cine-experience-options" role="group" aria-label="Seat viewing preference">
+              <div className="premium-ai__pref-group">
+                <p className="premium-ai__label">Viewing experience</p>
+                <div className="premium-ai__options" role="group" aria-label="Seat viewing preference">
                   {[
                     ["BEST_OVERVIEW", "Best overall view"],
                     ["BEST_VIEWING_ANGLE", "Best viewing angle"],
@@ -756,8 +752,8 @@ export default function SeatLayout() {
                 </div>
               </div>
 
-              <div className="cine-ai-panel__pref-group">
-                <p className="cine-ai-panel__label">Maximum total budget (INR)</p>
+              <div className="premium-ai__pref-group">
+                <p className="premium-ai__label">Maximum total budget (INR)</p>
                 <label htmlFor="seat-recommendation-budget" className="sr-only">
                   Maximum total budget in INR
                 </label>
@@ -768,12 +764,12 @@ export default function SeatLayout() {
                   value={maxBudgetPreference}
                   onChange={(e) => setMaxBudgetPreference(e.target.value)}
                   placeholder="e.g. 800"
-                  className="cine-budget-input"
+                  className="premium-ai__budget"
                 />
               </div>
 
-              <div className="cine-ai-panel__pref-group cine-ai-panel__pref-group--toggle">
-                <label className="cine-toggle-label">
+              <div className="premium-ai__pref-group premium-ai__pref-group--toggle">
+                <label className="premium-ai__toggle">
                   <input
                     type="checkbox"
                     checked={accessibilityPreference}
@@ -783,50 +779,50 @@ export default function SeatLayout() {
                 </label>
               </div>
 
-              <div className="cine-ai-panel__controls">
+              <div className="premium-ai__controls">
                 <button
                   type="button"
                   onClick={fetchRecommendations}
                   disabled={recommendationLoading}
-                  className="cine-ai-panel__refresh"
+                  className="premium-ai__refresh"
                 >
                   {recommendationLoading ? (
-                    <span className="cine-spinner" aria-hidden="true" />
+                    <span className="premium-spinner" aria-hidden="true" />
                   ) : (
-                    <Sparkles size={14} />
+                    <Sparkles size={14} aria-hidden="true" />
                   )}
                   {" Refresh suggestions"}
                 </button>
                 <button type="button" className="is-quiet" onClick={clearRecommendations}>
-                  <X size={14} /> Dismiss
+                  <X size={14} aria-hidden="true" /> Dismiss
                 </button>
               </div>
 
               {recommendationData && (
-                <div className="cine-recommendation-card">
-                  <div className="cine-recommendation-card__header">
-                    <span className="cine-recommendation-card__type">
+                <div className="premium-ai__card">
+                  <div className="premium-ai__card-header">
+                    <span className="premium-ai__card-type">
                       {recommendationData.recommendationType.replace(/_/g, " ").toLowerCase()}
                     </span>
-                    <span className="cine-recommendation-card__score">
+                    <span className="premium-ai__card-score">
                       Match: {Math.round(recommendationData.matchScore)}%
                     </span>
                   </div>
-                  <p className="cine-recommendation-card__explanation">
+                  <p className="premium-ai__card-explanation">
                     {recommendationData.explanation}
                   </p>
-                  <div className="cine-recommendation-card__seats">
+                  <div className="premium-ai__card-seats">
                     {recommendationData.seats.map((seat) => (
-                      <span key={seat.seatId} className="cine-recommendation-card__seat">
+                      <span key={seat.seatId} className="premium-ai__card-seat">
                         {seat.seatLabel}
                       </span>
                     ))}
                   </div>
-                  <div className="cine-recommendation-card__price">
+                  <div className="premium-ai__card-price">
                     Total: {money(recommendationData.totalPrice)}
                   </div>
                   {recommendationData.limitations && recommendationData.limitations.length > 0 && (
-                    <p className="cine-recommendation-card__limitations">
+                    <p className="premium-ai__card-limitations">
                       <small>{recommendationData.limitations.join(" ")}</small>
                     </p>
                   )}
@@ -834,148 +830,122 @@ export default function SeatLayout() {
               )}
 
               {recommendationMessage && !recommendationData && (
-                <p className="cine-ai-panel__message" role="status" aria-live="polite">{recommendationMessage}</p>
+                <p className="premium-ai__message" role="status" aria-live="polite">{recommendationMessage}</p>
               )}
               {recommendationData && recommendationData.seats.length > 0 && (
                 <button
                   type="button"
-                  className="cine-ai-panel__select"
+                  className="premium-ai__select"
                   onClick={selectRecommendedSeats}
                 >
-                  <Check size={15} /> Select highlighted seats
+                  <Check size={15} aria-hidden="true" /> Select highlighted seats
                 </button>
               )}
             </div>
           )}
         </section>
 
-        <div className="cine-seat-layout">
-          <section className="cine-auditorium" aria-labelledby="auditorium-heading">
-            <div className="cine-auditorium__header">
+        <div className="premium-seat-grid">
+          <section className="premium-auditorium" aria-labelledby="auditorium-heading">
+            <div className="premium-auditorium__header">
               <div>
-                <p className="cine-seat-eyebrow">Auditorium</p>
+                <p className="premium-eyebrow">Auditorium</p>
                 <h2 id="auditorium-heading">Choose your view</h2>
               </div>
-              <p>{availability?.availableSeats ?? seats.filter((seat) => !seatPresentation(seat).unavailable).length} seats currently available</p>
+              <span className="premium-live-badge">
+                <span className="premium-live-dot" aria-hidden="true" />
+                {availableSeatCount} seats available
+              </span>
             </div>
 
-            <div className="cine-seat-map-scroll" tabIndex="0" aria-label="Cinema seat map. Scroll horizontally on smaller screens.">
-              <div className="cine-seat-map">
-                <div className="cine-screen" aria-label="Screen is at the front of the auditorium">
-                  <div className="cine-screen__arc" />
-                  <span>SCREEN</span>
-                </div>
+            <div className="premium-map-toolbar">
+              <p>Select up to 5 seats. Tap a highlighted seat to add or remove it.</p>
+              <SeatZoomControls
+                zoom={zoom}
+                onZoomIn={zoomIn}
+                onZoomOut={zoomOut}
+                onReset={resetZoom}
+              />
+            </div>
+
+            <div
+              className="premium-seat-map-scroll"
+              tabIndex="0"
+              aria-label="Cinema seat map. Scroll horizontally on smaller screens."
+            >
+              <div className="premium-stage" style={{ "--seat-scale": zoom }}>
+                <CinemaScreen screenLabel={screenLabel} />
 
                 {seats.length === 0 ? (
-                  <div className="cine-seat-empty">
+                  <div className="premium-seat-empty">
                     No seats are configured for this show yet. Please contact the theatre administrator.
                   </div>
                 ) : (
-                  <div className="cine-seat-rows">
-                    {rows.map(({ row, items }) => (
-                      <div className="cine-seat-row" key={row}>
-                        <span className="cine-seat-row__label" aria-hidden="true">{row}</span>
-                        <div className="cine-seat-row__seats">
-                          {items.map(({ seat, index, label }) => {
-                            const active = selected.some((item) => item.id === seat.id);
-                            const presentation = seatPresentation(seat);
-                            const recommended = recommendedSeatIds.includes(seat.id);
-                            const state = presentation.unavailable ? "booked" : active ? "selected" : "available";
-                            const disabled = presentation.unavailable || booking || availability?.bookable === false;
+                  seatGroups.map((group) => (
+                    <div className="premium-tier" key={group.key}>
+                      <SeatCategoryDivider
+                        label={group.label}
+                        price={group.price}
+                        count={group.count}
+                        tone={group.tone}
+                      />
+                      {group.rows.map(({ row, items }) => (
+                        <div className="premium-row" key={`${group.key}-${row}`}>
+                          <span className="premium-row__label" aria-hidden="true">{row}</span>
+                          <div className="premium-row__seats">
+                            {items.map(({ seat, index, label }) => {
+                              const active = selected.some((item) => item.id === seat.id);
+                              const presentation = seatPresentation(seat);
+                              const recommended = recommendedSeatIds.includes(seat.id);
+                              const state = presentation.unavailable ? "booked" : active ? "selected" : "available";
+                              const disabled = presentation.unavailable || booking || availability?.bookable === false;
 
-                            return (
-                              <button
-                                key={seat.id}
-                                type="button"
-                                disabled={disabled}
-                                onClick={() => choose(seat)}
-                                aria-pressed={active}
-                                aria-label={`Seat ${label}, ${state}${recommended ? ", AI recommended" : ""}`}
-                                title={presentation.unavailable ? "Booked or temporarily reserved" : `Seat ${label}`}
-                                style={{ "--seat-delay": `${Math.min(index * 18, 280)}ms` }}
-                                className={`cine-chair cine-chair--${state.replace(" ", "-")}${recommended ? " cine-chair--recommended" : ""}`}
-                              >
-                                <span className="cine-chair__back" aria-hidden="true" />
-                                <span className="cine-chair__label">{label}</span>
-                                <span className="cine-chair__base" aria-hidden="true" />
-                                {active && <Check className="cine-chair__state" size={12} aria-hidden="true" />}
-                                {recommended && !active && <Sparkles className="cine-chair__state" size={11} aria-hidden="true" />}
-                              </button>
-                            );
-                          })}
+                              return (
+                                <Seat
+                                  key={seat.id}
+                                  seat={seat}
+                                  label={label}
+                                  state={state}
+                                  recommended={recommended}
+                                  disabled={disabled}
+                                  price={resolveSeatPrice(seat, show)}
+                                  category={resolveSeatCategory(seat) || "Regular"}
+                                  delay={Math.min(index * 18, 280)}
+                                  onSelect={() => choose(seat)}
+                                />
+                              );
+                            })}
+                          </div>
+                          <span className="premium-row__label" aria-hidden="true">{row}</span>
                         </div>
-                        <span className="cine-seat-row__label" aria-hidden="true">{row}</span>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  ))
                 )}
               </div>
             </div>
 
-            <div className="cine-seat-legend" aria-label="Seat map legend">
-              <span><i className="cine-chair cine-chair--available" /><Armchair size={13} /> Available</span>
-              <span><i className="cine-chair cine-chair--selected" /><Check size={13} /> Selected</span>
-              <span><i className="cine-chair cine-chair--booked" /><X size={13} /> Booked</span>
-              <span><i className="cine-chair cine-chair--recommended" /><Sparkles size={13} /> AI recommended</span>
-            </div>
+            <SeatLegend accessibleSupported={accessibleSupported} />
           </section>
 
-          <aside className="cine-booking-summary" aria-label="Booking summary">
-            <div className="cine-booking-summary__heading">
-              <span><Ticket size={20} /></span>
-              <div>
-                <p className="cine-seat-eyebrow">Your booking</p>
-                <h2>Booking summary</h2>
-              </div>
-              <em>{selected.length}/5</em>
-            </div>
-
-            <div className="cine-summary-seats">
-              <span>Selected seats</span>
-              <strong>{selected.length ? selected.map(seatDisplayLabel).join(", ") : "Choose up to 5 seats"}</strong>
-              {selectedCategoryBreakdown.length > 0 && (
-                <small>{selectedCategoryBreakdown.map(([category, count]) => `${category} · ${count}`).join("  /  ")}</small>
-              )}
-            </div>
-
-            <dl className="cine-summary-totals">
-              <div><dt>Price per seat</dt><dd>{money(price)}</dd></div>
-              <div><dt>Subtotal</dt><dd>{money(total)}</dd></div>
-              {preview?.valid && preview.pointsDiscount > 0 && <div className="is-discount"><dt>Rewards discount</dt><dd>−{money(preview.pointsDiscount)}</dd></div>}
-              {preview?.valid && preview.couponDiscount > 0 && <div className="is-discount"><dt>Coupon discount</dt><dd>−{money(preview.couponDiscount)}</dd></div>}
-              <div className="cine-summary-totals__payable"><dt>Final payable:</dt><dd>{preview?.valid ? money(preview.payableAmount) : money(total)}</dd></div>
-            </dl>
-
-            {isAuthenticated && rewardSummary && (
-              <section className="cine-rewards-summary" aria-labelledby="rewards-summary-heading">
-                <div>
-                  <p id="rewards-summary-heading">Rewards & coupon</p>
-                  <span>Available: {rewardSummary.availablePoints} pts</span>
-                </div>
-                <label>
-                  <span className="sr-only">Reward points to use</span>
-                  <input type="number" min="0" value={pointsInput} onChange={(e) => setPointsInput(e.target.value)} placeholder="Points to use" />
-                </label>
-                <label>
-                  <span className="sr-only">Coupon code</span>
-                  <input type="text" value={couponInput} onChange={(e) => setCouponInput(e.target.value)} placeholder="Coupon code" />
-                </label>
-                {preview && !preview.valid && <p className="cine-rewards-summary__error" role="status">{preview.message}</p>}
-                {preview?.valid && (preview.pointsDiscount > 0 || preview.couponDiscount > 0) && <p className="cine-rewards-summary__applied" role="status">Savings applied by the server.</p>}
-                <small>Discounts are calculated by the server at checkout.</small>
-              </section>
-            )}
-
-            <button
-              disabled={booking || selected.length === 0 || seats.length === 0 || availability?.bookable === false || (availability && Number(availability.availableSeats) === 0)}
-              onClick={book}
-              className="cine-payment-button"
-            >
-              {booking ? <><span className="cine-spinner" aria-hidden="true" /> Processing secure payment...</> : <><LockKeyhole size={16} /> Proceed to Payment</>}
-            </button>
-
-            <p className="cine-booking-summary__notice"><Info size={14} /> Seats are reserved for 10 minutes during payment. Confirmation only happens after server-side payment verification.</p>
-          </aside>
+          <BookingSummary
+            show={show}
+            selected={selected}
+            price={price}
+            total={total}
+            preview={preview}
+            rewardSummary={rewardSummary}
+            pointsInput={pointsInput}
+            couponInput={couponInput}
+            onPointsChange={(event) => setPointsInput(event.target.value)}
+            onCouponChange={(event) => setCouponInput(event.target.value)}
+            onProceed={book}
+            booking={booking}
+            disabled={proceedDisabled}
+            isAuthenticated={isAuthenticated}
+            screenLabel={screenLabel}
+            audioFormat={audioFormat}
+          />
         </div>
       </div>
     </main>
