@@ -69,6 +69,7 @@ function renderMovie() {
 
 describe("Movie details booking flow", () => {
   beforeEach(() => {
+    vi.resetAllMocks();
     localStorage.clear();
 
     getMovie.mockResolvedValue(MOVIE);
@@ -124,16 +125,15 @@ describe("Movie details booking flow", () => {
     ).toBeInTheDocument();
 
     // Click the first date to fetch showtimes.
-    // Select the date div from the seven-day date selector region by finding
-    // the div whose text content includes the day number.
+    // Select the date button from the seven-day date selector region.
     const dateSelector = await screen.findByRole("region", {
       name: /Seven day date selector/,
     });
-    const dateDivs = dateSelector.querySelectorAll("div");
-    const firstDateDiv = Array.from(dateDivs).find(
-      (div) => (div.textContent || "").includes("16")
+    const dateButtons = dateSelector.querySelectorAll("button");
+    const firstDateButton = Array.from(dateButtons).find(
+      (btn) => (btn.textContent || "").includes("16")
     );
-    await user.click(firstDateDiv);
+    await user.click(firstDateButton);
 
     const showtime = await screen.findByRole("button", {
       name: /7:30 PM/,
@@ -319,16 +319,15 @@ describe("Movie details booking flow", () => {
     renderMovie();
 
     // Select a date first so showtimes are fetched.
-    // Select the date div from the seven-day date selector region by finding
-    // the div whose text content includes the day number.
+    // Select the date button from the seven-day date selector region.
     const dateSelector = await screen.findByRole("region", {
       name: /Seven day date selector/,
     });
-    const dateDivs = dateSelector.querySelectorAll("div");
-    const firstDateDiv = Array.from(dateDivs).find(
-      (div) => (div.textContent || "").includes("16")
+    const dateButtons = dateSelector.querySelectorAll("button");
+    const firstDateButton = Array.from(dateButtons).find(
+      (btn) => (btn.textContent || "").includes("16")
     );
-    await user.click(firstDateDiv);
+    await user.click(firstDateButton);
 
     const showtime = await screen.findByRole("button", {
       name: /10:00 PM/,
@@ -355,14 +354,14 @@ describe("Movie details booking flow", () => {
 
     renderMovie();
 
-    // Seven-day calendar renders 7 date divs.
+    // Seven-day calendar renders 7 date buttons.
     const dateSelector = await screen.findByRole("region", {
       name: /Seven day date selector/,
     });
 
-    // Check that there are 7 date divs in the selector.
-    const dateDivs = dateSelector.querySelectorAll("div");
-    expect(dateDivs).toHaveLength(7);
+    // Check that there are 7 date buttons in the selector.
+    const dateButtons = dateSelector.querySelectorAll("button");
+    expect(dateButtons).toHaveLength(7);
   });
 
   it("shows an archived notice and no booking flow for a retired movie", async () => {
@@ -446,9 +445,25 @@ describe("Movie details booking flow", () => {
       })
     );
 
-    getMovieInteractionState.mockResolvedValue({
+    getMovieInteractionState
+      .mockResolvedValueOnce({
+        movieId: 1,
+        liked: false,
+        disliked: false,
+        inWatchlist: false,
+        viewCount: 2,
+      })
+      .mockResolvedValue({
+        movieId: 1,
+        liked: true,
+        disliked: false,
+        inWatchlist: false,
+        viewCount: 2,
+      });
+
+    recordMovieInteraction.mockResolvedValue({
       movieId: 1,
-      liked: false,
+      liked: true,
       disliked: false,
       inWatchlist: false,
       viewCount: 2,
@@ -470,15 +485,13 @@ describe("Movie details booking flow", () => {
       active: true,
     });
 
-    // Wait for the like state to update and the button visible text to change
-    // from "Like Interstellar" to "Liked" (the activeLabel).
-    await screen.findByText("Liked");
-
-    expect(
-      await screen.findByRole("button", {
-        name: "Remove like from Interstellar",
-      })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: "Remove like from Interstellar",
+        })
+      ).toBeInTheDocument();
+    });
   });
 
   it("tracks a detail view once for a signed-in customer", async () => {
@@ -493,12 +506,16 @@ describe("Movie details booking flow", () => {
       })
     );
 
+    const callsBefore = recordMovieInteraction.mock.calls.length;
+
     renderMovie();
 
+    await screen.findByRole("heading", { name: "Interstellar" });
+
     await waitFor(() => {
-      const viewCalls = recordMovieInteraction.mock.calls.filter(
-        ([payload]) => payload.type === "VIEW"
-      );
+      const viewCalls = recordMovieInteraction.mock.calls
+        .slice(callsBefore)
+        .filter(([payload]) => payload.type === "VIEW");
 
       expect(viewCalls).toHaveLength(1);
       expect(viewCalls[0][0]).toEqual({

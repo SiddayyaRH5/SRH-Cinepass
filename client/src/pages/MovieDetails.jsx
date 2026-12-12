@@ -359,6 +359,7 @@ export default function MovieDetails() {
     mutationFn: (payload) => recordMovieInteraction(payload),
     onSuccess: (state) => {
       queryClient.setQueryData(interactionKey, state);
+      queryClient.invalidateQueries({ queryKey: interactionKey });
 
       queryClient.invalidateQueries({
         queryKey: queryKeys.recommendations.home(user?.id),
@@ -1160,42 +1161,48 @@ export default function MovieDetails() {
                     No theatres in this city have bookable shows right now.
                   </EmptyState>
                 ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {theatres.map((theatre) => {
-                      const active =
-                        String(selectedTheatreId) === String(theatre.id);
+                      const active = String(selectedTheatreId) === String(theatre.id);
 
                       return (
-                        <button
-                          type="button"
+                        <div
                           key={theatre.id}
-                          onClick={() => setSelectedTheatreId(theatre.id)}
-                          aria-pressed={active}
                           className={`
-                            rounded-2xl border p-2.5 text-left transition
-                            ${
-                              active
-                                ? "border-[var(--brand)] bg-[var(--brand-subtle)]"
-                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand)] hover:bg-[var(--surface-soft)]"
+                          group rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand)] hover:shadow-[0_12px_28px_-24px_rgba(8,185,245,0.45)]
+                          ${active
+                            ? "border-[var(--brand)] bg-[var(--brand-subtle)] shadow-[0_12px_28px_-24px_rgba(8,185,245,0.45)]"
+                            : ""}
+                        `}
+                          onClick={() => setSelectedTheatreId(theatre.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelectedTheatreId(theatre.id);
                             }
-                          `}
+                          }}
+                          role="button"
+                          aria-pressed={active}
+                          tabIndex={0}
                         >
-                          <p className="truncate font-semibold text-[var(--text-primary)]">
-                            {theatre.name}
-                          </p>
+                        <p className="font-semibold text-[var(--text-primary)] truncate">
+                          {theatre.name}
+                        </p>
 
-                          <p className="mt-1 flex items-center gap-2 truncate text-xs text-[var(--text-muted)]">
-                            <MapPin size={13} className="shrink-0" />
-                            {theatre.city || "City"}
-                            {theatre.totalSeats
-                              ? ` · ${theatre.totalSeats} seats`
-                              : ""}
+                        <p className="mt-2 text-sm text-[var(--text-secondary)] line-clamp-1">
+                          {theatre.city || "City"}
+                        </p>
+
+                        {theatre.totalSeats ? (
+                          <p className="mt-1 text-xs text-[var(--text-muted)]">
+                            · {theatre.totalSeats} seats
                           </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               </div>
             )}
 
@@ -1215,47 +1222,52 @@ export default function MovieDetails() {
                   aria-label="Seven day date selector"
                 >
                   {sevenDayDates.map((d) => (
-                    <div
+                    <button
+                      type="button"
                       key={d.dateStr}
+                      disabled={d.isPast}
+                      aria-pressed={selectedDate === d.dateStr}
+                      aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""}${d.isPast ? " (past)" : ""}`}
                       className={`
                         min-w-[80px]
                         flex-shrink-0
                         rounded-2xl border
-                        border-white/10
-                        bg-[#0d1118]
                         p-3 text-center
-                        transition
+                        transition-all duration-200
+                        focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]
                         ${d.isPast
-                          ? "opacity-50 cursor-not-allowed"
+                          ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] opacity-50"
+                          : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)]"}
+                        ${selectedDate === d.dateStr && !d.isPast
+                          ? "border-[var(--brand)] bg-[var(--brand-subtle)] shadow-lg shadow-cyan-500/10"
                           : ""}
-                        ${d.isToday
-                          ? "border-[var(--brand)] shadow-lg"
+                        ${d.isToday && selectedDate !== d.dateStr
+                          ? "border-[var(--brand)]/70 shadow-[0_0_0_1px_rgba(8,185,245,0.25)]"
                           : ""}
                       `}
-                      onClick={() => setSelectedDate(d.dateStr)}
-                      style={{}}>
-                        <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
-                          {d.dayLabel}
-                        </p>
+                      onClick={() => {
+                        if (d.isPast) return;
+                        setSelectedDate(d.dateStr);
+                      }}
+                    >
+                      <p className="mb-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        {d.dayLabel.slice(0, 3)}
+                      </p>
 
-                        <p
-                          className="text-2xl font-bold text-[var(--brand-text)]"
-                        >
-                          {d.dayNumber}
-                        </p>
+                      <p className="text-2xl font-bold text-[var(--text-primary)]">
+                        {d.dayNumber}
+                      </p>
 
-                        <p
-                          className="text-xs text-white/40 mt-1"
-                        >
-                          {d.month}
-                        </p>
-                      </div>
+                      <p className="mt-1 text-xs text-[var(--text-muted)]">
+                        {d.month}
+                      </p>
+                    </button>
                   ))}
                 </div>
 
                 {/* Availability indicator below the selector */}
                 {selectedDate ? (
-                  <div className="text-xs text-white/60">
+                  <div className="text-xs text-[var(--text-muted)]">
                     {sevenDayDates.find(
                       (sd) => sd.dateStr === selectedDate
                     ) ? (
@@ -1297,70 +1309,107 @@ export default function MovieDetails() {
                     date or theatre.
                   </EmptyState>
                 ) : (
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {showtimes.map((show) => {
-                      const soldOut =
-                        Number(show.availableSeats || 0) === 0;
+                  <div className="space-y-4">
+                    {(() => {
+                      const groups = [
+                        { key: "morning", label: "Morning", from: 0, to: 12 },
+                        { key: "afternoon", label: "Afternoon", from: 12, to: 17 },
+                        { key: "evening", label: "Evening", from: 17, to: 21 },
+                        { key: "night", label: "Night", from: 21, to: 24 },
+                      ];
 
-                      return (
-                        <button
-                          type="button"
-                          key={show.id}
-                          disabled={soldOut}
-                          onClick={() => navigate(`/show/${show.id}`)}
-                          className={`
-                            group rounded-2xl border p-3 text-left transition
-                            ${
-                              soldOut
-                                ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)]"
-                                : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)]"
-                            }
-                          `}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <p
-                              className={`flex items-center gap-2 text-base font-semibold ${
-                                soldOut
-                                  ? "text-[var(--text-muted)]"
-                                  : "text-[var(--brand-text)]"
-                              }`}
-                            >
-                              <Clock3 size={15} />
-                              {formatTime(show.showTime)}
+                      const getHour = (timeStr) => {
+                        if (!timeStr) return 0;
+                        const [h] = String(timeStr).split(":");
+                        return Number(h) || 0;
+                      };
+
+                      const grouped = groups
+                        .map((g) => ({
+                          ...g,
+                          items: showtimes.filter((s) => {
+                            const hour = getHour(s.showTime);
+                            return hour >= g.from && hour < g.to;
+                          }),
+                        }))
+                        .filter((g) => g.items.length > 0);
+
+                      const sections = grouped.length > 0
+                        ? grouped
+                        : [{ key: "all", label: "Showtimes", items: showtimes }];
+
+                      return sections.map((section) => (
+                        <div key={section.key}>
+                          {sections.length > 1 && (
+                            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+                              {section.label}
                             </p>
+                          )}
+                          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {section.items.map((show) => {
+                              const soldOut = Number(show.availableSeats || 0) === 0;
 
-                            <span
-                              className={`
-                                rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
-                                ${
-                                  soldOut
-                                    ? "bg-[var(--surface-soft)] text-[var(--text-muted)]"
-                                    : "bg-emerald-400/10 text-emerald-300"
-                                }
-                              `}
-                            >
-                              {soldOut
-                                ? "Sold out"
-                                : `${show.availableSeats} left`}
-                            </span>
+                              return (
+                                <button
+                                  type="button"
+                                  key={show.id}
+                                  disabled={soldOut}
+                                  onClick={() => navigate(`/show/${show.id}`)}
+                                  className={`
+                                    group rounded-2xl border p-3 text-left transition-all duration-200
+                                    ${
+                                      soldOut
+                                        ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)] opacity-75"
+                                        : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_30px_-20px_rgba(8,185,245,0.45)]"
+                                    }
+                                  `}
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <p
+                                      className={`flex items-center gap-2 text-base font-semibold ${
+                                        soldOut
+                                          ? "text-[var(--text-muted)]"
+                                          : "text-[var(--brand-text)]"
+                                      }`}
+                                    >
+                                      <Clock3 size={15} />
+                                      {formatTime(show.showTime)}
+                                    </p>
+
+                                    <span
+                                      className={`
+                                        rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
+                                        ${
+                                          soldOut
+                                            ? "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                                            : "bg-emerald-400/10 text-emerald-300"
+                                        }
+                                      `}
+                                    >
+                                      {soldOut ? "Sold out" : `${show.availableSeats} left`}
+                                    </span>
+                                  </div>
+
+                                  <p className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
+                                    <span>{money(show.ticketPrice)} / ticket</span>
+
+                                    {!soldOut && (
+                                      <span className="flex items-center gap-1 text-[var(--brand-text)]">
+                                        Pick seats
+                                        <Play
+                                          size={12}
+                                          className="transition-transform group-hover:translate-x-0.5"
+                                        />
+                                      </span>
+                                    )}
+                                  </p>
+                                </button>
+                              );
+                            })}
                           </div>
-
-                          <p className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
-                            <span>{money(show.ticketPrice)} / ticket</span>
-
-                            {!soldOut && (
-                              <span className="flex items-center gap-1 text-[var(--brand-text)]">
-                                Pick seats
-                                <Play
-                                  size={12}
-                                  className="transition group-hover:translate-x-0.5"
-                                />
-                              </span>
-                            )}
-                          </p>
-                        </button>
-                      );
-                    })}
+                        </div>
+                      ));
+                    })()}
                   </div>
                 )}
               </div>
