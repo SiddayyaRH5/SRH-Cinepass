@@ -3,8 +3,10 @@
 #
 # Render runs this after building the new image but BEFORE starting the new
 # backend instance. It never executes DDL/DML and never mutates
-# schema_migrations: it only proves that every migration object exists and that
-# all 20 history rows match the repository checksums. If a migration has not
+# schema_migrations: it only proves that every baseline migration object
+# exists and that the applied history matches the repository checksums. Extra
+# rows for later migrations (020_audience_reviews, 021_user_seat_preferences,
+# ...) are validated against their repository files too. If a migration has not
 # been applied, the deploy is aborted and the previous backend keeps running.
 #
 # DB_URL / DB_USERNAME / DB_PASSWORD are the web service's normal environment
@@ -34,7 +36,7 @@ echo ":: Pre-deploy schema gate: verifying every migration object (read-only)"
 bash "$SCRIPT_DIR/verify-schema-objects.sh" \
   "$MANIFEST" "$REPORT" "$REPAIR" gate-complete
 
-echo ":: Pre-deploy schema gate: verifying all 20 baseline checksums (read-only)"
+echo ":: Pre-deploy schema gate: verifying baseline checksums and applied history (read-only)"
 bash "$SCRIPT_DIR/reconcile-baseline.sh" \
   "$REPORT" "$MIGRATIONS" gate
 

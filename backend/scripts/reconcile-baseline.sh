@@ -16,7 +16,7 @@
 #                prefix of FULLY VERIFIED, checksum-correct rows and the pending
 #                suffix contains no CONFLICT or CONDITIONALLY BLOCKED object.
 #                This is the safe gate to run BEFORE applying pending migrations.
-#   apply        insert rows; refuses unless ALL 20 migrations are FULLY VERIFIED
+#   apply        insert rows; refuses unless every baseline migration is FULLY VERIFIED
 #
 set -euo pipefail
 
@@ -158,28 +158,40 @@ if [ "$exists" != "1" ]; then
   exit 1
 fi
 count="$(mysql_cmd -e "SELECT COUNT(*) FROM schema_migrations;" 2>/dev/null)"
-if [ "$count" != "$PREFIX_COUNT" ]; then
-  echo "ERROR: expected $PREFIX_COUNT baseline rows, found $count" >&2
+case "$count" in
+  ''|*[!0-9]*) echo "ERROR: could not read schema_migrations row count" >&2; exit 1 ;;
+esac
+# Every repository migration, ordered, so history rows added after the
+# 000-019 baseline (020_audience_reviews, 021_user_seat_preferences, ...) are
+# validated instead of making the gate expect exactly 20 rows forever.
+ALL_FILES=( "$MIGDIR"/*.sql )
+TOTAL="${#ALL_FILES[@]}"
+if [ "$MODE" = "gate" ]; then
+  if [ "$count" != "$TOTAL" ]; then
+    echo "ERROR: expected all $TOTAL repository migrations applied, found $count" >&2
+    exit 1
+  fi
+elif [ "$count" -lt "$PREFIX_COUNT" ]; then
+  echo "ERROR: expected at least $PREFIX_COUNT baseline rows, found $count" >&2
   exit 1
 fi
-i=0
-for n in "${MIGRATIONS[@]}"; do
-  if [ "$i" -ge "$PREFIX_COUNT" ]; then
-    break
-  fi
-  comp=( "$MIGDIR"/${n}_*.sql )
-  file="$(basename "${comp[0]}")"
+if [ "$count" -gt "$TOTAL" ]; then
+  echo "ERROR: schema_migrations has $count rows but only $TOTAL migrations exist" >&2
+  exit 1
+fi
+for ((i = 0; i < count; i++)); do
+  file="$(basename "${ALL_FILES[$i]}")"
   rows="$(mysql_cmd -e "SELECT COUNT(*) FROM schema_migrations WHERE filename=$(sqlq "$file");" 2>/dev/null)"
   if [ "$rows" != "1" ]; then
-    echo "ERROR: baseline row for $file is missing or duplicated" >&2
+    echo "ERROR: history row for $file is missing or duplicated" >&2
     exit 1
   fi
   stored="$(mysql_cmd -e "SELECT checksum FROM schema_migrations WHERE filename=$(sqlq "$file");" 2>/dev/null)"
-  if [ "$stored" != "${SUM[$n]}" ]; then
+  expected="$(sha256sum "${ALL_FILES[$i]}" | cut -d' ' -f1)"
+  if [ "$stored" != "$expected" ]; then
     echo "ERROR: checksum mismatch for $file; STOP" >&2
     exit 1
   fi
-  i=$((i + 1))
 done
 
-echo ":: baseline gate passed: $PREFIX_COUNT rows, checksums match repository files"
+echo ":: baseline gate passed: $count rows, checksums match repository files"
