@@ -174,6 +174,14 @@ if [ "$MODE" = "gate" ]; then
 elif [ "$count" -lt "$PREFIX_COUNT" ]; then
   echo "ERROR: expected at least $PREFIX_COUNT baseline rows, found $count" >&2
   exit 1
+else
+  # Baseline migrations recorded in history must also have verified effects;
+  # rows beyond the baseline (020+) are validated by checksum below.
+  baseline_applied=$(( count < ${#MIGRATIONS[@]} ? count : ${#MIGRATIONS[@]} ))
+  if [ "$baseline_applied" -gt "$PREFIX_COUNT" ]; then
+    echo "ERROR: schema_migrations records $baseline_applied baseline migration(s) but only $PREFIX_COUNT have verified effects; reconcile before applying" >&2
+    exit 1
+  fi
 fi
 if [ "$count" -gt "$TOTAL" ]; then
   echo "ERROR: schema_migrations has $count rows but only $TOTAL migrations exist" >&2

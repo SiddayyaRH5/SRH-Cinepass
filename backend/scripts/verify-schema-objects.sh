@@ -599,11 +599,16 @@ case "$MODE" in
     ;;
   gate-complete)
     bad=0
+    offenders=()
     while IFS=$'\t' read -r mig cls detail; do
-      [ "$cls" = "FULLY VERIFIED" ] || bad=$((bad + 1))
+      if [ "$cls" != "FULLY VERIFIED" ]; then
+        bad=$((bad + 1))
+        offenders+=("$mig ($cls)")
+      fi
     done < "$REPORT"
     if [ "$bad" -gt 0 ]; then
-      echo "ERROR: $bad migration(s) are not FULLY VERIFIED; refusing to proceed" >&2
+      echo "ERROR: $bad migration(s) are not FULLY VERIFIED: ${offenders[*]}" >&2
+      echo "ERROR: apply the missing objects through the protected migration workflow before deploying." >&2
       exit 1
     fi
     echo ":: gate-complete passed"
