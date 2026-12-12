@@ -1266,7 +1266,7 @@ export default function MovieDetails() {
                   </EmptyState>
                 ) : (
                 <div
-                  className="flex gap-2 overflow-x-auto py-1 sm:gap-2.5 [scrollbar-width:thin]"
+                  className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 py-2 sm:gap-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="region"
                   aria-label="Seven day date selector"
                 >
@@ -1277,13 +1277,13 @@ export default function MovieDetails() {
                       aria-pressed={selectedDate === d.dateStr}
                       aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""} - ${d.bookableCount} bookable showtime${d.bookableCount !== 1 ? "s" : ""}`}
                       className={`
-                        flex h-[104px] w-[92px] min-w-[92px] flex-shrink-0 flex-col items-center justify-center
+                        flex h-[112px] w-[96px] min-w-[96px] flex-shrink-0 snap-center flex-col items-center justify-center
                         rounded-2xl border px-2 py-2.5 text-center
                         transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
                         motion-reduce:transition-none motion-reduce:hover:transform-none
                         focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0
                         ${selectedDate === d.dateStr
-                            ? "border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--text-primary)] shadow-[0_10px_24px_-18px_rgba(8,185,245,0.55)]"
+                            ? "scale-[1.03] border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--text-primary)] shadow-[0_12px_28px_-18px_rgba(8,185,245,0.7)]"
                             : d.isToday
                               ? "border-[rgba(8,185,245,0.7)] bg-[var(--surface)] shadow-[0_0_0_1px_rgba(8,185,245,0.22)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"
                               : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"}
@@ -1382,7 +1382,7 @@ export default function MovieDetails() {
                               {section.label}
                             </p>
                           )}
-                          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(320px,360px))]">
+                          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(320px,360px))]">
                             {section.items.map((show) => {
                               const soldOut = Number(show.availableSeats || 0) === 0;
 
@@ -1393,7 +1393,7 @@ export default function MovieDetails() {
                                   disabled={soldOut}
                                   onClick={() => navigate(`/show/${show.id}`)}
                                   className={`
-                                    group min-h-[96px] w-full rounded-xl border px-3.5 py-3 text-left
+                                    group min-h-[96px] w-[min(78vw,320px)] shrink-0 snap-center rounded-xl border px-3.5 py-3 text-left sm:w-full sm:shrink
                                     transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
                                     motion-reduce:transition-none motion-reduce:hover:transform-none
                                     focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0

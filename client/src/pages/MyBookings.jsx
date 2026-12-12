@@ -13,6 +13,7 @@ import {
   XCircle,
   MapPin,
   ChevronRight,
+  ChevronLeft,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { getMyBookings } from "../lib/api";
@@ -49,6 +50,9 @@ export default function MyBookings() {
   const [bookings, setBookings] = React.useState([]);
   const [ticketsByBooking, setTicketsByBooking] = React.useState({});
   const [loading, setLoading] = React.useState(true);
+  const [activeIndex, setActiveIndex] = React.useState(0);
+  const scrollerRef = React.useRef(null);
+  const cardRefs = React.useRef([]);
 
   React.useEffect(() => {
     if (!isAuthenticated) {
@@ -100,6 +104,46 @@ export default function MyBookings() {
     };
   }, [isAuthenticated]);
 
+  React.useEffect(() => {
+    setActiveIndex((prev) => {
+      if (bookings.length === 0) return 0;
+      return Math.min(prev, bookings.length - 1);
+    });
+  }, [bookings.length]);
+
+  const scrollToIndex = React.useCallback((index, behavior = "smooth") => {
+    const el = cardRefs.current[index];
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    el.scrollIntoView({ behavior, inline: "center", block: "nearest" });
+  }, []);
+
+  React.useEffect(() => {
+    if (!loading && bookings.length > 0) {
+      scrollToIndex(activeIndex, "auto");
+    }
+  }, [loading, bookings.length, activeIndex, scrollToIndex]);
+
+  const handleScroll = React.useCallback(() => {
+    const container = scrollerRef.current;
+    if (!container) return;
+    const center = container.scrollLeft + container.clientWidth / 2;
+    let nearest = 0;
+    let min = Infinity;
+    cardRefs.current.forEach((card, i) => {
+      if (!card) return;
+      const cardCenter = card.offsetLeft + card.clientWidth / 2;
+      const dist = Math.abs(center - cardCenter);
+      if (dist < min) { min = dist; nearest = i; }
+    });
+    setActiveIndex(nearest);
+  }, []);
+
+  const goTo = (index) => {
+    const next = Math.max(0, Math.min(index, bookings.length - 1));
+    setActiveIndex(next);
+    scrollToIndex(next);
+  };
+
   if (!isAuthenticated) {
     return (
       <main className="min-h-screen px-5 pt-36 text-center text-[var(--text-primary)]">
@@ -121,11 +165,7 @@ export default function MyBookings() {
       <main className="min-h-screen bg-[var(--page)] pt-28">
         <div className="mx-auto max-w-[1100px] px-5 sm:px-8">
           <div className="mb-8 h-8 w-40 animate-pulse rounded-full bg-[var(--surface-soft)]" />
-          <div className="space-y-5">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-[260px] animate-pulse rounded-[28px] border border-[var(--border)] bg-[var(--surface-soft)]" />
-            ))}
-          </div>
+          <div className="h-[340px] animate-pulse rounded-[28px] border border-[var(--border)] bg-[var(--surface-soft)]" />
         </div>
       </main>
     );
@@ -133,7 +173,7 @@ export default function MyBookings() {
 
   return (
     <main className="min-h-screen bg-[var(--page)] px-4 pb-24 pt-28 text-[var(--text-primary)] sm:px-8 lg:px-12 md:pb-20">
-      <div className="mx-auto max-w-[1100px]">
+      <div className="mx-auto max-w-[1200px]">
         <button
           onClick={() => navigate(-1)}
           className="mb-6 flex items-center gap-2 text-sm text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
@@ -142,27 +182,89 @@ export default function MyBookings() {
           Back
         </button>
 
-        <div className="mb-8 sm:mb-10">
-          <p className="text-xs font-semibold uppercase tracking-[.25em] text-[var(--brand-text)]">
-            Your cinema history
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">My Bookings</h1>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            {bookings.length} booking{bookings.length !== 1 ? "s" : ""} · tap a ticket to view your QR pass
-          </p>
+        <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[.25em] text-[var(--brand-text)]">
+              Your cinema history
+            </p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">My Bookings</h1>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">
+              {bookings.length} booking{bookings.length !== 1 ? "s" : ""} · swipe to browse your tickets
+            </p>
+          </div>
+
+          {bookings.length > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Previous ticket"
+                onClick={() => goTo(activeIndex - 1)}
+                disabled={activeIndex === 0}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] transition hover:border-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <span className="min-w-[52px] text-center text-xs text-[var(--text-muted)]">
+                {activeIndex + 1} / {bookings.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Next ticket"
+                onClick={() => goTo(activeIndex + 1)}
+                disabled={activeIndex === bookings.length - 1}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] transition hover:border-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
         </div>
 
         {bookings.length ? (
-          <div className="space-y-5 sm:space-y-6">
-            {bookings.map((booking, index) => (
-              <Booking
-                key={booking.id}
-                booking={booking}
-                ticket={ticketsByBooking[booking.id]}
-                index={index}
-              />
-            ))}
-          </div>
+          <>
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden w-10 bg-gradient-to-r from-[var(--page)] to-transparent sm:block" />
+              <div className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden w-10 bg-gradient-to-l from-[var(--page)] to-transparent sm:block" />
+              <div
+                ref={scrollerRef}
+                onScroll={handleScroll}
+                className="flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6 sm:px-8"
+                aria-label="Booking tickets carousel"
+                role="region"
+              >
+                {bookings.map((booking, index) => (
+                  <div
+                    key={booking.id}
+                    ref={(el) => { cardRefs.current[index] = el; }}
+                    className="w-[88%] shrink-0 snap-center sm:w-[78%] lg:w-[72%]"
+                  >
+                    <Booking
+                      booking={booking}
+                      ticket={ticketsByBooking[booking.id]}
+                      index={index}
+                      active={index === activeIndex}
+                      onSelect={() => goTo(index)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {bookings.length > 1 && (
+              <div className="mt-2 flex items-center justify-center gap-2" aria-label="Ticket position">
+                {bookings.map((b, i) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-label={`Go to ticket ${i + 1}`}
+                    aria-pressed={i === activeIndex}
+                    onClick={() => goTo(i)}
+                    className={`h-2.5 rounded-full transition-all duration-200 ${i === activeIndex ? "w-7 bg-[var(--brand)]" : "w-2.5 bg-[var(--border-strong)] hover:bg-[var(--text-muted)]"}`}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         ) : (
           <div className="rounded-[28px] border border-[var(--border)] bg-[linear-gradient(180deg,var(--surface),var(--surface-soft))] p-12 text-center shadow-[0_24px_60px_-40px_rgba(0,0,0,0.6)] sm:p-14">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--brand-subtle)]">
@@ -185,7 +287,7 @@ export default function MyBookings() {
   );
 }
 
-function Booking({ booking: b, ticket, index = 0 }) {
+function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
   const navigate = useNavigate();
   const [cancelOpen, setCancelOpen] = React.useState(false);
 
@@ -206,22 +308,31 @@ function Booking({ booking: b, ticket, index = 0 }) {
 
   return (
     <article
-      className="group overflow-hidden rounded-[28px] border border-[var(--border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] shadow-[0_20px_60px_-36px_rgba(0,0,0,0.75)] transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-[2px] hover:border-[color-mix(in_srgb,var(--brand)_45%,var(--border))] hover:shadow-[0_28px_70px_-38px_rgba(8,185,245,0.35)] motion-reduce:transition-none motion-reduce:hover:transform-none"
+      className={`group overflow-hidden rounded-[28px] border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] transition-[transform,border-color,box-shadow,opacity] duration-300 motion-reduce:transition-none ${
+        active
+          ? "border-[color-mix(in_srgb,var(--brand)_55%,var(--border))] shadow-[0_28px_80px_-38px_rgba(8,185,245,0.45)]"
+          : "border-[var(--border)] opacity-[0.72] shadow-[0_16px_40px_-36px_rgba(0,0,0,0.7)] hover:opacity-90"
+      }`}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
+      onClick={() => { if (!active) onSelect?.(); }}
+      onKeyDown={(e) => { if (!active && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect?.(); } }}
+      role={!active ? "button" : undefined}
+      tabIndex={!active ? 0 : undefined}
+      aria-label={!active ? `Select ticket for ${m.title || "movie"}` : undefined}
     >
       <div className="grid md:grid-cols-[180px_1fr]">
         <button
           type="button"
-          onClick={openTicket}
-          disabled={!canViewTicket}
-          className={`relative min-h-[220px] overflow-hidden text-left md:min-h-full ${canViewTicket ? "cursor-pointer" : "cursor-default"}`}
+          onClick={(e) => { if (!active) { e.preventDefault(); onSelect?.(); return; } openTicket(); }}
+          disabled={!canViewTicket && active}
+          className={`relative min-h-[220px] overflow-hidden text-left md:min-h-full ${(canViewTicket || !active) ? "cursor-pointer" : "cursor-default"}`}
           aria-label={canViewTicket ? `Open ticket for ${m.title || "movie"}` : undefined}
         >
           {m.posterUrl ? (
             <img
               src={m.posterUrl}
               alt={m.title || "Movie poster"}
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+              className={`absolute inset-0 h-full w-full object-cover transition-transform duration-500 motion-reduce:transition-none ${active ? "group-hover:scale-[1.03]" : "scale-[0.99]"}`}
               loading="lazy"
             />
           ) : (
@@ -233,7 +344,7 @@ function Booking({ booking: b, ticket, index = 0 }) {
           </div>
           {canViewTicket && (
             <div className="absolute right-3 top-3 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/90 backdrop-blur-sm">
-              Tap to open
+              {active ? "Tap to open" : "Tap to select"}
             </div>
           )}
         </button>
