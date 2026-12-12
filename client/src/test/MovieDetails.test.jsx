@@ -445,28 +445,30 @@ describe("Movie details booking flow", () => {
       })
     );
 
-    getMovieInteractionState
-      .mockResolvedValueOnce({
-        movieId: 1,
-        liked: false,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      })
-      .mockResolvedValue({
-        movieId: 1,
-        liked: true,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      });
-
-    recordMovieInteraction.mockResolvedValue({
+    const state = {
       movieId: 1,
-      liked: true,
+      liked: false,
       disliked: false,
       inWatchlist: false,
       viewCount: 2,
+    };
+
+    getMovieInteractionState.mockImplementation(async () => ({ ...state }));
+
+    recordMovieInteraction.mockImplementation(async (payload) => {
+      if (payload.type === "VIEW") {
+        state.viewCount = Math.max(state.viewCount, 2);
+      } else if (payload.type === "LIKE") {
+        state.liked = !!payload.active;
+        if (state.liked) state.disliked = false;
+      } else if (payload.type === "DISLIKE") {
+        state.disliked = !!payload.active;
+        if (state.disliked) state.liked = false;
+      } else if (payload.type === "WATCHLIST") {
+        state.inWatchlist = !!payload.active;
+      }
+
+      return { ...state };
     });
 
     const user = userEvent.setup();

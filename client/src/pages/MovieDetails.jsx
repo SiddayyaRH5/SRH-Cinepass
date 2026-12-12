@@ -359,7 +359,6 @@ export default function MovieDetails() {
     mutationFn: (payload) => recordMovieInteraction(payload),
     onSuccess: (state) => {
       queryClient.setQueryData(interactionKey, state);
-      queryClient.invalidateQueries({ queryKey: interactionKey });
 
       queryClient.invalidateQueries({
         queryKey: queryKeys.recommendations.home(user?.id),
@@ -415,14 +414,15 @@ export default function MovieDetails() {
   }, [archived, id, isAuthenticated, movie, queryClient, user?.id]);
 
   const toggleInteraction = (type) => {
-    if (!interaction) return;
+    const current = interaction ?? queryClient.getQueryData(interactionKey);
+    if (!current) return;
 
     const active =
       type === "LIKE"
-        ? interaction?.liked
+        ? current?.liked
         : type === "DISLIKE"
-          ? interaction?.disliked
-          : interaction?.inWatchlist;
+          ? current?.disliked
+          : current?.inWatchlist;
 
     interactionMutation.mutate({
       movieId: Number(id),
