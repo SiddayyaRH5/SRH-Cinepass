@@ -161,19 +161,19 @@ export default function MyBookings() {
         {bookings.length ? (
           <>
             <div className="relative mx-auto max-w-[980px] select-none" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
-              <div className="relative mx-auto h-[620px] max-w-[860px] sm:h-[560px]">
+              <div className="relative mx-auto h-[530px] max-w-[860px] min-[390px]:h-[545px] sm:h-[560px]">
                 {bookings.map((booking, index) => {
                   const offset = index - activeIndex;
                   if (Math.abs(offset) > 2) return null;
                   const isActive = offset === 0;
-                  const translateX = offset * 58 + (isActive ? dragOffset * 0.08 : dragOffset * 0.02);
-                  const scale = isActive ? 1 : Math.max(0.86, 1 - Math.abs(offset) * 0.08);
-                  const opacity = isActive ? 1 : Math.max(0.35, 0.72 - Math.abs(offset) * 0.18);
+                  const translateX = offset * 52 + (isActive ? dragOffset * 0.08 : dragOffset * 0.02);
+                  const scale = isActive ? 1 : Math.max(0.88, 1 - Math.abs(offset) * 0.07);
+                  const opacity = isActive ? 1 : Math.max(0.38, 0.74 - Math.abs(offset) * 0.16);
                   const z = 30 - Math.abs(offset);
                   return (
                     <div
                       key={booking.id}
-                      className="absolute left-1/2 top-0 w-[min(86vw,390px)] origin-center transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none sm:w-[min(74vw,430px)]"
+                      className="absolute left-1/2 top-0 w-[min(80vw,332px)] origin-center transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none min-[390px]:w-[min(78vw,348px)] sm:w-[min(74vw,430px)]"
                       style={{ transform: `translateX(calc(-50% + ${translateX}%)) scale(${scale})`, opacity, zIndex: z }}
                       onClick={() => { if (!isActive && !dragRef.current.moved) goTo(index); }}
                     >
@@ -238,7 +238,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
           type="button"
           onClick={(e) => { if (!active) { e.preventDefault(); e.stopPropagation(); onSelect?.(); return; } openTicket(); }}
           disabled={!canViewTicket && active}
-          className={`relative aspect-[4/4.8] w-full overflow-hidden text-left sm:aspect-[4/4.5] md:aspect-auto md:min-h-full ${(canViewTicket || !active) ? "cursor-pointer" : "cursor-default"}`}
+          className={`relative aspect-[4/3.8] w-full overflow-hidden text-left min-[390px]:aspect-[4/4] sm:aspect-[4/4.2] md:aspect-auto md:min-h-full ${(canViewTicket || !active) ? "cursor-pointer" : "cursor-default"}`}
           aria-label={active && canViewTicket ? `Open ticket for ${m.title || "movie"}` : !active ? `Select ticket for ${m.title || "movie"}` : undefined}
         >
           {m.posterUrl ? (
@@ -261,7 +261,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
           </div>
         </button>
 
-        <div className="relative p-4 sm:p-6">
+        <div className="relative p-3.5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -276,7 +276,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
                 )}
               </div>
 
-              <h2 className="mt-3 text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+              <h2 className="mt-2.5 text-[1.2rem] font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-2xl">
                 {m.title || "Movie"}
               </h2>
               <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
@@ -291,14 +291,14 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 border-t border-dashed border-[var(--border)] pt-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-dashed border-[var(--border)] pt-3 sm:grid-cols-2 lg:grid-cols-4">
             <Info icon={CalendarDays} label="Date" value={formatDate(s.showDate)} />
             <Info icon={Clock3} label="Show time" value={formatTime(s.showTime)} />
             <Info icon={Users} label="Seats" value={seats.length ? seatLabels(seats).join(", ") : "—"} />
             <Info icon={Ticket} label="Screen / Qty" value={`${screenLabel || "Screen TBA"} · ${seats.length || b.seatCount || 0} ticket${(seats.length || b.seatCount || 0) === 1 ? "" : "s"}`} />
           </div>
 
-          <div className="mt-4 flex flex-col justify-between gap-4 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-end">
+          <div className="mt-3 flex flex-col justify-between gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-end">
             <div>
               <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--text-subtle)]">Booked on</p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">{formatDateTime(b.bookingDate)}</p>
@@ -336,15 +336,15 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
 
 function Info({ icon: Icon, label, value }) {
   return (
-    <div className="flex gap-3">
+    <div className="flex gap-2.5">
       {Icon ? (
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-subtle)] text-[var(--brand-text)]">
-          <Icon size={15} />
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-subtle)] text-[var(--brand-text)]">
+          <Icon size={14} />
         </div>
       ) : null}
       <div className="min-w-0">
         <p className="text-[10px] uppercase tracking-wider text-[var(--text-subtle)]">{label}</p>
-        <p className="mt-1 break-words text-sm text-[var(--text-primary)]">{value}</p>
+        <p className="mt-0.5 break-words text-[13px] leading-snug text-[var(--text-primary)]">{value}</p>
       </div>
     </div>
   );
