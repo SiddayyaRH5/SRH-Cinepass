@@ -1,4 +1,5 @@
--- Read-only production diagnosis for the audience review schema.
+-- Read-only production diagnosis for the audience review and seat-preference
+-- schema.
 --
 -- Run through the protected Production Database Migrations workflow (or the
 -- Render migration job) with the read-only production account. Every statement
@@ -87,3 +88,30 @@ UNION ALL
 SELECT 'movie_review_reports', COUNT(*) FROM movie_review_reports
 UNION ALL
 SELECT 'movie_review_moderation_history', COUNT(*) FROM movie_review_moderation_history;
+
+-- User seat preferences (repaired by 023 when absent). Row count comes from
+-- information_schema so the script still runs when the table is missing.
+SELECT 'user_seat_preferences' AS section;
+SELECT table_name, engine, table_collation, table_rows
+FROM information_schema.tables
+WHERE table_schema = DATABASE() AND table_name = 'user_seat_preferences';
+
+SELECT 'user_seat_preferences_columns' AS section;
+SELECT column_name, column_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = DATABASE() AND table_name = 'user_seat_preferences'
+ORDER BY ordinal_position;
+
+SELECT 'user_seat_preferences_indexes' AS section;
+SELECT index_name, seq_in_index, column_name, non_unique
+FROM information_schema.statistics
+WHERE table_schema = DATABASE() AND table_name = 'user_seat_preferences'
+ORDER BY index_name, seq_in_index;
+
+SELECT 'user_seat_preferences_foreign_keys' AS section;
+SELECT constraint_name, column_name, referenced_table_name, referenced_column_name
+FROM information_schema.key_column_usage
+WHERE table_schema = DATABASE()
+  AND table_name = 'user_seat_preferences'
+  AND referenced_table_name IS NOT NULL
+ORDER BY constraint_name, ordinal_position;

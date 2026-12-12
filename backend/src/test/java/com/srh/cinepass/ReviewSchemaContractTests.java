@@ -16,7 +16,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Static contract between the JPA review entities and the SQL migrations.
+ * Static contract between the JPA entities and the SQL migrations.
  *
  * Hibernate runs with ddl-auto=validate in production, so a missing table or
  * column is a startup failure. Reading the entity sources and the migration
@@ -34,6 +34,9 @@ class ReviewSchemaContractTests {
             "MovieReviewReport.java",
             "MovieReviewModerationHistory.java");
 
+    private static final List<String> SEAT_PREFERENCE_ENTITIES = List.of(
+            "UserSeatPreference.java");
+
     private static final Pattern TABLE_NAME =
             Pattern.compile("@Table\\s*\\(\\s*name\\s*=\\s*\"([a-z_]+)\"");
     private static final Pattern COLUMN_NAME =
@@ -41,9 +44,63 @@ class ReviewSchemaContractTests {
 
     @Test
     void everyReviewEntityTableAndNamedColumnExistsInAMigration() throws IOException {
+        assertEntitiesCovered(REVIEW_ENTITIES);
+    }
+
+    @Test
+    void everySeatPreferenceEntityTableAndNamedColumnExistsInAMigration() throws IOException {
+        assertEntitiesCovered(SEAT_PREFERENCE_ENTITIES);
+    }
+
+    @Test
+    void repairMigrationsAreIdempotentAndForwardOnly() throws IOException {
+        for (String file : List.of(
+                "022_repair_review_moderation_history.sql",
+                "023_repair_user_seat_preferences.sql")) {
+            String sql = Files.readString(MIGRATIONS.resolve(file))
+                    .toUpperCase(Locale.ROOT);
+
+            assertThat(sql).as(file).contains("CREATE TABLE IF NOT EXISTS");
+            assertThat(sql).as(file).contains("INFORMATION_SCHEMA");
+            assertThat(sql).as(file)
+                    .doesNotContainPattern("(?m)^\\s*(DROP|TRUNCATE|DELETE|UPDATE)\\b");
+        }
+    }
+
+    @Test
+    void runnerAppliesTheRepairAfterEarlierMigrationsAndRecordsHistoryOnlyAfterSql()
+            throws IOException {
+        String runner = Files.readString(Path.of("scripts", "run-migrations.sh"));
+
+        // Every *.sql file is discovered in sorted (zero-padded) order...
+        assertThat(runner).contains("for file in \"$MIGRATIONS_DIR\"/*.sql");
+        // ...and a file is skipped only when that file's own history row exists,
+        // so a repair still runs when earlier migrations are already applied.
+        assertThat(runner).contains("if [ -n \"$existing\" ]");
+        // History is written only after the SQL file executed successfully.
+        int executed = runner.indexOf("session_exec_file \"$file\"");
+        int recorded = runner.indexOf("INSERT INTO schema_migrations");
+        assertThat(executed).isGreaterThanOrEqualTo(0);
+        assertThat(recorded).isGreaterThan(executed);
+
+        try (Stream<Path> files = Files.list(MIGRATIONS)) {
+            List<String> ordered = files
+                    .map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".sql"))
+                    .sorted()
+                    .toList();
+            assertThat(ordered).containsSubsequence(
+                    "020_audience_reviews.sql",
+                    "021_user_seat_preferences.sql",
+                    "022_repair_review_moderation_history.sql",
+                    "023_repair_user_seat_preferences.sql");
+        }
+    }
+
+    private void assertEntitiesCovered(List<String> entityNames) throws IOException {
         String allSql = migrationSql().toLowerCase(Locale.ROOT);
 
-        for (String entityName : REVIEW_ENTITIES) {
+        for (String entityName : entityNames) {
             String source = Files.readString(ENTITIES.resolve(entityName));
 
             Matcher table = TABLE_NAME.matcher(source);
@@ -62,46 +119,6 @@ class ReviewSchemaContractTests {
                         .as("%s.%s is created by a migration", tableName, column.group(1))
                         .contains(column.group(1));
             }
-        }
-    }
-
-    @Test
-    void moderationHistoryRepairMigrationIsIdempotentAndForwardOnly() throws IOException {
-        String sql = Files.readString(
-                        MIGRATIONS.resolve("022_repair_review_moderation_history.sql"))
-                .toUpperCase(Locale.ROOT);
-
-        assertThat(sql).contains("CREATE TABLE IF NOT EXISTS MOVIE_REVIEW_MODERATION_HISTORY");
-        assertThat(sql).contains("INFORMATION_SCHEMA");
-        assertThat(sql).doesNotContainPattern("(?m)^\\s*(DROP|TRUNCATE|DELETE|UPDATE)\\b");
-    }
-
-    @Test
-    void runnerAppliesTheRepairAfterEarlierMigrationsAndRecordsHistoryOnlyAfterSql()
-            throws IOException {
-        String runner = Files.readString(Path.of("scripts", "run-migrations.sh"));
-
-        // Every *.sql file is discovered in sorted (zero-padded) order...
-        assertThat(runner).contains("for file in \"$MIGRATIONS_DIR\"/*.sql");
-        // ...and a file is skipped only when that file's own history row exists,
-        // so the 022 repair still runs when 020 and 021 are already applied.
-        assertThat(runner).contains("if [ -n \"$existing\" ]");
-        // History is written only after the SQL file executed successfully.
-        int executed = runner.indexOf("session_exec_file \"$file\"");
-        int recorded = runner.indexOf("INSERT INTO schema_migrations");
-        assertThat(executed).isGreaterThanOrEqualTo(0);
-        assertThat(recorded).isGreaterThan(executed);
-
-        try (Stream<Path> files = Files.list(MIGRATIONS)) {
-            List<String> ordered = files
-                    .map(path -> path.getFileName().toString())
-                    .filter(name -> name.endsWith(".sql"))
-                    .sorted()
-                    .toList();
-            assertThat(ordered).containsSubsequence(
-                    "020_audience_reviews.sql",
-                    "021_user_seat_preferences.sql",
-                    "022_repair_review_moderation_history.sql");
         }
     }
 

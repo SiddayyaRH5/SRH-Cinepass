@@ -65,7 +65,7 @@ if scenario.startswith('baseline') and not state:
     for f in sorted(glob.glob(os.path.join(migdir, '*.sql'))):
         name = os.path.basename(f)
         if scenario == 'baseline_prefix' and name.startswith(
-                ('017_', '018_', '019_', '020_', '021_', '022_')):
+                ('017_', '018_', '019_', '020_', '021_', '022_', '023_')):
             continue
         state[name] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
 
@@ -182,6 +182,8 @@ for stmt in sql.split(';'):
         status = 'MISSING' if mig in ('017', '018', '019') else 'OK'
     elif scenario == 'missing_022':
         status = 'MISSING' if mig == '022' else 'OK'
+    elif scenario == 'missing_023':
+        status = 'MISSING' if mig == '023' else 'OK'
     elif scenario == 'pre_017':
         # Production before 017: bookings.show_id / ticket_admissions.show_id
         # are NOT NULL and fk_core_bookings_show is ON DELETE RESTRICT. The
@@ -240,10 +242,10 @@ run_verify_explicit_di() {
 
 echo '===== 1. Full schema: all FULLY VERIFIED ====='
 if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
-if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 21 ]; then
-  pass 'all 21 manifest migrations FULLY VERIFIED'
+if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 22 ]; then
+  pass 'all 22 manifest migrations FULLY VERIFIED'
 else
-  fail 'expected 21 FULLY VERIFIED rows'
+  fail 'expected 22 FULLY VERIFIED rows'
 fi
 if [ "$(grep -c '^-- ' "$TMP/repair.sql")" -le 5 ]; then pass 'no repair DDL generated for complete schema'; else fail 'repair SQL not empty'; fi
 
@@ -281,7 +283,7 @@ if run_verify empty gate-repair "$TMP/out"; then
 else
   fail 'gate-repair rejected empty schema'
 fi
-if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 21 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
+if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 22 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
 
 echo '===== 5b. Migration 022 discovery and moderation-history detection ====='
 run_verify full report "$TMP/out"
@@ -318,6 +320,31 @@ if grep -qi 'unexpected database host' "$TMP/out"; then
   pass 'wrong database host reported precisely'
 else
   fail 'wrong database host not reported'
+fi
+
+echo '===== 5d. Migration 023 discovery and seat-preference detection ====='
+run_verify full report "$TMP/out"
+if grep -qE '^023'$'\t''FULLY VERIFIED' "$TMP/report.tsv"; then
+  pass 'migration 023 is verified from the manifest'
+else
+  fail 'migration 023 missing from the object report'
+fi
+run_verify missing_023 gate-repair "$TMP/out" && pass 'gate-repair permits a pending 023 repair' || fail 'gate-repair rejected pending 023'
+if run_verify missing_023 gate-complete "$TMP/out"; then
+  fail 'gate-complete accepted a missing user_seat_preferences table'
+else
+  pass 'gate-complete rejects a missing user_seat_preferences table'
+fi
+if grep -q '023 (MISSING)' "$TMP/out"; then
+  pass 'gate-complete names migration 023 in its error'
+else
+  fail 'gate-complete does not name migration 023'
+fi
+if grep -q 'CREATE TABLE IF NOT EXISTS user_seat_preferences' "$MIGDIR/023_repair_user_seat_preferences.sql" \
+   && ! grep -qiE '^[[:space:]]*(DROP|TRUNCATE|DELETE|UPDATE)\b' "$MIGDIR/023_repair_user_seat_preferences.sql"; then
+  pass 'migration 023 is idempotent and forward-only'
+else
+  fail 'migration 023 is not a safe repair'
 fi
 
 echo '===== 6. Baseline gate requires complete, correct history ====='
@@ -382,7 +409,7 @@ run_verify pre_017 gate-complete "$TMP/out" && fail 'gate-complete accepted the 
 # Post-017 the same report must be fully verified, with the final shape
 # enforced by the explicit final-* rows rather than the historical rows.
 run_verify full gate-complete "$TMP/out" && pass 'post-017 final shape passes gate-complete' || fail 'post-017 final shape failed gate-complete'
-if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 21 ]; then
+if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 22 ]; then
   pass 'post-017 final shape is fully verified'
 else
   fail 'post-017 final shape is not fully verified'
@@ -407,6 +434,7 @@ for n in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017
 done
 pass 'all 20 migrations represented in manifest'
 if grep -q "^022"$'\t' "$MANIFEST"; then pass 'migration 022 represented in manifest'; else fail 'manifest missing migration 022'; fi
+if grep -q "^023"$'\t' "$MANIFEST"; then pass 'migration 023 represented in manifest'; else fail 'manifest missing migration 023'; fi
 for k in table column pk index unique fk; do
   if cut -f2 "$MANIFEST" | grep -qx "$k"; then pass "manifest includes $k objects"; else fail "manifest missing $k objects"; fi
 done
