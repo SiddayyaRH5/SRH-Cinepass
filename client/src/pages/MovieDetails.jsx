@@ -25,7 +25,6 @@ import {
   getMovie,
   getMovieCities,
   getMovieInteractionState,
-  getMovieShowDates,
   getMovieShowTimes,
   getMovieTheatres,
   getSimilarRecommendations,
@@ -53,6 +52,33 @@ import {
   getYouTubeThumbnail,
   getYouTubeWatchUrl,
 } from "../lib/movieMedia";
+
+// Compute the seven-day date window (IST, UTC+05:30) once so the hook
+// body stays clean and linters don't flag unused setState setters.
+function computeSevenDayDates() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const istNow = new Date(
+    now.getTime() + offset * 60000 + 5 * 60 * 60 * 1000 + 30 * 60 * 1000
+  );
+  istNow.setHours(0, 0, 0, 0);
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(istNow);
+    d.setDate(istNow.getDate() + i);
+    d.setHours(0, 0, 0, 0);
+    const iso = d.toISOString().split("T")[0]; // YYYY-MM-DD
+    dates.push({
+      dateStr: iso,
+      dayLabel: d.toLocaleDateString("en-IN", { weekday: "long" }),
+      dayNumber: d.toLocaleDateString("en-IN", { day: "numeric" }),
+      month: d.toLocaleDateString("en-IN", { month: "short" }),
+      isToday: iso === new Date().toISOString().split("T")[0],
+      isPast: new Date(iso + "T00:00:00.000+05:30") < new Date().setHours(0, 0, 0, 0),
+    });
+  }
+  return dates;
+}
 
 // ---------------------------------------------------------------------------
 // Small presentational helpers. Kept local so the booking panel stays readable
@@ -286,9 +312,12 @@ export default function MovieDetails() {
   const [theatresError, setTheatresError] = React.useState("");
   const [selectedTheatreId, setSelectedTheatreId] = React.useState(null);
 
-  const [dates, setDates] = React.useState([]);
-  const [datesLoading, setDatesLoading] = React.useState(false);
-  const [datesError, setDatesError] = React.useState("");
+  // Seven-day calendar starting from today (IST). Each entry:
+  // { dateStr, dayLabel, dayNumber, month, isToday, isPast }
+  const [sevenDayDates, _setSevenDayDates] = React.useState(
+    computeSevenDayDates()
+  );
+
   const [selectedDate, setSelectedDate] = React.useState(null);
 
   const [showtimes, setShowtimes] = React.useState([]);
@@ -500,47 +529,17 @@ export default function MovieDetails() {
   }, [id, selectedCityId, refetchMovie, archived]);
 
   React.useEffect(() => {
-    let active = true;
 
     if (archived || !selectedTheatreId) {
-      setDates([]);
       setSelectedDate(null);
-      setDatesError("");
-      setDatesLoading(false);
       return undefined;
     }
 
-    setDatesLoading(true);
-    setDatesError("");
+    // Seven-day calendar is generated client-side; no backend date fetch needed.
+    // Showtimes are fetched per-selected-date via getMovieShowTimes.
 
-    getMovieShowDates(id, selectedTheatreId)
-      .then((data) => {
-        if (!active) return;
-
-        const list = Array.isArray(data) ? data : [];
-        setDates(list);
-
-        setSelectedDate((previous) =>
-          list.some((entry) => entry.date === previous)
-            ? previous
-            : list[0]?.date ?? null
-        );
-      })
-      .catch((error) => {
-        if (!active) return;
-
-        setDates([]);
-        setSelectedDate(null);
-        setDatesError(error.message || "Unable to load dates.");
-      })
-      .finally(() => {
-        if (active) setDatesLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [id, selectedTheatreId, refetchMovie, archived]);
+    return undefined;
+  }, [id, selectedTheatreId, archived]);
 
   // Showtimes for the selected date.
   React.useEffect(() => {
@@ -1200,39 +1199,84 @@ export default function MovieDetails() {
               </div>
             )}
 
-            {/* DATE */}
+            {/* DATE SEVEN-DAY CALENDAR */}
             {selectedTheatreId && (
-              <div>
+              <div className="space-y-3">
                 <StepHeader
                   number="3"
                   title="Select date"
                   hint="Dates with at least one bookable showtime"
                 />
 
-                {datesLoading ? (
-                  <InlineLoading label="Finding dates..." />
-                ) : datesError ? (
-                  <ErrorState message={datesError} onRetry={retry} />
-                ) : dates.length === 0 ? (
-                  <EmptyState>
-                    No bookable dates remain for this theatre. Try another
-                    theatre.
-                  </EmptyState>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {dates.map((entry) => (
-                      <SelectChip
-                        key={entry.date}
-                        active={selectedDate === entry.date}
-                        onClick={() => setSelectedDate(entry.date)}
-                      >
-                        {formatDate(entry.date)}
-                      </SelectChip>
-                    ))}
+                {/* Seven-day horizontal selector */}
+                <div
+                  className="flex overflow-x-auto gap-2 pinch-zoom sm:gap-3"
+                  role="region"
+                  aria-label="Seven day date selector"
+                >
+                  {sevenDayDates.map((d) => (
+                    <div
+                      key={d.dateStr}
+                      className={`
+                        min-w-[80px]
+                        flex-shrink-0
+                        rounded-2xl border
+                        border-white/10
+                        bg-[#0d1118]
+                        p-3 text-center
+                        transition
+                        ${d.isPast
+                          ? "opacity-50 cursor-not-allowed"
+                          : ""}
+                        ${d.isToday
+                          ? "border-[var(--brand)] shadow-lg"
+                          : ""}
+                      `}
+                      onClick={() => setSelectedDate(d.dateStr)}
+                      style={{}}>
+                        <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
+                          {d.dayLabel}
+                        </p>
+
+                        <p
+                          className="text-2xl font-bold text-[var(--brand-text)]"
+                        >
+                          {d.dayNumber}
+                        </p>
+
+                        <p
+                          className="text-xs text-white/40 mt-1"
+                        >
+                          {d.month}
+                        </p>
+                      </div>
+                  ))}
+                </div>
+
+                {/* Availability indicator below the selector */}
+                {selectedDate ? (
+                  <div className="text-xs text-white/60">
+                    {sevenDayDates.find(
+                      (sd) => sd.dateStr === selectedDate
+                    ) ? (
+                      // Show availability count for selected date
+                      (() => {
+                        const showtimesForDate = showtimes.filter(
+                          (s) => s.showDate === selectedDate
+                        );
+                        return `${showtimesForDate.length} showtime${
+                          showtimesForDate.length !== 1 ? "s" : ""
+                        } available`;
+                      })()
+                    ) : (
+                      "Select a date"
+                    )}
                   </div>
-                )}
+                ) : null}
               </div>
             )}
+
+            {/* SHOWTIME */}
 
             {/* SHOWTIME */}
             {selectedDate && (

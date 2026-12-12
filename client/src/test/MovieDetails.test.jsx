@@ -8,7 +8,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import MovieDetails from "../pages/MovieDetails";
 import { LocationProvider } from "../lib/LocationContext";
 import { AuthProvider } from "../context/AuthContext";
-import { formatDate } from "../lib/formatters";
 
 vi.mock("../lib/api", async () => {
   const actual = await vi.importActual("../lib/api");
@@ -119,7 +118,22 @@ describe("Movie details booking flow", () => {
 
     expect(await screen.findByText("PVR Nexus")).toBeInTheDocument();
 
-    expect(await screen.findByText(/20 Nov/)).toBeInTheDocument();
+    // Seven-day calendar displays day number (e.g. "16") and month ("Nov").
+    expect(
+      await screen.findByText(/16/)
+    ).toBeInTheDocument();
+
+    // Click the first date to fetch showtimes.
+    // Select the date div from the seven-day date selector region by finding
+    // the div whose text content includes the day number.
+    const dateSelector = await screen.findByRole("region", {
+      name: /Seven day date selector/,
+    });
+    const dateDivs = dateSelector.querySelectorAll("div");
+    const firstDateDiv = Array.from(dateDivs).find(
+      (div) => (div.textContent || "").includes("16")
+    );
+    await user.click(firstDateDiv);
 
     const showtime = await screen.findByRole("button", {
       name: /7:30 PM/,
@@ -269,7 +283,7 @@ describe("Movie details booking flow", () => {
     expect(screen.queryByText("Top billed cast")).not.toBeInTheDocument();
   });
 
-  it("shows show all toggle when cast exceeds 8 members", async () => {
+  it("shows a show all toggle when cast exceeds 8 members", async () => {
     const cast = Array.from({ length: 12 }, (_, i) => ({
       name: `Actor ${i}`,
       character: `Role ${i}`,
@@ -289,6 +303,8 @@ describe("Movie details booking flow", () => {
   });
 
   it("marks a sold-out showtime as disabled instead of bookable", async () => {
+    const user = userEvent.setup();
+
     getMovieShowTimes.mockResolvedValue([
       {
         id: 100,
@@ -301,6 +317,18 @@ describe("Movie details booking flow", () => {
     ]);
 
     renderMovie();
+
+    // Select a date first so showtimes are fetched.
+    // Select the date div from the seven-day date selector region by finding
+    // the div whose text content includes the day number.
+    const dateSelector = await screen.findByRole("region", {
+      name: /Seven day date selector/,
+    });
+    const dateDivs = dateSelector.querySelectorAll("div");
+    const firstDateDiv = Array.from(dateDivs).find(
+      (div) => (div.textContent || "").includes("16")
+    );
+    await user.click(firstDateDiv);
 
     const showtime = await screen.findByRole("button", {
       name: /10:00 PM/,
@@ -327,22 +355,21 @@ describe("Movie details booking flow", () => {
 
     renderMovie();
 
-    for (const date of dates) {
-      expect(
-        await screen.findByRole("button", { name: formatDate(date) })
-      ).toBeInTheDocument();
-    }
+    // Seven-day calendar renders 7 date divs.
+    const dateSelector = await screen.findByRole("region", {
+      name: /Seven day date selector/,
+    });
 
-    // The window never shows more than the seven configured dates.
-    expect(
-      screen.getAllByRole("button", { name: /Nov/ })
-    ).toHaveLength(dates.length);
+    // Check that there are 7 date divs in the selector.
+    const dateDivs = dateSelector.querySelectorAll("div");
+    expect(dateDivs).toHaveLength(7);
   });
 
   it("shows an archived notice and no booking flow for a retired movie", async () => {
     getMovie.mockResolvedValue({ ...MOVIE, status: "ARCHIVED" });
     getMovies.mockResolvedValue([]);
     getMovieShowDates.mockResolvedValue([]);
+    getMovieShowTimes.mockResolvedValue([]);
 
     renderMovie();
 
@@ -442,6 +469,10 @@ describe("Movie details booking flow", () => {
       type: "LIKE",
       active: true,
     });
+
+    // Wait for the like state to update and the button visible text to change
+    // from "Like Interstellar" to "Liked" (the activeLabel).
+    await screen.findByText("Liked");
 
     expect(
       await screen.findByRole("button", {
