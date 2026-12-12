@@ -1,5 +1,5 @@
 import React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -52,33 +52,7 @@ import {
   getYouTubeThumbnail,
   getYouTubeWatchUrl,
 } from "../lib/movieMedia";
-
-// Compute the seven-day date window (IST, UTC+05:30) once so the hook
-// body stays clean and linters don't flag unused setState setters.
-function computeSevenDayDates() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const istNow = new Date(
-    now.getTime() + offset * 60000 + 5 * 60 * 60 * 1000 + 30 * 60 * 1000
-  );
-  istNow.setHours(0, 0, 0, 0);
-  const dates = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(istNow);
-    d.setDate(istNow.getDate() + i);
-    d.setHours(0, 0, 0, 0);
-    const iso = d.toISOString().split("T")[0]; // YYYY-MM-DD
-    dates.push({
-      dateStr: iso,
-      dayLabel: d.toLocaleDateString("en-IN", { weekday: "long" }),
-      dayNumber: d.toLocaleDateString("en-IN", { day: "numeric" }),
-      month: d.toLocaleDateString("en-IN", { month: "short" }),
-      isToday: iso === new Date().toISOString().split("T")[0],
-      isPast: new Date(iso + "T00:00:00.000+05:30") < new Date().setHours(0, 0, 0, 0),
-    });
-  }
-  return dates;
-}
+import { computeSevenDayDates } from "../lib/istCalendar";
 
 // ---------------------------------------------------------------------------
 // Small presentational helpers. Kept local so the booking panel stays readable
@@ -359,7 +333,6 @@ export default function MovieDetails() {
     mutationFn: (payload) => recordMovieInteraction(payload),
     onSuccess: (state) => {
       queryClient.setQueryData(interactionKey, state);
-      queryClient.invalidateQueries({ queryKey: interactionKey });
 
       queryClient.invalidateQueries({
         queryKey: queryKeys.recommendations.home(user?.id),
@@ -415,14 +388,15 @@ export default function MovieDetails() {
   }, [archived, id, isAuthenticated, movie, queryClient, user?.id]);
 
   const toggleInteraction = (type) => {
-    if (!interaction) return;
+    const current = interaction ?? queryClient.getQueryData(interactionKey);
+    if (!current) return;
 
     const active =
       type === "LIKE"
-        ? interaction?.liked
+        ? current?.liked
         : type === "DISLIKE"
-          ? interaction?.disliked
-          : interaction?.inWatchlist;
+          ? current?.disliked
+          : current?.inWatchlist;
 
     interactionMutation.mutate({
       movieId: Number(id),
@@ -529,53 +503,113 @@ export default function MovieDetails() {
     };
   }, [id, selectedCityId, refetchMovie, archived]);
 
+  // A theatre change invalidates the previously selected date.
   React.useEffect(() => {
+    setSelectedDate(null);
+  }, [selectedTheatreId]);
 
-    if (archived || !selectedTheatreId) {
-      setSelectedDate(null);
-      return undefined;
-    }
+  /*
+   * Availability for the rolling seven-day window comes from real showtime
+   * data. The backend already excludes expired, cancelled and unapproved
+   * shows, and returns only days inside the booking window, so a day is
+   * offered only when its query returns at least one showtime. One query per
+   * day also feeds the showtime list, so the availability count and the
+   * displayed cards can never disagree.
+   */
+  const showtimeQueries = useQueries({
+    queries: sevenDayDates.map((day) => ({
+      queryKey: ["movie-showtimes", id, selectedTheatreId, day.dateStr],
+      queryFn: () => getMovieShowTimes(id, selectedTheatreId, day.dateStr),
+      enabled: !archived && Boolean(selectedTheatreId) && !day.isPast,
+      staleTime: 30_000,
+    })),
+  });
 
-    // Seven-day calendar is generated client-side; no backend date fetch needed.
-    // Showtimes are fetched per-selected-date via getMovieShowTimes.
+  const dateAvailability = sevenDayDates.map((day, index) => {
+    const query = showtimeQueries[index];
+    const list = Array.isArray(query?.data) ? query.data : [];
+    const bookable = list.filter((show) => Number(show.availableSeats || 0) > 0);
 
-    return undefined;
-  }, [id, selectedTheatreId, archived]);
-
-  // Showtimes for the selected date.
-  React.useEffect(() => {
-    let active = true;
-
-    if (archived || !selectedTheatreId || !selectedDate) {
-      setShowtimes([]);
-      setShowtimesError("");
-      setShowtimesLoading(false);
-      return undefined;
-    }
-
-    setShowtimesLoading(true);
-    setShowtimesError("");
-
-    getMovieShowTimes(id, selectedTheatreId, selectedDate)
-      .then((data) => {
-        if (active) {
-          setShowtimes(Array.isArray(data) ? data : []);
-        }
-      })
-      .catch((error) => {
-        if (!active) return;
-
-        setShowtimes([]);
-        setShowtimesError(error.message || "Unable to load showtimes.");
-      })
-      .finally(() => {
-        if (active) setShowtimesLoading(false);
-      });
-
-    return () => {
-      active = false;
+    return {
+      ...day,
+      isLoading: Boolean(query?.isLoading),
+      isError: Boolean(query?.isError),
+      showtimes: list,
+      bookableCount: bookable.length,
     };
-  }, [id, selectedTheatreId, selectedDate, refetchMovie, archived]);
+  });
+
+  const selectableDates = dateAvailability.filter(
+    (day) => !day.isPast && day.showtimes.length > 0
+  );
+  const preferredDate =
+    selectableDates.find((day) => day.bookableCount > 0) || selectableDates[0];
+  const availabilityKey = selectableDates.map((day) => day.dateStr).join("|");
+  const availabilityLoading =
+    Boolean(selectedTheatreId) && dateAvailability.some((day) => day.isLoading);
+
+  // Keep a still-valid date; otherwise fall back to the earliest available one.
+  React.useEffect(() => {
+    if (archived || !selectedTheatreId || availabilityLoading) return;
+
+    if (selectedDate && availabilityKey.split("|").includes(selectedDate)) {
+      return;
+    }
+
+    setSelectedDate(preferredDate?.dateStr ?? null);
+  }, [
+    archived,
+    selectedTheatreId,
+    availabilityLoading,
+    availabilityKey,
+    selectedDate,
+    preferredDate?.dateStr,
+  ]);
+
+  // The selected date's cards come from the same query that decided availability.
+  const selectedIndex = sevenDayDates.findIndex(
+    (day) => day.dateStr === selectedDate
+  );
+  const selectedQuery =
+    selectedIndex >= 0 ? showtimeQueries[selectedIndex] : null;
+  const selectedDay =
+    selectedIndex >= 0 ? dateAvailability[selectedIndex] : null;
+
+  React.useEffect(() => {
+    setShowtimes(
+      selectedDate && Array.isArray(selectedQuery?.data)
+        ? selectedQuery.data
+        : []
+    );
+    setShowtimesLoading(Boolean(selectedDate && selectedQuery?.isLoading));
+    setShowtimesError(
+      selectedDate && selectedQuery?.isError
+        ? selectedQuery.error?.message || "Unable to load showtimes."
+        : ""
+    );
+  }, [
+    selectedDate,
+    selectedQuery?.data,
+    selectedQuery?.isLoading,
+    selectedQuery?.isError,
+    selectedQuery?.error,
+  ]);
+
+  const retryShowtimes = () => {
+    showtimeQueries.forEach((query) => {
+      if (query.isError) query.refetch();
+    });
+  };
+
+  // Refresh re-reads the movie, recomputes the rolling IST window and
+  // re-checks availability, reconciling dates that appeared or disappeared.
+  const refreshBookingData = () => {
+    _setSevenDayDates(computeSevenDayDates());
+    showtimeQueries.forEach((query) => {
+      if (query.enabled !== false) query.refetch();
+    });
+    refetchMovie();
+  };
 
   const cast = React.useMemo(() => parseCast(movie), [movie]);
   const trailerKey = getTrailerKey(movie);
@@ -706,7 +740,7 @@ export default function MovieDetails() {
   };
 
   return (
-    <main className="min-h-screen bg-[var(--page)]">
+    <main className="min-h-screen bg-[var(--page)] pb-24 md:pb-0">
       {/* =====================================================
           CINEMATIC MOVIE HERO
       ===================================================== */}
@@ -1090,7 +1124,7 @@ export default function MovieDetails() {
       ) : (
         <section
           id="showtimes"
-          className="cine-detail-section mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:py-8"
+          className="cine-detail-section mx-auto max-w-[1100px] scroll-mt-28 px-4 py-6 pb-28 sm:px-8 sm:py-8 md:pb-8"
         >
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4">
             <div>
@@ -1102,7 +1136,7 @@ export default function MovieDetails() {
 
             <button
               type="button"
-              onClick={retry}
+              onClick={refreshBookingData}
               className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
             >
               <RefreshCw size={13} />
@@ -1134,7 +1168,12 @@ export default function MovieDetails() {
                     <SelectChip
                       key={city.id}
                       active={String(selectedCityId) === String(city.id)}
-                      onClick={() => setSelectedCityId(city.id)}
+                      onClick={() => {
+                        setSelectedCityId(city.id);
+                        // A new city invalidates the previous theatre and date.
+                        setSelectedTheatreId(null);
+                        setSelectedDate(null);
+                      }}
                     >
                       {city.city}
                     </SelectChip>
@@ -1161,7 +1200,7 @@ export default function MovieDetails() {
                     No theatres in this city have bookable shows right now.
                   </EmptyState>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(4,minmax(260px,280px))]">
                     {theatres.map((theatre) => {
                       const active = String(selectedTheatreId) === String(theatre.id);
 
@@ -1169,10 +1208,12 @@ export default function MovieDetails() {
                         <div
                           key={theatre.id}
                           className={`
-                          group rounded-xl border bg-[var(--surface)] border-[var(--border)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand)] hover:shadow-[0_12px_28px_-24px_rgba(8,185,245,0.45)]
+                          group min-h-[110px] w-full cursor-pointer rounded-xl border bg-[var(--surface)] px-4 py-3.5 transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
+                          motion-reduce:transition-none motion-reduce:hover:transform-none
+                          focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0
                           ${active
-                            ? "border-[var(--brand)] bg-[var(--brand-subtle)] shadow-[0_12px_28px_-24px_rgba(8,185,245,0.45)]"
-                            : ""}
+                            ? "border-[var(--brand)] bg-[var(--brand-subtle)] shadow-[0_10px_24px_-18px_rgba(8,185,245,0.55)]"
+                            : "border-[var(--border)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"}
                         `}
                           onClick={() => setSelectedTheatreId(theatre.id)}
                           onKeyDown={(e) => {
@@ -1185,24 +1226,24 @@ export default function MovieDetails() {
                           aria-pressed={active}
                           tabIndex={0}
                         >
-                        <p className="font-semibold text-[var(--text-primary)] truncate">
-                          {theatre.name}
-                        </p>
-
-                        <p className="mt-2 text-sm text-[var(--text-secondary)] line-clamp-1">
-                          {theatre.city || "City"}
-                        </p>
-
-                        {theatre.totalSeats ? (
-                          <p className="mt-1 text-xs text-[var(--text-muted)]">
-                            · {theatre.totalSeats} seats
+                          <p className="truncate text-[15px] font-semibold leading-5 text-[var(--text-primary)]">
+                            {theatre.name}
                           </p>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+
+                          <p className="mt-2 line-clamp-1 text-[12px] leading-4 text-[var(--text-secondary)]">
+                            {theatre.city || "City"}
+                          </p>
+
+                          {theatre.totalSeats ? (
+                            <p className="mt-1.5 text-[11px] leading-4 text-[var(--text-muted)]">
+                              {theatre.totalSeats} seats
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1216,79 +1257,75 @@ export default function MovieDetails() {
                 />
 
                 {/* Seven-day horizontal selector */}
+                {availabilityLoading ? (
+                  <InlineLoading label="Checking the next seven days..." />
+                ) : selectableDates.length === 0 ? (
+                  <EmptyState>
+                    No showtimes are available for the next seven days at this
+                    theatre. Try another theatre or city.
+                  </EmptyState>
+                ) : (
                 <div
-                  className="flex overflow-x-auto gap-2 pinch-zoom sm:gap-3"
+                  className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 py-2 sm:gap-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="region"
                   aria-label="Seven day date selector"
                 >
-                  {sevenDayDates.map((d) => (
+                  {selectableDates.map((d) => (
                     <button
                       type="button"
                       key={d.dateStr}
-                      disabled={d.isPast}
                       aria-pressed={selectedDate === d.dateStr}
-                      aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""}${d.isPast ? " (past)" : ""}`}
+                      aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""} - ${d.bookableCount} bookable showtime${d.bookableCount !== 1 ? "s" : ""}`}
                       className={`
-                        min-w-[80px]
-                        flex-shrink-0
-                        rounded-2xl border
-                        p-3 text-center
-                        transition-all duration-200
-                        focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]
-                        ${d.isPast
-                          ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] opacity-50"
-                          : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)]"}
-                        ${selectedDate === d.dateStr && !d.isPast
-                          ? "border-[var(--brand)] bg-[var(--brand-subtle)] shadow-lg shadow-cyan-500/10"
-                          : ""}
-                        ${d.isToday && selectedDate !== d.dateStr
-                          ? "border-[var(--brand)]/70 shadow-[0_0_0_1px_rgba(8,185,245,0.25)]"
-                          : ""}
+                        flex h-[112px] w-[96px] min-w-[96px] flex-shrink-0 snap-center flex-col items-center justify-center
+                        rounded-2xl border px-2 py-2.5 text-center
+                        transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
+                        motion-reduce:transition-none motion-reduce:hover:transform-none
+                        focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0
+                        ${selectedDate === d.dateStr
+                            ? "scale-[1.03] border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--text-primary)] shadow-[0_12px_28px_-18px_rgba(8,185,245,0.7)]"
+                            : d.isToday
+                              ? "border-[rgba(8,185,245,0.7)] bg-[var(--surface)] shadow-[0_0_0_1px_rgba(8,185,245,0.22)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"
+                              : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"}
                       `}
-                      onClick={() => {
-                        if (d.isPast) return;
-                        setSelectedDate(d.dateStr);
-                      }}
+                      onClick={() => setSelectedDate(d.dateStr)}
                     >
-                      <p className="mb-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                      <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
                         {d.dayLabel.slice(0, 3)}
                       </p>
 
-                      <p className="text-2xl font-bold text-[var(--text-primary)]">
+                      <p className="text-[28px] font-bold leading-none text-[var(--text-primary)]">
                         {d.dayNumber}
                       </p>
 
-                      <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      <p className="mt-1.5 text-[11px] leading-4 text-[var(--text-muted)]">
                         {d.month}
                       </p>
+                      {d.isToday ? (
+                        <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-[var(--brand-text)]">
+                          Today
+                        </span>
+                      ) : <span className="mt-1 h-[13px]" aria-hidden="true" />}
+                      <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        {d.bookableCount > 0
+                          ? `${d.bookableCount} show${d.bookableCount !== 1 ? "s" : ""}`
+                          : "Sold out"}
+                      </span>
                     </button>
                   ))}
                 </div>
+                )}
 
                 {/* Availability indicator below the selector */}
-                {selectedDate ? (
+                {selectedDate && selectedDay ? (
                   <div className="text-xs text-[var(--text-muted)]">
-                    {sevenDayDates.find(
-                      (sd) => sd.dateStr === selectedDate
-                    ) ? (
-                      // Show availability count for selected date
-                      (() => {
-                        const showtimesForDate = showtimes.filter(
-                          (s) => s.showDate === selectedDate
-                        );
-                        return `${showtimesForDate.length} showtime${
-                          showtimesForDate.length !== 1 ? "s" : ""
-                        } available`;
-                      })()
-                    ) : (
-                      "Select a date"
-                    )}
+                    {selectedDay.bookableCount > 0
+                      ? `${selectedDay.bookableCount} bookable showtime${selectedDay.bookableCount !== 1 ? "s" : ""} on this date`
+                      : "All showtimes on this date are sold out. Pick another date."}
                   </div>
                 ) : null}
               </div>
             )}
-
-            {/* SHOWTIME */}
 
             {/* SHOWTIME */}
             {selectedDate && (
@@ -1302,7 +1339,7 @@ export default function MovieDetails() {
                 {showtimesLoading ? (
                   <InlineLoading label="Finding showtimes..." />
                 ) : showtimesError ? (
-                  <ErrorState message={showtimesError} onRetry={retry} />
+                  <ErrorState message={showtimesError} onRetry={retryShowtimes} />
                 ) : showtimes.length === 0 ? (
                   <EmptyState>
                     No bookable showtimes are left for this date. Pick another
@@ -1345,7 +1382,7 @@ export default function MovieDetails() {
                               {section.label}
                             </p>
                           )}
-                          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(320px,360px))]">
                             {section.items.map((show) => {
                               const soldOut = Number(show.availableSeats || 0) === 0;
 
@@ -1356,21 +1393,18 @@ export default function MovieDetails() {
                                   disabled={soldOut}
                                   onClick={() => navigate(`/show/${show.id}`)}
                                   className={`
-                                    group rounded-2xl border p-3 text-left transition-all duration-200
-                                    ${
-                                      soldOut
-                                        ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)] opacity-75"
-                                        : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_30px_-20px_rgba(8,185,245,0.45)]"
-                                    }
+                                    group min-h-[96px] w-[min(78vw,320px)] shrink-0 snap-center rounded-xl border px-3.5 py-3 text-left sm:w-full sm:shrink
+                                    transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
+                                    motion-reduce:transition-none motion-reduce:hover:transform-none
+                                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0
+                                    ${soldOut
+                                      ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)] opacity-75"
+                                      : "cursor-pointer border-[var(--border)] bg-[var(--surface)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"}
                                   `}
                                 >
-                                  <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-start justify-between gap-3">
                                     <p
-                                      className={`flex items-center gap-2 text-base font-semibold ${
-                                        soldOut
-                                          ? "text-[var(--text-muted)]"
-                                          : "text-[var(--brand-text)]"
-                                      }`}
+                                      className={`flex items-center gap-2 text-[15px] font-semibold leading-5 ${soldOut ? "text-[var(--text-muted)]" : "text-[var(--brand-text)]"}`}
                                     >
                                       <Clock3 size={15} />
                                       {formatTime(show.showTime)}
@@ -1378,27 +1412,25 @@ export default function MovieDetails() {
 
                                     <span
                                       className={`
-                                        rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
-                                        ${
-                                          soldOut
-                                            ? "bg-[var(--surface-soft)] text-[var(--text-muted)]"
-                                            : "bg-emerald-400/10 text-emerald-300"
-                                        }
+                                        shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
+                                        ${soldOut
+                                          ? "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                                          : "bg-emerald-400/10 text-emerald-300"}
                                       `}
                                     >
                                       {soldOut ? "Sold out" : `${show.availableSeats} left`}
                                     </span>
                                   </div>
 
-                                  <p className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
+                                  <p className="mt-2.5 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-2 text-[11px] leading-4 text-[var(--text-muted)]">
                                     <span>{money(show.ticketPrice)} / ticket</span>
 
                                     {!soldOut && (
-                                      <span className="flex items-center gap-1 text-[var(--brand-text)]">
+                                      <span className="flex items-center gap-1 font-medium text-[var(--brand-text)]">
                                         Pick seats
                                         <Play
                                           size={12}
-                                          className="transition-transform group-hover:translate-x-0.5"
+                                          className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
                                         />
                                       </span>
                                     )}
@@ -1514,6 +1546,32 @@ export default function MovieDetails() {
             showEmpty
             emptyText="No recommendations available right now."
           />
+        </div>
+      )}
+
+      {!archived && (
+        <div className="fixed inset-x-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-[85] px-4 md:hidden">
+          <div className="mx-auto max-w-[1100px] rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--elevated)_94%,transparent)] p-3 shadow-[0_18px_40px_-24px_rgba(0,0,0,0.75)] backdrop-blur-xl">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--brand-text)]">Book tickets</p>
+                <p className="mt-0.5 truncate text-sm text-[var(--text-primary)]">
+                  {selectedDate ? formatDate(selectedDate) : "Select a date"}
+                  {selectedDate && !showtimesLoading
+                    ? " · " + showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length + " showtime" + (showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length === 1 ? "" : "s") + " available"
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => document.getElementById('showtimes')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                disabled={!selectedTheatreId || !selectedDate || (!showtimesLoading && showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length === 0)}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {showtimesLoading ? "Loading..." : "Choose Showtime"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
