@@ -378,4 +378,76 @@ describe("movie audience reviews", () => {
     expect(body.textContent).toBe(longText);
     expect(container.querySelector(".cr-review")).not.toBeNull();
   });
+
+  it("shows one consolidated permission message when private review requests are denied", async () => {
+    const denied = () => Object.assign(new Error("Forbidden"), { status: 403 });
+    getMyMovieReview.mockRejectedValue(denied());
+    getReviewEligibility.mockRejectedValue(denied());
+
+    renderReviews();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/permission to perform this review action \(HTTP 403\)/i);
+    expect(alert).toHaveTextContent(/Only the review's author can manage it/i);
+    expect(alert).toHaveTextContent(/Attendance eligibility could not be checked/i);
+
+    // One alert and one retry for the same underlying permission problem.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+  });
+
+  it("never shows 0.0 ratings when the summary API is unavailable", async () => {
+    getMovieReviewSummary.mockRejectedValue(
+      Object.assign(new Error("Server error"), { status: 500 })
+    );
+
+    renderReviews();
+
+    await screen.findByText("A thoughtful film.");
+    expect(screen.getAllByText("Ratings unavailable")).toHaveLength(3);
+    expect(screen.queryByText("0.0")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes zero published reviews from an unavailable summary", async () => {
+    getMovieReviewSummary.mockResolvedValue({
+      reviewCount: 0,
+      averageRating: 0,
+      generalReviewCount: 0,
+      generalAverageRating: 0,
+      verifiedReviewCount: 0,
+      verifiedAverageRating: 0,
+    });
+    getMovieReviews.mockResolvedValue({ reviews: [], totalElements: 0, totalPages: 0 });
+
+    renderReviews();
+
+    expect(await screen.findByText("No published reviews yet.")).toBeInTheDocument();
+    expect(screen.getAllByText("No ratings")).toHaveLength(3);
+    expect(screen.queryByText("0.0")).not.toBeInTheDocument();
+  });
+
+  it("retries a recoverable reviews failure", async () => {
+    const user = userEvent.setup();
+    getMovieReviews
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        reviews: [{
+          id: 8,
+          authorName: "Audience Member",
+          overallRating: 4,
+          reviewText: "A thoughtful film.",
+          verifiedAttendance: true,
+          helpfulCount: 2,
+        }],
+        totalElements: 1,
+        totalPages: 1,
+      });
+
+    renderReviews();
+
+    await user.click(await screen.findByRole("button", { name: "Retry reviews" }));
+
+    expect(await screen.findByText("A thoughtful film.")).toBeInTheDocument();
+    expect(getMovieReviews).toHaveBeenCalledTimes(2);
+  });
 });

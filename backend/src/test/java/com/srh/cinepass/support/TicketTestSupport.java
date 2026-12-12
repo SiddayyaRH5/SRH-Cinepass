@@ -191,11 +191,31 @@ public abstract class TicketTestSupport {
             retiredMovieRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.MovieReviewRepository movieReviewRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.MovieReviewVoteRepository movieReviewVoteRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.MovieReviewReportRepository movieReviewReportRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.MovieReviewModerationHistoryRepository
+            movieReviewModerationHistoryRepository;
+
+    @Autowired
     protected MutableClock testClock;
 
     @BeforeEach
     void resetDatabase() {
         testClock.setInstant(Instant.now());
+
+        // Reviews reference users, movies and bookings, so they are cleared
+        // first; otherwise a review left by another test breaks this reset.
+        movieReviewModerationHistoryRepository.deleteAll();
+        movieReviewReportRepository.deleteAll();
+        movieReviewVoteRepository.deleteAll();
+        movieReviewRepository.deleteAll();
 
         movieInteractionRepository.deleteAll();
         userPreferenceRepository.deleteAll();

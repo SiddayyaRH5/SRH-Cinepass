@@ -6258,7 +6258,7 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   --cr-border-soft: rgba(255, 255, 255, 0.07);
   --cr-text: #f4f8ff;
   --cr-muted: rgba(244, 248, 255, 0.62);
-  --cr-subtle: rgba(244, 248, 255, 0.4);
+  --cr-subtle: rgba(244, 248, 255, 0.48);
   --cr-gold: #fcd34d;
   --cr-gold-soft: rgba(252, 211, 77, 0.07);
   --cr-gold-border: rgba(252, 211, 77, 0.22);

@@ -918,6 +918,86 @@ class MovieReviewServiceTests extends TicketTestSupport {
         assertThat(generalFive.verifiedAttendance()).isFalse();
     }
 
+    @Test
+    void authenticatedViewerReadsPublishedReviewsWithoutPrivateFields() throws Exception {
+        User admin = createUser("Auth Read Admin", "ADMIN");
+        User author = createUser("Auth Read Author", "USER");
+        User viewer = createUser("Auth Read Viewer", "USER");
+        Movie movie = createMovie("Auth Read Movie");
+        ReviewView published = createAndPublish(movie, author, 4, null, admin);
+        // A pending review from the viewer must never appear publicly.
+        reviewService.create(movie.getId(),
+                new ReviewRequest(5, null, null, null, null, null, "Pending.", false, null, false),
+                viewer);
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/summary", movie.getId())
+                        .header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewCount").value(1));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.reviews[0].id").value(published.id()))
+                .andExpect(jsonPath("$.reviews[0].authorName").value(author.getName()))
+                .andExpect(jsonPath("$.reviews[0].ownReview").value(false));
+    }
+
+    @Test
+    void staleBearerTokenKeepsPublicReviewReadsButNeverPrivateActions() throws Exception {
+        User admin = createUser("Stale Token Admin", "ADMIN");
+        User author = createUser("Stale Token Author", "USER");
+        Movie movie = createMovie("Stale Token Movie");
+        createAndPublish(movie, author, 4, null, admin);
+        String staleToken = "Bearer not.a.valid.token";
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/summary", movie.getId())
+                        .header("Authorization", staleToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .header("Authorization", staleToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/mine", movie.getId())
+                        .header("Authorization", staleToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/eligibility/movies/{movieId}", movie.getId())
+                        .header("Authorization", staleToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(MockMvcRequestBuilders.post(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .header("Authorization", staleToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"overallRating\":5,\"spoiler\":false}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anotherUserCannotRemoveSomeoneElsesReview() {
+        User owner = createUser("Delete Owner", "USER");
+        User other = createUser("Delete Stranger", "USER");
+        Movie movie = createMovie("Delete Ownership Movie");
+        ReviewView created = reviewService.create(
+                movie.getId(),
+                new ReviewRequest(4, null, null, null, null, null, "Mine.", false, null, false),
+                owner);
+
+        assertThatThrownBy(() -> reviewService.remove(created.id(), other))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(error -> ((ResponseStatusException) error).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThat(reviewRepository.findById(created.id())).isPresent();
+    }
+
     private ReviewView createAndPublish(
             Movie movie, User author, int rating, Long bookingId, User admin) {
         ReviewView review = reviewService.create(movie.getId(),

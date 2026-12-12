@@ -79,8 +79,20 @@ function isSessionError(query) {
   return Boolean(query.isError && query.error?.status === 401);
 }
 
-function isIndependentError(query) {
+function isPermissionError(query) {
+  return Boolean(query.isError && query.error?.status === 403);
+}
+
+function isNonSessionError(query) {
   return Boolean(query.isError && query.error?.status !== 401);
+}
+
+function isOtherPrivateError(query) {
+  return Boolean(
+    query.isError &&
+      query.error?.status !== 401 &&
+      query.error?.status !== 403
+  );
 }
 
 function RatingSelect({ label, value, onChange, required = false }) {
@@ -247,6 +259,16 @@ export default function MovieReviews({ movieId }) {
   }, [isAuthenticated]);
   const sessionExpired = hasSessionError && hadSession;
 
+  // One permission alert for the signed-in review tools, however many of the
+  // private requests were denied (the screenshot showed the same denial twice).
+  const mineDenied = isPermissionError(mineQuery);
+  const eligibilityDenied = isPermissionError(eligibilityQuery);
+  const hasPrivatePermissionError = mineDenied || eligibilityDenied;
+  const retryPrivateQueries = () => {
+    if (mineQuery.isError) mineQuery.refetch();
+    if (eligibilityQuery.isError) eligibilityQuery.refetch();
+  };
+
   const categoryAverages = CATEGORY_FIELDS
     .map(([field, label]) => ({ field, label, value: summary?.[field] }))
     .filter(({ value }) => value != null);
@@ -311,7 +333,7 @@ export default function MovieReviews({ movieId }) {
           </div>
         )}
 
-        {isIndependentError(summaryQuery) && (
+        {isNonSessionError(summaryQuery) && (
           <div role="alert" className="cr-alert mt-5">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
@@ -333,33 +355,50 @@ export default function MovieReviews({ movieId }) {
           aria-label="Audience rating breakdown"
           className="mt-6 grid gap-3 md:grid-cols-3"
         >
-          {ratingCards.map(({ label, average, count, explanation }, index) => (
-            <article
-              key={label}
-              className={`cr-card ${index === 0 ? "cr-card--accent" : ""}`}
-            >
-              <p className="cr-card__label">{label}</p>
-              <div
-                className="cr-gold mt-2 flex items-center gap-2"
-                role="img"
-                aria-label={
-                  summaryQuery.isLoading
-                    ? `${label} rating is loading`
-                    : `${label} rating: ${ratingText(average)} out of 5`
-                }
+          {ratingCards.map(({ label, average, count, explanation }, index) => {
+            const ratingsLoading = summaryQuery.isLoading;
+            const ratingsUnavailable = summaryQuery.isError;
+            const hasRating =
+              !ratingsLoading && !ratingsUnavailable && (count || 0) > 0;
+
+            return (
+              <article
+                key={label}
+                className={`cr-card ${index === 0 ? "cr-card--accent" : ""}`}
               >
-                <Star size={17} fill="currentColor" aria-hidden="true" />
-                <span className="cr-card__value" aria-hidden="true">
-                  {summaryQuery.isLoading ? "—" : ratingText(average)}
-                </span>
-                <span className="cr-subtle text-xs" aria-hidden="true">/ 5</span>
-              </div>
-              <p className="cr-subtle mt-1 text-xs">
-                {count || 0} published review{count === 1 ? "" : "s"}
-              </p>
-              <p className="cr-card__explain text-xs leading-5">{explanation}</p>
-            </article>
-          ))}
+                <p className="cr-card__label">{label}</p>
+                <div
+                  className="cr-gold mt-2 flex items-center gap-2"
+                  role="img"
+                  aria-label={
+                    ratingsLoading
+                      ? `${label}: loading ratings`
+                      : ratingsUnavailable
+                        ? `${label}: ratings unavailable`
+                        : hasRating
+                          ? `${label} rating: ${ratingText(average)} out of 5`
+                          : `${label}: no ratings yet`
+                  }
+                >
+                  <Star size={17} fill="currentColor" aria-hidden="true" />
+                  <span className="cr-card__value" aria-hidden="true">
+                    {hasRating ? ratingText(average) : ratingsLoading || ratingsUnavailable ? "—" : "No ratings"}
+                  </span>
+                  {hasRating && (
+                    <span className="cr-subtle text-xs" aria-hidden="true">/ 5</span>
+                  )}
+                </div>
+                <p className="cr-subtle mt-1 text-xs">
+                  {ratingsLoading
+                    ? "Loading ratings…"
+                    : ratingsUnavailable
+                      ? "Ratings unavailable"
+                      : `${count || 0} published review${count === 1 ? "" : "s"}`}
+                </p>
+                <p className="cr-card__explain text-xs leading-5">{explanation}</p>
+              </article>
+            );
+          })}
         </div>
 
         {categoryAverages.length > 0 && (
@@ -434,7 +473,29 @@ export default function MovieReviews({ movieId }) {
               </label>
             )}
 
-            {isIndependentError(eligibilityQuery) && (
+            {hasPrivatePermissionError && (
+              <div role="alert" className="cr-alert mt-3">
+                <ShieldAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    You do not have permission to perform this review action (HTTP 403).
+                  </p>
+                  <p className="mt-1">
+                    {mineDenied ? "Only the review's author can manage it." : ""}
+                    {eligibilityDenied ? " Attendance eligibility could not be checked." : ""}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={retryPrivateQueries}
+                    className="cr-link mt-2"
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isOtherPrivateError(eligibilityQuery) && (
               <div role="alert" className="cr-alert mt-3">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
@@ -450,7 +511,7 @@ export default function MovieReviews({ movieId }) {
                 </div>
               </div>
             )}
-            {isIndependentError(mineQuery) && (
+            {isOtherPrivateError(mineQuery) && (
               <div role="alert" className="cr-alert mt-3">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <p className="min-w-0">
@@ -546,7 +607,7 @@ export default function MovieReviews({ movieId }) {
             <div className="cr-muted flex items-center gap-2 py-10 text-sm">
               <Loader2 size={16} className="animate-spin" /> Loading reviews...
             </div>
-          ) : isIndependentError(reviewsQuery) ? (
+          ) : isNonSessionError(reviewsQuery) ? (
             <div role="alert" className="cr-alert">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
