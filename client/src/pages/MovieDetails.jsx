@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Bookmark,
   BookmarkCheck,
   CalendarDays,
@@ -16,6 +17,7 @@ import {
   Star,
   ThumbsDown,
   ThumbsUp,
+  Ticket,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -32,28 +34,45 @@ import {
 import Loading from "../components/Loading";
 import MovieReviews from "../components/MovieReviews";
 import RecommendationCarousel from "../components/RecommendationCarousel";
+import MovieGallery from "../components/MovieGallery";
+import TrailerModal from "../components/TrailerModal";
 import { useLocationContext } from "../lib/LocationContext";
 import { useAuth } from "../context/AuthContext";
 import { queryKeys } from "../lib/queryKeys";
-import { formatDate, formatDuration, formatFullDate, formatLanguage, formatTime, money } from "../lib/formatters";
+import {
+  formatDate,
+  formatDuration,
+  formatLanguage,
+  formatTime,
+  money,
+} from "../lib/formatters";
+import {
+  getMovieGenres,
+  getReleaseDate,
+  getTrailerKey,
+  getYouTubeThumbnail,
+  getYouTubeWatchUrl,
+} from "../lib/movieMedia";
 
 // ---------------------------------------------------------------------------
 // Small presentational helpers. Kept local so the booking panel stays readable
-// and reuses the existing SRH CinePass dark/cyan visual language.
+// and reuses the existing SRH CinePass electric-blue visual language.
 // ---------------------------------------------------------------------------
 
 function StepHeader({ number, title, hint }) {
   return (
     <div className="mb-2 flex items-center gap-2.5">
-      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cyan-300/10 text-[10px] font-semibold text-cyan-300">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--brand-subtle)] text-[10px] font-semibold text-[var(--brand-text)]">
         {number}
       </span>
 
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold text-white/85">{title}</h3>
+        <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+          {title}
+        </h3>
 
         {hint && (
-          <p className="mt-0 text-[11px] text-white/35">{hint}</p>
+          <p className="mt-0 text-[11px] text-[var(--text-muted)]">{hint}</p>
         )}
       </div>
     </div>
@@ -62,7 +81,7 @@ function StepHeader({ number, title, hint }) {
 
 function InlineLoading({ label }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm text-white/45">
+    <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-3 text-sm text-[var(--text-muted)]">
       <Loader2 size={15} className="animate-spin" />
       {label}
     </div>
@@ -71,7 +90,7 @@ function InlineLoading({ label }) {
 
 function EmptyState({ children }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-5 text-sm text-white/40">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-5 text-sm text-[var(--text-muted)]">
       {children}
     </div>
   );
@@ -109,8 +128,8 @@ function SelectChip({ active, onClick, children }) {
         rounded-full border px-3 py-1.5 text-xs transition
         ${
           active
-            ? "border-cyan-300/50 bg-cyan-300/15 text-cyan-100"
-            : "border-white/10 bg-white/[.03] text-white/65 hover:border-cyan-300/30 hover:text-white"
+            ? "border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--brand-text)]"
+            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
         }
       `}
     >
@@ -139,8 +158,8 @@ function ReactionButton({
         flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition
         ${
           active
-            ? "border-cyan-300/50 bg-cyan-300/15 text-cyan-100"
-            : "border-white/10 bg-white/[.04] text-white/65 hover:border-cyan-300/30 hover:text-white"
+            ? "border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--brand-text)]"
+            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
         }
         disabled:cursor-wait disabled:opacity-60
       `}
@@ -174,6 +193,62 @@ function ArchivedNotice() {
   );
 }
 
+function parseCast(movie) {
+  if (!movie?.castJson) return [];
+
+  try {
+    const cast = JSON.parse(movie.castJson);
+    if (!Array.isArray(cast)) return [];
+    return cast.filter((member) => member && member.name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * In-page section navigation. Every section stays mounted and readable (the
+ * page content is never hidden behind a tab), while the tab strip tracks the
+ * section in view and supports Left/Right arrow keys.
+ */
+function MovieSectionNav({ sections, activeId, onSelect }) {
+  if (sections.length < 2) return null;
+
+  const moveFocus = (event, index) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const next = (index + direction + sections.length) % sections.length;
+
+    onSelect(sections[next].id);
+    document.getElementById(`cine-section-tab-${sections[next].id}`)?.focus();
+  };
+
+  return (
+    <div className="cine-detail-tabs-wrap">
+      <nav aria-label="Movie sections" className="cine-detail-tabs">
+        {sections.map((section, index) => {
+          const active = activeId === section.id;
+
+          return (
+            <button
+              key={section.id}
+              id={`cine-section-tab-${section.id}`}
+              type="button"
+              aria-current={active ? "location" : undefined}
+              onClick={() => onSelect(section.id)}
+              onKeyDown={(event) => moveFocus(event, index)}
+              className={`cine-detail-tab ${active ? "is-active" : ""}`}
+            >
+              {section.label}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
 export default function MovieDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -181,7 +256,12 @@ export default function MovieDetails() {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: movie, isLoading: movieLoading, isError: movieError, refetch: refetchMovie } = useQuery({
+  const {
+    data: movie,
+    isLoading: movieLoading,
+    isError: movieError,
+    refetch: refetchMovie,
+  } = useQuery({
     queryKey: ["movies", "detail", id],
     queryFn: async () => {
       const data = await getMovie(id);
@@ -193,6 +273,8 @@ export default function MovieDetails() {
 
   const [showAllCast, setShowAllCast] = React.useState(false);
   const [playingTrailer, setPlayingTrailer] = React.useState(false);
+  const [readMore, setReadMore] = React.useState(false);
+  const [activeSection, setActiveSection] = React.useState("overview");
 
   const [cities, setCities] = React.useState([]);
   const [citiesLoading, setCitiesLoading] = React.useState(true);
@@ -416,6 +498,7 @@ export default function MovieDetails() {
       active = false;
     };
   }, [id, selectedCityId, refetchMovie, archived]);
+
   React.useEffect(() => {
     let active = true;
 
@@ -494,6 +577,55 @@ export default function MovieDetails() {
     };
   }, [id, selectedTheatreId, selectedDate, refetchMovie, archived]);
 
+  const cast = React.useMemo(() => parseCast(movie), [movie]);
+  const trailerKey = getTrailerKey(movie);
+
+  const sections = React.useMemo(() => {
+    const list = [{ id: "overview", label: "Overview" }];
+
+    if (!archived) list.push({ id: "showtimes", label: "Showtimes" });
+    if (cast.length) list.push({ id: "cast", label: "Cast & Crew" });
+    if (!archived) list.push({ id: "reviews", label: "Reviews" });
+    if (!archived) list.push({ id: "similar", label: "Similar Movies" });
+
+    return list;
+  }, [archived, cast.length]);
+
+  // Keep the tab strip in sync with the section in view. The page itself is
+  // never hidden; this is purely a navigation aid.
+  React.useEffect(() => {
+    if (
+      !movie ||
+      typeof IntersectionObserver === "undefined" ||
+      sections.length < 2
+    ) {
+      return undefined;
+    }
+
+    const elements = sections
+      .map((section) => document.getElementById(section.id))
+      .filter(Boolean);
+
+    if (elements.length === 0) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+
+        if (visible[0]?.target?.id) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-28% 0px -58% 0px", threshold: [0, 0.15, 0.4] }
+    );
+
+    elements.forEach((element) => observer.observe(element));
+
+    return () => observer.disconnect();
+  }, [movie, sections]);
+
   if (movieLoading) {
     return (
       <main className="pt-28">
@@ -504,14 +636,14 @@ export default function MovieDetails() {
 
   if (!movie) {
     return (
-      <main className="px-5 pt-40 text-center text-white/50">
+      <main className="px-5 pt-40 text-center text-[var(--text-muted)]">
         {movieError || "Movie not found."}
 
         <div className="mt-5">
           <button
             type="button"
             onClick={retry}
-            className="rounded-full border border-cyan-300/30 px-4 py-2 text-sm text-cyan-200 transition hover:bg-cyan-300/10"
+            className="rounded-full border border-[var(--brand)] px-4 py-2 text-sm text-[var(--brand-text)] transition hover:bg-[var(--brand-subtle)]"
           >
             Try again
           </button>
@@ -521,496 +653,705 @@ export default function MovieDetails() {
   }
 
   const backdrop = movie.backdropUrl || movie.posterUrl;
+  const genres = getMovieGenres(movie).slice(0, 4);
+  const rating = Number(movie.rating || 0);
+  const runtime = movie.duration || movie.runtime;
+  const language = formatLanguage(movie.language || movie.original_language);
+  const releaseDate = getReleaseDate(movie);
+  const originalTitle = movie.originalTitle || movie.original_title;
+  const synopsis =
+    movie.description ||
+    movie.overview ||
+    "A synopsis for this movie is not available yet.";
 
-  const genres =
-    movie.genre ||
-    movie.genres?.map((g) => g.name).join(" • ");
+  const infoItems = [];
+
+  if (rating > 0) {
+    infoItems.push({
+      label: "Rating",
+      value: `${rating.toFixed(1)} / 10`,
+      icon: Star,
+    });
+  }
+
+  if (runtime) {
+    infoItems.push({
+      label: "Runtime",
+      value: formatDuration(runtime),
+      icon: Clock3,
+    });
+  }
+
+  if (language) {
+    infoItems.push({ label: "Language", value: language, icon: Globe });
+  }
+
+  if (releaseDate) {
+    infoItems.push({
+      label: "Release",
+      value: formatDate(releaseDate),
+      icon: CalendarDays,
+    });
+  }
+
+  const inWatchlist = Boolean(interaction?.inWatchlist);
+  const synopsisIsLong = String(synopsis).length > 280;
+
+  const jumpToSection = (sectionId) => {
+    const element = document.getElementById(sectionId);
+    if (!element) return;
+
+    setActiveSection(sectionId);
+    element.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
-    <main className="min-h-screen bg-[#05070b]">
-
+    <main className="min-h-screen bg-[var(--page)]">
       {/* =====================================================
-          HERO / MOVIE DETAILS
+          CINEMATIC MOVIE HERO
       ===================================================== */}
-
-      <section
-        className="
-          cine-dark-hero
-          relative
-          overflow-hidden
-          pt-20
-          pb-6
-          sm:pt-24
-          sm:pb-8
-        "
-      >
-
+      <section className="cine-detail-hero relative overflow-hidden pb-8 pt-[calc(var(--cine-nav-offset)+6px)] sm:pb-10">
         {backdrop && (
           <img
             src={backdrop}
             alt=""
-            className="
-              absolute
-              inset-0
-              h-full
-              w-full
-              object-cover
-              opacity-30
-              sm:opacity-40
-            "
+            aria-hidden="true"
+            className="cine-detail-hero__backdrop absolute inset-0 h-full w-full object-cover"
           />
         )}
 
-        <div
-          className="
-            absolute
-            inset-0
-            bg-gradient-to-r
-            from-[#05070b]
-            via-[#05070b]/85
-            to-[#05070b]/45
-          "
-        />
+        <div className="cine-detail-hero__veil absolute inset-0" aria-hidden="true" />
+        <div className="cine-detail-hero__glow absolute inset-0" aria-hidden="true" />
 
-        <div
-          className="
-            absolute
-            inset-0
-            bg-gradient-to-t
-            from-[#05070b]
-            via-[#05070b]/35
-            to-[#05070b]/70
-          "
-        />
-
-        <div
-          className="
-            relative
-            mx-auto
-            max-w-[1440px]
-            px-5
-            sm:px-8
-            lg:px-12
-          "
-        >
-
+        <div className="relative mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
           <button
+            type="button"
             onClick={() => navigate(-1)}
-            className="
-              mb-4
-              flex
-              items-center
-              gap-2
-              text-sm
-              text-white/55
-              transition
-              hover:text-white
-              sm:mb-6
-              lg:mb-8
-            "
+            className="mb-4 flex items-center gap-2 text-sm text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] sm:mb-6"
           >
             <ArrowLeft size={18} />
             Back
           </button>
 
-          <div
-            className="
-              mb-4
-              flex
-              justify-center
-              md:hidden
-            "
-          >
-            <div
-              className="
-                relative
-                h-[260px]
-                w-[174px]
-                overflow-hidden
-                rounded-2xl
-                border
-                border-white/10
-                bg-white/[.04]
-                shadow-[0_25px_60px_rgba(0,0,0,.5)]
-              "
-            >
-              {movie.posterUrl ? (
-                <img
-                  src={movie.posterUrl}
-                  alt={movie.title}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="grid h-full place-items-center text-xs text-white/25">
-                  No poster
-                </div>
-              )}
-
-              <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-            </div>
-          </div>
-
-          <div
-            className="
-              grid
-              w-full
-              gap-6
-              md:grid-cols-[210px_1fr]
-              md:items-end
-            "
-          >
-
-            <div
-              className="
-                hidden
-                aspect-[2/3]
-                overflow-hidden
-                rounded-2xl
-                border
-                border-white/10
-                shadow-2xl
-                md:block
-              "
-            >
-              {movie.posterUrl ? (
-                <img
-                  src={movie.posterUrl}
-                  alt={movie.title}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="grid h-full place-items-center text-white/20">
-                  No poster
-                </div>
-              )}
-            </div>
-
-            <div className="animate-cine-rise">
-
-              <div className="flex flex-wrap gap-2">
-
-                <span
-                  className="
-                    flex
-                    items-center
-                    gap-1
-                    rounded-full
-                    bg-yellow-300/10
-                    px-3
-                    py-1.5
-                    text-xs
-                    text-yellow-200
-                  "
-                >
-                  <Star size={13} className="fill-yellow-300" />
-                  {Number(movie.rating || 0).toFixed(1)}
-                </span>
-
-                {genres && (
-                  <span
-                    className="
-                      max-w-[220px]
-                      truncate
-                      rounded-full
-                      bg-white/[.08]
-                      px-3
-                      py-1.5
-                      text-xs
-                      text-white/60
-                    "
-                  >
-                    {genres}
-                  </span>
+          <div className="grid gap-5 md:grid-cols-[210px_minmax(0,1fr)] md:items-end lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
+            <div className="flex items-start gap-4 md:block">
+              <div className="cine-detail-poster aspect-[2/3] w-[116px] shrink-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] sm:w-[150px] md:w-full">
+                {movie.posterUrl ? (
+                  <img
+                    src={movie.posterUrl}
+                    alt={movie.title}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="grid h-full place-items-center text-xs text-[var(--text-muted)]">
+                    No poster
+                  </div>
                 )}
-
               </div>
 
-              <h1
-                className="
-                  mt-3
-                  text-3xl
-                  font-bold
-                  leading-[1.05]
-                  tracking-tight
-                  sm:text-6xl
-                  lg:text-7xl
-                "
-              >
+              <div className="min-w-0 md:hidden">
+                <div className="flex flex-wrap gap-1.5">
+                  {genres.slice(0, 2).map((genre) => (
+                    <span key={genre} className="cine-detail-badge">
+                      {genre}
+                    </span>
+                  ))}
+                </div>
+
+                {rating > 0 && (
+                  <span className="cine-detail-rating mt-2 inline-flex">
+                    <Star size={12} className="fill-current" />
+                    {rating.toFixed(1)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                {genres.map((genre) => (
+                  <span key={genre} className="cine-detail-badge hidden md:inline-flex">
+                    {genre}
+                  </span>
+                ))}
+
+                {rating > 0 && (
+                  <span className="cine-detail-rating hidden md:inline-flex">
+                    <Star size={13} className="fill-current" />
+                    {rating.toFixed(1)}
+                  </span>
+                )}
+              </div>
+
+              <h1 className="mt-2 text-2xl font-bold leading-[1.08] tracking-tight text-[var(--text-primary)] sm:text-3xl md:mt-3 md:text-4xl md:leading-[1.04] lg:text-6xl">
                 {movie.title}
               </h1>
 
-              <p className="mt-2 text-sm italic text-cyan-200/70 sm:text-base">
-                {movie.tagline || "Experience it on the big screen."}
-              </p>
+              {originalTitle && originalTitle !== movie.title && (
+                <p className="mt-1.5 text-xs italic text-[var(--text-muted)] md:text-sm">
+                  {originalTitle}
+                </p>
+              )}
 
-              <p
-                className="
-                  mt-3
-                  max-w-3xl
-                  text-sm
-                  leading-6
-                  text-white/55
-                  sm:mt-4
-                  sm:leading-7
-                "
-              >
-                {movie.description || movie.overview}
-              </p>
-
-              <div
-                className="
-                  mt-3
-                  flex
-                  flex-wrap
-                  items-center
-                  gap-x-4
-                  gap-y-2
-                  text-sm
-                  text-white/55
-                "
-              >
-                <span className="flex items-center gap-2">
-                  <CalendarDays
-                    size={16}
-                    className="shrink-0 text-cyan-300/70"
-                  />
-                  <span className="text-white/70">
-                    {formatFullDate(movie.releaseDate || movie.release_date)}
-                  </span>
-                </span>
-
-                <span className="hidden h-4 w-px bg-white/10 sm:block" />
-
-                <span className="flex items-center gap-2">
-                  <Clock3
-                    size={16}
-                    className="shrink-0 text-cyan-300/70"
-                  />
-                  <span className="text-white/70">
-                    {formatDuration(movie.duration || movie.runtime)}
-                  </span>
-                </span>
-
-                {(movie.language || movie.original_language) && (
-                  <>
-                    <span className="hidden h-4 w-px bg-white/10 sm:block" />
-
-                    <span className="flex items-center gap-2">
-                      <Globe
-                        size={16}
-                        className="shrink-0 text-cyan-300/70"
-                      />
-                      <span className="text-white/70">
-                        {formatLanguage(movie.language || movie.original_language)}
-                      </span>
-                    </span>
-                  </>
-                )}
-              </div>
+              {movie.tagline && (
+                <p className="mt-3 text-sm italic text-[var(--brand-text)] sm:text-base">
+                  {movie.tagline}
+                </p>
+              )}
 
               {!archived && (
-                <div className="mt-5 flex flex-wrap items-center gap-2">
-                  {isAuthenticated ? (
-                    <>
-                      <ReactionButton
-                        active={Boolean(interaction?.liked)}
-                        onClick={() => toggleInteraction("LIKE")}
-                        disabled={
-                          interactionMutation.isPending || interactionLoading
-                        }
-                        icon={ThumbsUp}
-                        label="Like"
-                        activeLabel="Liked"
-                        ariaLabel={
-                          interaction?.liked
-                            ? `Remove like from ${movie.title}`
-                            : `Like ${movie.title}`
-                        }
-                      />
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => jumpToSection("showtimes")}
+                    className="cine-button-primary inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold"
+                  >
+                    <Ticket size={17} />
+                    Book Tickets Now
+                  </button>
 
-                      <ReactionButton
-                        active={Boolean(interaction?.disliked)}
-                        onClick={() => toggleInteraction("DISLIKE")}
-                        disabled={
-                          interactionMutation.isPending || interactionLoading
-                        }
-                        icon={ThumbsDown}
-                        label="Dislike"
-                        activeLabel="Disliked"
-                        ariaLabel={
-                          interaction?.disliked
-                            ? `Remove dislike from ${movie.title}`
-                            : `Dislike ${movie.title}`
-                        }
-                      />
+                  {trailerKey && (
+                    <button
+                      type="button"
+                      onClick={() => setPlayingTrailer(true)}
+                      className="cine-button-secondary inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium"
+                    >
+                      <Play size={16} className="fill-current" />
+                      Watch Trailer
+                    </button>
+                  )}
 
-                      <ReactionButton
-                        active={Boolean(interaction?.inWatchlist)}
-                        onClick={() => toggleInteraction("WATCHLIST")}
-                        disabled={
-                          interactionMutation.isPending || interactionLoading
-                        }
-                        icon={
-                          interaction?.inWatchlist
-                            ? BookmarkCheck
-                            : Bookmark
-                        }
-                        label="Add to watchlist"
-                        activeLabel="In watchlist"
-                        ariaLabel={
-                          interaction?.inWatchlist
-                            ? `Remove ${movie.title} from watchlist`
-                            : `Add ${movie.title} to watchlist`
-                        }
-                      />
-
-                      {interaction?.viewCount > 0 && (
-                        <span className="text-[11px] text-white/30">
-                          Viewed {interaction.viewCount}{" "}
-                          {interaction.viewCount === 1
-                            ? "time"
-                            : "times"}
-                        </span>
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={() => toggleInteraction("WATCHLIST")}
+                      disabled={
+                        interactionMutation.isPending || interactionLoading
+                      }
+                      aria-label={
+                        inWatchlist
+                          ? `Remove ${movie.title} from watchlist`
+                          : `Add ${movie.title} to watchlist`
+                      }
+                      className="cine-button-secondary inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {inWatchlist ? (
+                        <BookmarkCheck size={17} />
+                      ) : (
+                        <Bookmark size={17} />
                       )}
-                    </>
-                  ) : (
+                      {inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+                    </button>
+                  )}
+
+                  {!isAuthenticated && (
                     <Link
                       to="/login"
-                      className="flex items-center gap-1.5 rounded-full border border-cyan-300/25 bg-cyan-300/[.06] px-3 py-1.5 text-xs text-cyan-100 transition hover:bg-cyan-300/10"
+                      className="flex items-center gap-1.5 rounded-full border border-[var(--brand)] bg-[var(--brand-subtle)] px-4 py-2.5 text-xs text-[var(--brand-text)] transition hover:bg-[var(--brand)]/15"
                     >
                       Sign in to like, save and personalise
+                      <ArrowRight size={14} />
                     </Link>
                   )}
                 </div>
               )}
 
+              {!archived && isAuthenticated && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <ReactionButton
+                    active={Boolean(interaction?.liked)}
+                    onClick={() => toggleInteraction("LIKE")}
+                    disabled={
+                      interactionMutation.isPending || interactionLoading
+                    }
+                    icon={ThumbsUp}
+                    label="Like"
+                    activeLabel="Liked"
+                    ariaLabel={
+                      interaction?.liked
+                        ? `Remove like from ${movie.title}`
+                        : `Like ${movie.title}`
+                    }
+                  />
+
+                  <ReactionButton
+                    active={Boolean(interaction?.disliked)}
+                    onClick={() => toggleInteraction("DISLIKE")}
+                    disabled={
+                      interactionMutation.isPending || interactionLoading
+                    }
+                    icon={ThumbsDown}
+                    label="Dislike"
+                    activeLabel="Disliked"
+                    ariaLabel={
+                      interaction?.disliked
+                        ? `Remove dislike from ${movie.title}`
+                        : `Dislike ${movie.title}`
+                    }
+                  />
+
+                  {interaction?.viewCount > 0 && (
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      Viewed {interaction.viewCount}{" "}
+                      {interaction.viewCount === 1 ? "time" : "times"}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
+          </div>
+
+          {infoItems.length > 0 && (
+            <div className="cine-detail-info-strip mt-6 grid grid-cols-2 gap-2.5 sm:mt-8 sm:grid-cols-4">
+              {infoItems.map(({ label, value, icon: Icon }) => (
+                <div key={label} className="cine-detail-info">
+                  <Icon size={15} className="shrink-0 text-[var(--brand-text)]" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                      {label}
+                    </p>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {value}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <MovieSectionNav
+        sections={sections}
+        activeId={activeSection}
+        onSelect={jumpToSection}
+      />
+
+      {/* =====================================================
+          OVERVIEW
+      ===================================================== */}
+      <section
+        id="overview"
+        className="cine-detail-section mx-auto max-w-[1280px] px-4 py-8 sm:px-8 sm:py-10 lg:px-12"
+      >
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-10">
+          <div className="min-w-0">
+            <p className="cine-section-eyebrow">The story</p>
+            <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+              Storyline
+            </h2>
+
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[var(--text-secondary)]">
+              {synopsis}
+            </p>
+
+            {synopsisIsLong && (
+              <button
+                type="button"
+                onClick={() => setReadMore((value) => !value)}
+                className="mt-2 text-xs font-medium text-[var(--brand-text)] transition hover:text-[var(--brand-hover)]"
+              >
+                {readMore ? "Read less" : "Read more"}
+              </button>
+            )}
+
+            <div className="mt-8">
+              <MovieGallery movie={movie} />
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="cine-section-eyebrow">Watch</p>
+                <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                  Trailers &amp; Clips
+                </h2>
+              </div>
+
+              <Link
+                to={`/trailers${movie.id ? `?movie=${movie.id}` : ""}`}
+                className="group inline-flex items-center gap-1.5 text-sm font-medium text-[var(--brand-text)] transition hover:text-[var(--brand-hover)]"
+              >
+                View All Trailers
+                <ArrowRight
+                  size={15}
+                  className="transition-transform group-hover:translate-x-0.5"
+                />
+              </Link>
+            </div>
+
+            {trailerKey ? (
+              <div>
+                <div className="cine-trailer-feature relative aspect-video w-full overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setPlayingTrailer(true)}
+                    aria-label={`Play ${movie.title} trailer`}
+                    className="group absolute inset-0 h-full w-full"
+                  >
+                    <img
+                      src={getYouTubeThumbnail(trailerKey)}
+                      alt={`${movie.title} trailer thumbnail`}
+                      className="absolute inset-0 h-full w-full object-cover opacity-80 transition group-hover:opacity-100"
+                      onError={(event) => {
+                        const image = event.currentTarget;
+
+                        if (image.dataset.fallback === "poster") {
+                          return;
+                        }
+
+                        if (image.dataset.fallback !== "hd") {
+                          image.dataset.fallback = "hd";
+                          image.src = `https://img.youtube.com/vi/${trailerKey}/hqdefault.jpg`;
+                          return;
+                        }
+
+                        if (movie.backdropUrl) {
+                          image.dataset.fallback = "poster";
+                          image.src = movie.backdropUrl;
+                        }
+                      }}
+                    />
+
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+
+                    <span className="absolute inset-0 grid place-items-center">
+                      <span className="cine-trailer-feature__play">
+                        <Play size={28} className="ml-1 fill-current" />
+                      </span>
+                    </span>
+
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 p-4 text-left">
+                      <span className="min-w-0">
+                        <span className="block text-[10px] font-semibold uppercase tracking-[0.22em] text-cyan-200">
+                          Trailer
+                        </span>
+                        <span className="mt-1 block truncate text-sm font-semibold text-white">
+                          {movie.title} · Official trailer
+                        </span>
+                      </span>
+
+                      <span className="shrink-0 rounded-full border border-white/20 bg-black/40 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur">
+                        Play
+                      </span>
+                    </span>
+                  </button>
+                </div>
+
+                <p className="mt-3 text-xs text-[var(--text-muted)]">
+                  Trailer provided by TMDB.{" "}
+                  <a
+                    href={getYouTubeWatchUrl(trailerKey)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--brand-text)] underline transition hover:text-[var(--brand-hover)]"
+                  >
+                    Open on YouTube
+                  </a>
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-5 py-12 text-center">
+                <Play size={22} className="text-[var(--text-muted)]" />
+                <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
+                  No trailer is available for this movie yet.
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Browse the full trailer collection while you wait.
+                </p>
+                <Link
+                  to="/trailers"
+                  className="cine-button-secondary mt-4 inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium"
+                >
+                  Browse all trailers
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
       {/* =====================================================
-          FULL WIDTH BLUE SEPARATION LINE
+          SHOWTIMES
       ===================================================== */}
+      {archived ? (
+        <section
+          id="showtimes"
+          className="cine-detail-section mx-auto max-w-[1050px] px-4 py-6 sm:px-8 sm:py-8"
+        >
+          <p className="cine-section-eyebrow">Retired</p>
+          <h2 className="mt-1.5 mb-4 text-2xl font-semibold text-[var(--text-primary)]">
+            No longer bookable
+          </h2>
+          <ArchivedNotice />
+        </section>
+      ) : (
+        <section
+          id="showtimes"
+          className="cine-detail-section mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:py-8"
+        >
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4">
+            <div>
+              <p className="cine-section-eyebrow">Choose your experience</p>
+              <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                Book tickets
+              </h2>
+            </div>
 
-      <div
-        className="
-          relative
-          left-1/2
-          h-[3px]
-          w-screen
-          -translate-x-1/2
-          bg-gradient-to-r
-          from-cyan-400
-          via-cyan-300
-          to-blue-500
-          shadow-[0_0_10px_rgba(0,207,255,.75)]
-        "
-      />
-
-      {/* =====================================================
-          TRAILER
-      ===================================================== */}
-
-      {movie.trailerKey && (
-        <section id="trailer" className="mx-auto max-w-[1000px] px-5 pt-2 pb-4 sm:px-8">
-          <div className="mb-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[.25em] text-cyan-300 sm:text-xs">
-              Trailer
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold">Watch trailer</h2>
+            <button
+              type="button"
+              onClick={retry}
+              className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
           </div>
 
-          <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
-            {playingTrailer ? (
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${movie.trailerKey}?autoplay=1&rel=0`}
-                title={`${movie.title} trailer`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="absolute inset-0 h-full w-full"
+          <div className="space-y-3">
+            {/* CITY */}
+            <div>
+              <StepHeader
+                number="1"
+                title="Select city"
+                hint="Cities with bookable shows for this movie"
               />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPlayingTrailer(true)}
-                className="group absolute inset-0 flex items-center justify-center"
-                aria-label={`Play ${movie.title} trailer`}
-              >
-                <img
-                  src={`https://img.youtube.com/vi/${movie.trailerKey}/maxresdefault.jpg`}
-                  alt={`${movie.title} trailer thumbnail`}
-                  className="absolute inset-0 h-full w-full object-cover opacity-70 transition group-hover:opacity-90"
-                  onError={(e) => {
-                    e.currentTarget.src = `https://img.youtube.com/vi/${movie.trailerKey}/hqdefault.jpg`;
-                  }}
+
+              {citiesLoading ? (
+                <InlineLoading label="Finding cities..." />
+              ) : citiesError ? (
+                <ErrorState message={citiesError} onRetry={retry} />
+              ) : cities.length === 0 ? (
+                <EmptyState>
+                  No shows are scheduled for this movie yet. Please check back
+                  soon.
+                </EmptyState>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {cities.map((city) => (
+                    <SelectChip
+                      key={city.id}
+                      active={String(selectedCityId) === String(city.id)}
+                      onClick={() => setSelectedCityId(city.id)}
+                    >
+                      {city.city}
+                    </SelectChip>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* THEATRE */}
+            {selectedCityId && (
+              <div>
+                <StepHeader
+                  number="2"
+                  title="Select theatre"
+                  hint="Theatres offering this movie in the selected city"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                <span className="relative grid h-16 w-16 place-items-center rounded-full bg-cyan-400/90 text-slate-950 shadow-[0_0_30px_rgba(34,211,238,.5)] transition group-hover:scale-110 sm:h-20 sm:w-20">
-                  <Play size={28} className="ml-1 fill-slate-950" />
-                </span>
-              </button>
+
+                {theatresLoading ? (
+                  <InlineLoading label="Finding theatres..." />
+                ) : theatresError ? (
+                  <ErrorState message={theatresError} onRetry={retry} />
+                ) : theatres.length === 0 ? (
+                  <EmptyState>
+                    No theatres in this city have bookable shows right now.
+                  </EmptyState>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {theatres.map((theatre) => {
+                      const active =
+                        String(selectedTheatreId) === String(theatre.id);
+
+                      return (
+                        <button
+                          type="button"
+                          key={theatre.id}
+                          onClick={() => setSelectedTheatreId(theatre.id)}
+                          aria-pressed={active}
+                          className={`
+                            rounded-2xl border p-2.5 text-left transition
+                            ${
+                              active
+                                ? "border-[var(--brand)] bg-[var(--brand-subtle)]"
+                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand)] hover:bg-[var(--surface-soft)]"
+                            }
+                          `}
+                        >
+                          <p className="truncate font-semibold text-[var(--text-primary)]">
+                            {theatre.name}
+                          </p>
+
+                          <p className="mt-1 flex items-center gap-2 truncate text-xs text-[var(--text-muted)]">
+                            <MapPin size={13} className="shrink-0" />
+                            {theatre.city || "City"}
+                            {theatre.totalSeats
+                              ? ` · ${theatre.totalSeats} seats`
+                              : ""}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* DATE */}
+            {selectedTheatreId && (
+              <div>
+                <StepHeader
+                  number="3"
+                  title="Select date"
+                  hint="Dates with at least one bookable showtime"
+                />
+
+                {datesLoading ? (
+                  <InlineLoading label="Finding dates..." />
+                ) : datesError ? (
+                  <ErrorState message={datesError} onRetry={retry} />
+                ) : dates.length === 0 ? (
+                  <EmptyState>
+                    No bookable dates remain for this theatre. Try another
+                    theatre.
+                  </EmptyState>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {dates.map((entry) => (
+                      <SelectChip
+                        key={entry.date}
+                        active={selectedDate === entry.date}
+                        onClick={() => setSelectedDate(entry.date)}
+                      >
+                        {formatDate(entry.date)}
+                      </SelectChip>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SHOWTIME */}
+            {selectedDate && (
+              <div>
+                <StepHeader
+                  number="4"
+                  title="Select showtime"
+                  hint="Expired and cancelled shows are never listed"
+                />
+
+                {showtimesLoading ? (
+                  <InlineLoading label="Finding showtimes..." />
+                ) : showtimesError ? (
+                  <ErrorState message={showtimesError} onRetry={retry} />
+                ) : showtimes.length === 0 ? (
+                  <EmptyState>
+                    No bookable showtimes are left for this date. Pick another
+                    date or theatre.
+                  </EmptyState>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {showtimes.map((show) => {
+                      const soldOut =
+                        Number(show.availableSeats || 0) === 0;
+
+                      return (
+                        <button
+                          type="button"
+                          key={show.id}
+                          disabled={soldOut}
+                          onClick={() => navigate(`/show/${show.id}`)}
+                          className={`
+                            group rounded-2xl border p-3 text-left transition
+                            ${
+                              soldOut
+                                ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                                : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-0.5 hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)]"
+                            }
+                          `}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <p
+                              className={`flex items-center gap-2 text-base font-semibold ${
+                                soldOut
+                                  ? "text-[var(--text-muted)]"
+                                  : "text-[var(--brand-text)]"
+                              }`}
+                            >
+                              <Clock3 size={15} />
+                              {formatTime(show.showTime)}
+                            </p>
+
+                            <span
+                              className={`
+                                rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
+                                ${
+                                  soldOut
+                                    ? "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                                    : "bg-emerald-400/10 text-emerald-300"
+                                }
+                              `}
+                            >
+                              {soldOut
+                                ? "Sold out"
+                                : `${show.availableSeats} left`}
+                            </span>
+                          </div>
+
+                          <p className="mt-2 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--text-muted)]">
+                            <span>{money(show.ticketPrice)} / ticket</span>
+
+                            {!soldOut && (
+                              <span className="flex items-center gap-1 text-[var(--brand-text)]">
+                                Pick seats
+                                <Play
+                                  size={12}
+                                  className="transition group-hover:translate-x-0.5"
+                                />
+                              </span>
+                            )}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
           </div>
-
-          <p className="mt-3 text-xs text-white/35">
-            Trailer provided by TMDB.{" "}
-            <a
-              href={`https://www.youtube.com/watch?v=${movie.trailerKey}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-cyan-300/70 underline hover:text-cyan-200"
-            >
-              Open on YouTube
-            </a>
-          </p>
         </section>
       )}
 
       {/* =====================================================
-          CAST
+          CAST & CREW — only rendered when the catalogue supplies cast
       ===================================================== */}
+      {cast.length > 0 && (
+      <section
+        id="cast"
+        className="cine-detail-section mx-auto max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8"
+      >
+        <div className="mb-4">
+          <p className="cine-section-eyebrow">Cast &amp; Crew</p>
+          <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            Top billed cast
+          </h2>
+        </div>
 
-      {(() => {
-        let cast = [];
-        try {
-          cast = movie.castJson ? JSON.parse(movie.castJson) : [];
-        } catch {
-          cast = [];
-        }
-        if (!Array.isArray(cast) || cast.length === 0) return null;
-        const visible = showAllCast ? cast : cast.slice(0, 8);
-        return (
-          <section className="mx-auto max-w-[1200px] px-5 pt-2 pb-6 sm:px-8">
-            <div className="mb-3 flex items-end justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[.25em] text-cyan-300 sm:text-xs">
-                  Cast
-                </p>
-                <h2 className="mt-1 text-xl font-semibold sm:text-2xl">
-                  Top billed cast
-                </h2>
-              </div>
-              {cast.length > 8 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllCast((v) => !v)}
-                  className="text-xs text-[var(--brand)] transition hover:text-[var(--brand-hover)]"
-                >
-                  {showAllCast ? "Show less" : `Show all (${cast.length})`}
-                </button>
-              )}
-            </div>
-
+        {(
+          <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
-              {visible.map((member, index) => {
+              {(showAllCast ? cast : cast.slice(0, 8)).map((member, index) => {
                 const photo = member.profilePath
                   ? `https://image.tmdb.org/t/p/w185${member.profilePath}`
                   : null;
+
                 return (
                   <div
                     key={`${member.name}-${index}`}
-                    className="overflow-hidden rounded-xl border border-white/10 bg-white/[.03]"
+                    className="cine-cast-card overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"
                   >
                     <div className="flex h-[180px] w-full items-center justify-center overflow-hidden bg-[var(--surface-soft)] sm:h-[200px]">
                       {photo ? (
@@ -1018,22 +1359,22 @@ export default function MovieDetails() {
                           src={photo}
                           alt={member.name}
                           loading="lazy"
-                          className="h-full w-full object-contain"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
+                          className="h-full w-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
                           }}
                         />
                       ) : (
-                        <div className="grid h-full place-items-center text-[10px] text-white/25">
+                        <div className="grid h-full place-items-center text-[10px] text-[var(--text-muted)]">
                           No photo
                         </div>
                       )}
                     </div>
                     <div className="p-2">
-                      <p className="truncate text-xs font-semibold text-white/85">
+                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                         {member.name}
                       </p>
-                      <p className="truncate text-[10px] text-white/40">
+                      <p className="truncate text-[10px] text-[var(--text-muted)]">
                         {member.character || "—"}
                       </p>
                     </div>
@@ -1041,301 +1382,54 @@ export default function MovieDetails() {
                 );
               })}
             </div>
-          </section>
-        );
-      })()}
 
-      {/* =====================================================
-          RECOMMENDATIONS
-      ===================================================== */}
-
-      {!archived && (
-        <RecommendationCarousel
-          id="similar"
-          eyebrow="Discover"
-          title="You May Also Like"
-          subtitle="More movies worth watching, chosen from the active catalogue."
-          items={similarMovies}
-          isLoading={recsLoading}
-          showEmpty
-          emptyText="No recommendations available right now."
-        />
+            {cast.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAllCast((value) => !value)}
+                className="mt-4 text-xs font-medium text-[var(--brand-text)] transition hover:text-[var(--brand-hover)]"
+              >
+                {showAllCast ? "Show less" : `Show all (${cast.length})`}
+              </button>
+            )}
+          </>
+        )}
+      </section>
       )}
 
       {/* =====================================================
-          BOOKING FLOW: CITY -> THEATRE -> DATE -> SHOWTIME
+          REVIEWS
       ===================================================== */}
+      {!archived && (
+        <section id="reviews" className="cine-detail-section">
+          <MovieReviews movieId={id} />
+        </section>
+      )}
 
-      <section
-        className="
-          mx-auto
-          max-w-[1050px]
-          px-5
-          pt-4
-          pb-4
-          sm:px-8
-          sm:pt-6
-          sm:pb-6
-        "
-      >
-
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4">
-          <div>
-            <p
-              className="
-                text-[11px]
-                font-semibold
-                uppercase
-                tracking-[.25em]
-                text-cyan-300
-                sm:text-xs
-              "
-            >
-              {archived ? "Retired" : "Choose your experience"}
-            </p>
-
-            <h2 className="mt-2 text-2xl font-semibold">
-              {archived ? "No longer bookable" : "Book tickets"}
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={retry}
-            className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[.03] px-3.5 py-2 text-xs text-white/55 transition hover:border-cyan-300/30 hover:text-white"
-          >
-            <RefreshCw size={13} />
-            Refresh
-          </button>
+      {/* =====================================================
+          SIMILAR MOVIES
+      ===================================================== */}
+      {!archived && (
+        <div id="similar" className="cine-detail-section">
+          <RecommendationCarousel
+            id="similar"
+            eyebrow="Discover"
+            title="You May Also Like"
+            subtitle="More movies worth watching, chosen from the active catalogue."
+            items={similarMovies}
+            isLoading={recsLoading}
+            showEmpty
+            emptyText="No recommendations available right now."
+          />
         </div>
+      )}
 
-        {archived ? (
-          <ArchivedNotice />
-        ) : (
-        <div className="space-y-3">
-
-          {/* CITY */}
-
-          <div>
-            <StepHeader
-              number="1"
-              title="Select city"
-              hint="Cities with bookable shows for this movie"
-            />
-
-            {citiesLoading ? (
-              <InlineLoading label="Finding cities..." />
-            ) : citiesError ? (
-              <ErrorState message={citiesError} onRetry={retry} />
-            ) : cities.length === 0 ? (
-              <EmptyState>
-                No shows are scheduled for this movie yet. Please check back
-                soon.
-              </EmptyState>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {cities.map((city) => (
-                  <SelectChip
-                    key={city.id}
-                    active={String(selectedCityId) === String(city.id)}
-                    onClick={() => setSelectedCityId(city.id)}
-                  >
-                    {city.city}
-                  </SelectChip>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* THEATRE */}
-
-          {selectedCityId && (
-            <div>
-              <StepHeader
-                number="2"
-                title="Select theatre"
-                hint="Theatres offering this movie in the selected city"
-              />
-
-              {theatresLoading ? (
-                <InlineLoading label="Finding theatres..." />
-              ) : theatresError ? (
-                <ErrorState message={theatresError} onRetry={retry} />
-              ) : theatres.length === 0 ? (
-                <EmptyState>
-                  No theatres in this city have bookable shows right now.
-                </EmptyState>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {theatres.map((theatre) => {
-                    const active =
-                      String(selectedTheatreId) === String(theatre.id);
-
-                    return (
-                      <button
-                        type="button"
-                        key={theatre.id}
-                        onClick={() => setSelectedTheatreId(theatre.id)}
-                        aria-pressed={active}
-                        className={`
-                          rounded-2xl border p-2.5 text-left transition
-                          ${
-                            active
-                              ? "border-cyan-300/40 bg-cyan-300/[.07]"
-                              : "border-white/10 bg-white/[.03] hover:border-cyan-300/25 hover:bg-white/[.05]"
-                          }
-                        `}
-                      >
-                        <p className="truncate font-semibold text-white/90">
-                          {theatre.name}
-                        </p>
-
-                        <p className="mt-1 flex items-center gap-2 truncate text-xs text-white/40">
-                          <MapPin size={13} className="shrink-0" />
-                          {theatre.city || "City"}
-                          {theatre.totalSeats
-                            ? ` · ${theatre.totalSeats} seats`
-                            : ""}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* DATE */}
-
-          {selectedTheatreId && (
-            <div>
-              <StepHeader
-                number="3"
-                title="Select date"
-                hint="Dates with at least one bookable showtime"
-              />
-
-              {datesLoading ? (
-                <InlineLoading label="Finding dates..." />
-              ) : datesError ? (
-                <ErrorState message={datesError} onRetry={retry} />
-              ) : dates.length === 0 ? (
-                <EmptyState>
-                  No bookable dates remain for this theatre. Try another
-                  theatre.
-                </EmptyState>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {dates.map((entry) => (
-                    <SelectChip
-                      key={entry.date}
-                      active={selectedDate === entry.date}
-                      onClick={() => setSelectedDate(entry.date)}
-                    >
-                      {formatDate(entry.date)}
-                    </SelectChip>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* SHOWTIME */}
-
-          {selectedDate && (
-            <div>
-              <StepHeader
-                number="4"
-                title="Select showtime"
-                hint="Expired and cancelled shows are never listed"
-              />
-
-              {showtimesLoading ? (
-                <InlineLoading label="Finding showtimes..." />
-              ) : showtimesError ? (
-                <ErrorState message={showtimesError} onRetry={retry} />
-              ) : showtimes.length === 0 ? (
-                <EmptyState>
-                  No bookable showtimes are left for this date. Pick another
-                  date or theatre.
-                </EmptyState>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {showtimes.map((show) => {
-                    const soldOut =
-                      Number(show.availableSeats || 0) === 0;
-
-                    return (
-                      <button
-                        type="button"
-                        key={show.id}
-                        disabled={soldOut}
-                        onClick={() => navigate(`/show/${show.id}`)}
-                        className={`
-                          group rounded-2xl border p-3 text-left transition
-                          ${
-                            soldOut
-                              ? "cursor-not-allowed border-white/5 bg-white/[.02] text-white/30"
-                              : "border-white/10 bg-white/[.03] hover:-translate-y-0.5 hover:border-cyan-300/40 hover:bg-cyan-300/[.06]"
-                          }
-                        `}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <p
-                            className={`
-                              flex items-center gap-2 text-base font-semibold
-                              ${soldOut ? "text-white/30" : "text-cyan-200"}
-                            `}
-                          >
-                            <Clock3 size={15} />
-                            {formatTime(show.showTime)}
-                          </p>
-
-                          <span
-                            className={`
-                              rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide
-                              ${
-                                soldOut
-                                  ? "bg-white/10 text-white/40"
-                                  : "bg-emerald-400/10 text-emerald-200"
-                              }
-                            `}
-                          >
-                            {soldOut
-                              ? "Sold out"
-                              : `${show.availableSeats} left`}
-                          </span>
-                        </div>
-
-                        <p className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-[11px] text-white/40">
-                          <span>
-                            {money(show.ticketPrice)} / ticket
-                          </span>
-
-                          {!soldOut && (
-                            <span className="flex items-center gap-1 text-cyan-300">
-                              Pick seats
-                              <Play
-                                size={12}
-                                className="transition group-hover:translate-x-0.5"
-                              />
-                            </span>
-                          )}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-        </div>
-        )}
-      </section>
-
-      {movie && !archived && <MovieReviews movieId={id} />}
-
+      <TrailerModal
+        open={playingTrailer}
+        onClose={() => setPlayingTrailer(false)}
+        trailerKey={trailerKey}
+        title={movie.title}
+      />
     </main>
   );
 }

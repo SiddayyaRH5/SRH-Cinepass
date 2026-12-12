@@ -5,6 +5,7 @@ import {
   Building2,
   ChevronDown,
   Clapperboard,
+  Film,
   Heart,
   House,
   LifeBuoy,
@@ -26,6 +27,7 @@ import { useAuth } from "../context/AuthContext";
 const links = [
   { to: "/", label: "Home", icon: House },
   { to: "/movies", label: "Movies", icon: Clapperboard },
+  { to: "/trailers", label: "Trailers", icon: Film },
   { to: "/theaters", label: "Theatres", icon: Building2 },
   { to: "/favorite", label: "Watchlist", icon: Heart },
   { to: "/rewards", label: "Rewards", icon: Award },
