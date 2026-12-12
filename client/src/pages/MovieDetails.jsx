@@ -293,6 +293,9 @@ export default function MovieDetails() {
   );
 
   const [selectedDate, setSelectedDate] = React.useState(null);
+  const [selectedShowId, setSelectedShowId] = React.useState(null);
+  const dateStripRef = React.useRef(null);
+  const showtimeStripRef = React.useRef(null);
 
   const [showtimes, setShowtimes] = React.useState([]);
   const [showtimesLoading, setShowtimesLoading] = React.useState(false);
@@ -594,6 +597,22 @@ export default function MovieDetails() {
     selectedQuery?.isError,
     selectedQuery?.error,
   ]);
+
+  React.useEffect(() => {
+    if (!selectedDate || !dateStripRef.current) return;
+    const el = dateStripRef.current.querySelector('[data-selected-date="true"]');
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, [selectedDate, availabilityKey]);
+
+  React.useEffect(() => {
+    if (!selectedShowId || !showtimeStripRef.current) return;
+    const el = showtimeStripRef.current.querySelector('[data-selected-show="true"]');
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, [selectedShowId]);
 
   const retryShowtimes = () => {
     showtimeQueries.forEach((query) => {
@@ -1266,6 +1285,7 @@ export default function MovieDetails() {
                   </EmptyState>
                 ) : (
                 <div
+                  ref={dateStripRef}
                   className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 py-2 sm:gap-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="region"
                   aria-label="Seven day date selector"
@@ -1274,6 +1294,7 @@ export default function MovieDetails() {
                     <button
                       type="button"
                       key={d.dateStr}
+                      data-selected-date={selectedDate === d.dateStr ? "true" : undefined}
                       aria-pressed={selectedDate === d.dateStr}
                       aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""} - ${d.bookableCount} bookable showtime${d.bookableCount !== 1 ? "s" : ""}`}
                       className={`
@@ -1382,7 +1403,7 @@ export default function MovieDetails() {
                               {section.label}
                             </p>
                           )}
-                          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(320px,360px))]">
+                          <div ref={showtimeStripRef} className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:overflow-visible sm:pb-0 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(320px,360px))]">
                             {section.items.map((show) => {
                               const soldOut = Number(show.availableSeats || 0) === 0;
 
@@ -1391,7 +1412,9 @@ export default function MovieDetails() {
                                   type="button"
                                   key={show.id}
                                   disabled={soldOut}
-                                  onClick={() => navigate(`/show/${show.id}`)}
+                                  data-selected-show={String(selectedShowId) === String(show.id) ? "true" : undefined}
+                                  aria-pressed={String(selectedShowId) === String(show.id)}
+                                  onClick={() => { setSelectedShowId(show.id); navigate(`/show/${show.id}`); }}
                                   className={`
                                     group min-h-[96px] w-[min(78vw,320px)] shrink-0 snap-center rounded-xl border px-3.5 py-3 text-left sm:w-full sm:shrink
                                     transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
