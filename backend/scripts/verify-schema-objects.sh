@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Object-level schema reconciliation for SRH CinePass migrations 000-019.
+# Object-level schema reconciliation for SRH CinePass migrations listed in the manifest.
 #
 # READ-ONLY against production. Generates:
 #   1. a per-migration report with one of five statuses:
@@ -16,7 +16,7 @@
 # Modes:
 #   report        (default) write report + repair SQL, always exit 0
 #   gate-repair   additionally fail if any CONFLICT or CONDITIONALLY BLOCKED
-#   gate-complete additionally fail unless all 20 migrations are FULLY VERIFIED
+#   gate-complete additionally fail unless every manifest migration is FULLY VERIFIED
 #
 # Manifest kinds beginning with "final-" (final-column / final-fk) assert a
 # shape produced by a migration that changes an object created earlier. They
@@ -401,7 +401,12 @@ done < "$MANIFEST"
   echo "SET @dbname = DATABASE();"
 } >> "$REPAIR"
 
-for mig in 000 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019; do
+MANIFEST_MIGRATIONS=()
+while IFS= read -r mig; do
+  MANIFEST_MIGRATIONS+=("$mig")
+done < <(awk -F'\t' '$1 !~ /^#/ && NF > 2 { print $1 }' "$MANIFEST" | sort -u)
+
+for mig in "${MANIFEST_MIGRATIONS[@]}"; do
   ok=${OKCNT[$mig]:-0}; miss=${MISSCNT[$mig]:-0}
   conf=${CONFCNT[$mig]:-0}; cond=${CONDBLK[$mig]:-0}
   if [ "$conf" -gt 0 ]; then
