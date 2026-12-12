@@ -5,7 +5,6 @@ import { formatDate, formatLanguage } from "../lib/formatters";
 
 export default function MovieCard({ movie, index = 0, reason = "", className = "" }) {
   const poster = movie.posterUrl || movie.poster_path;
-  const [imageFailed, setImageFailed] = React.useState(false);
   const rating = Number(
     movie.rating ?? movie.vote_average ?? 0
   );
@@ -13,48 +12,41 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
   const title = movie.title || "Untitled";
   const id = movie.id ?? movie._id;
 
-  // Hide the card entirely if the poster image fails to load.
-  if (imageFailed) return null;
-
   const genre =
     movie.genre ||
     movie.genres
-      ?.slice?.(0, 2)
+      ?.slice(0, 3)
       ?.map((g) => g.name)
       .join(" • ");
 
   return (
     <Link
       to={`/movie/${id}`}
-      className={`
-        group
-        block
-        min-w-0
-        animate-cine-rise
-        ${className}
-      `}
+      className={`group block min-w-0 animate-cine-rise ${className}`}
       style={{
         animationDelay: `${index * 60}ms`,
       }}
     >
       <article
         className="
-          cine-shine
+          cine-card
           relative
           overflow-hidden
-          rounded-xl
+          rounded-lg
           border
           border-[var(--border)]
           bg-[var(--surface)]
           transition
           duration-500
 
-          group-hover:-translate-y-1.5
-          group-hover:border-cyan-300/30
-          group-hover:shadow-[0_20px_45px_rgba(0,0,0,.35)]
+          hover:-translate-y-1
+          hover:border-cyan-300/20
+          hover:shadow-[0_12px_30px_rgba(0,0,0,.25)]
 
           sm:rounded-2xl
-          sm:group-hover:-translate-y-2
+          sm:hover:-translate-y-1.5
+          sm:hover:border-cyan-300/25
+          sm:hover:shadow-[0_16px_40px_rgba(0,0,0,.3)]
         "
       >
 
@@ -65,7 +57,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
         <div
           className="
             relative
-            aspect-[2/3]
+            w-full
             overflow-hidden
             bg-[var(--surface-soft)]
           "
@@ -76,17 +68,16 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               alt={title}
               loading="lazy"
               decoding="async"
-              width="300"
-              height="450"
-              onError={() => setImageFailed(true)}
               className="
-                h-full
                 w-full
+                h-full
                 object-cover
                 transition
                 duration-700
-                group-hover:scale-105
-                group-hover:brightness-110
+                ease-out
+                hover:scale-105
+                group-hover:scale-103
+                brightness-105
               "
             />
           ) : (
@@ -104,7 +95,6 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
           )}
 
           {/* POSTER GRADIENT */}
-
           <div
             className="
               absolute
@@ -204,15 +194,14 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
 
         {/* ====================================================
             MOVIE INFORMATION
-        ==================================================== */}
+        ================================================== */}
 
         <div
           className="
             p-2.5
 
             sm:p-4
-          "
-        >
+          ">
 
           {/* TITLE */}
 
@@ -248,7 +237,14 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
           </p>
 
           {reason && (
-            <p className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[var(--brand)] sm:text-[11px]">
+            <p
+              className="
+                mt-1.5
+                line-clamp-2
+                text-[10px]
+                leading-4
+                text-[var(--brand)]"
+            >
               {reason}
             </p>
           )}
@@ -271,6 +267,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               sm:text-[11px]
             "
           >
+
             {movie.releaseDate ||
             movie.release_date ? (
               <span
@@ -312,8 +309,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
                   className="sm:h-3 sm:w-3"
                 />
 
-                {movie.duration ||
-                  movie.runtime}{" "}
+                {movie.duration || movie.runtime}{" "}
                 min
               </span>
             ) : null}

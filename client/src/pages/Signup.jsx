@@ -43,8 +43,8 @@ export default function Signup() {
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
-  const [resending, setResending] = React.useState(false);
   const [googleLoading] = React.useState(false);
+  const [resending, setResending] = React.useState(false);
 
   const [verificationEmail, setVerificationEmail] = React.useState("");
   const [challengeId, setChallengeId] = React.useState("");
@@ -187,8 +187,6 @@ export default function Signup() {
         );
       }
 
-      // Authentication starts only here, after the backend has consumed the
-      // single-use code. Nothing was stored before this point.
       login({
         token: response.token,
         id: response.id,
@@ -272,175 +270,27 @@ export default function Signup() {
     clearCooldown();
   };
 
-  if (step === "verify") {
-    return (
-      <AuthExperience slides={SLIDES}>
-        <div className="mb-7" data-testid="signup-otp-step">
-          <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-            Verify your email
-          </div>
-
-          <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-            Check your inbox
-          </h2>
-
-          <p className="mt-3 text-sm leading-6 text-white/50">
-            Enter the six-digit code to finish creating your
-            account. Your session starts only after the code is
-            verified.
-          </p>
-        </div>
-
-        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-cyan-300/15 bg-cyan-300/[.04] px-4 py-3">
-          <Mail
-            size={18}
-            className="mt-0.5 shrink-0 text-cyan-300"
-          />
-
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">
-              Code sent to
-            </p>
-            <p
-              data-testid="signup-verification-email"
-              className="mt-1 break-all text-sm font-medium text-cyan-100"
-            >
-              {verificationEmail}
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleVerify} className="space-y-4">
-          <div>
-            <p
-              id="signup-otp-hint"
-              className="mb-2.5 text-xs font-medium text-white/55"
-            >
-              Verification code
-            </p>
-
-            <OtpInput
-              value={otpDigits}
-              onChange={(digits) => {
-                setOtpDigits(digits);
-                setError("");
-              }}
-              disabled={submitting || resending}
-              autoFocus
-              describedBy="signup-otp-hint"
-            />
-
-            <p className="mt-2.5 text-xs leading-5 text-white/40">
-              The code expires in {expiryMinutes}{" "}
-              {expiryMinutes === 1 ? "minute" : "minutes"} and
-              can be used once.
-            </p>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm leading-6 text-rose-100"
-            >
-              <p>{error}</p>
-              <p className="mt-1 text-xs leading-5 text-rose-100/70">
-                If the code expired or the attempt limit was
-                reached, request a new code below.
-              </p>
-            </div>
-          )}
-
-          {notice && (
-            <div
-              role="status"
-              className="rounded-xl border border-cyan-300/20 bg-cyan-300/[.06] px-4 py-3 text-sm leading-6 text-cyan-100"
-            >
-              {notice}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting || resending}
-            className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl cine-button-primary text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
-          >
-            {submitting ? (
-              <>
-                <span
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-[#061014]/30 border-t-[#061014]"
-                  aria-hidden="true"
-                />
-                Verifying...
-              </>
-            ) : (
-              <>
-                <ShieldCheck size={17} />
-                Verify email
-              </>
-            )}
-          </button>
-
-          <div className="flex flex-col items-center justify-between gap-3 text-sm text-white/45 sm:flex-row">
-            <span>Didn&apos;t receive the code?</span>
-
-            <button
-              type="button"
-              onClick={handleResend}
-              disabled={
-                secondsLeft > 0 || resending || submitting
-              }
-              className="font-medium text-cyan-300 transition hover:text-cyan-200 disabled:cursor-not-allowed disabled:text-white/30"
-            >
-              {resending
-                ? "Sending..."
-                : secondsLeft > 0
-                  ? `Resend in ${secondsLeft}s`
-                  : "Resend code"}
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-7 flex flex-col items-center gap-3 text-center text-sm text-white/45 sm:flex-row sm:justify-between sm:text-left">
-          <button
-            type="button"
-            onClick={handleUseDifferentEmail}
-            disabled={submitting}
-            className="inline-flex items-center gap-1.5 font-medium text-white/55 transition hover:text-cyan-200 disabled:opacity-50"
-          >
-            <ArrowLeft size={14} />
-            Use a different email
-          </button>
-
-          <span>
-            Already verified?
-            <Link
-              to="/login"
-              className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-            >
-              Sign in
-            </Link>
-          </span>
-        </div>
-      </AuthExperience>
-    );
-  }
-
   return (
     <AuthExperience slides={SLIDES}>
       <div className="mb-7">
-        <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-          Join CinePass
+        <div
+          className="
+            mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300
+          "
+        >
+          {step === "verify" ? (
+            "Verify your email"
+          ) : (
+            "Join CinePass"
+          )}
         </div>
-
-        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-          Create your account
-        </h2>
-
-        <p className="mt-3 text-sm leading-6 text-white/50">
-          Choose how you want to join, then create your account in
-          seconds.
-        </p>
       </div>
+
+      <h2
+        className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl"
+      >
+        {step === "verify" ? "Create your account" : "Create your account"}
+      </h2>
 
       {error && (
         <div
@@ -451,69 +301,103 @@ export default function Signup() {
         </div>
       )}
 
-      <div className="mb-6">
-        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
-          I want to join as
-        </p>
+      {step === "verify" ? (
+        <div className="mb-6" data-testid="signup-otp-step">
+          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
+            I want to join as
+          </p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setRole("USER")}
-            disabled={disabled}
-            aria-pressed={role === "USER"}
-            className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
-              role === "USER"
-                ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
-                : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
-            }`}
-          >
-            <span
-              className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
-                role === "USER"
-                  ? "bg-cyan-300/15 text-cyan-300"
-                  : "bg-white/[.05] text-white/45"
-              }`}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setRole("USER")}
+              disabled={disabled}
+              aria-pressed={role === "USER"}
+              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "USER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
             >
-              <User size={18} />
-            </span>
-            <span className="block text-sm font-semibold">
-              Movie User
-            </span>
-            <span className="mt-1 block text-[11px] leading-4 text-white/40">
-              Book tickets and manage bookings
-            </span>
-          </button>
+              <span
+                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "USER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
+              >
+                <User size={18} />
+              </span>
+              <span className="block text-sm font-semibold">
+                Movie User
+              </span>
+              <span className="mt-1 block text-[11px] leading-4 text-white/40">
+                Book tickets and manage bookings
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setRole("THEATRE_OWNER")}
-            disabled={disabled}
-            aria-pressed={role === "THEATRE_OWNER"}
-            className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${
-              role === "THEATRE_OWNER"
-                ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]"
-                : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"
-            }`}
-          >
-            <span
-              className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${
-                role === "THEATRE_OWNER"
-                  ? "bg-cyan-300/15 text-cyan-300"
-                  : "bg-white/[.05] text-white/45"
-              }`}
+            <button
+              type="button"
+              onClick={() => setRole("THEATRE_OWNER")}
+              disabled={disabled}
+              aria-pressed={role === "THEATRE_OWNER"}
+              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "THEATRE_OWNER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
             >
-              <Building2 size={18} />
-            </span>
-            <span className="block text-sm font-semibold">
-              Theatre Owner
-            </span>
-            <span className="mt-1 block text-[11px] leading-4 text-white/40">
-              Manage theatres, shows and business
-            </span>
-          </button>
+              <span
+                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "THEATRE_OWNER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
+              >
+                <Building2 size={18} />
+              </span>
+              <span className="block text-sm font-semibold">
+                Theatre Owner
+              </span>
+              <span className="mt-1 block text-[11px] leading-4 text-white/40">
+                Manage theatres, shows and business
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="mb-6">
+          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
+            I want to join as
+          </p>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setRole("USER")}
+              disabled={disabled}
+              aria-pressed={role === "USER"}
+              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "USER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
+            >
+              <span
+                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "USER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
+              >
+                <User size={18} />
+              </span>
+              <span className="block text-sm font-semibold">
+                Movie User
+              </span>
+              <span className="mt-1 block text-[11px] leading-4 text-white/40">
+                Book tickets and manage bookings
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRole("THEATRE_OWNER")}
+              disabled={disabled}
+              aria-pressed={role === "THEATRE_OWNER"}
+              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "THEATRE_OWNER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
+            >
+              <span
+                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "THEATRE_OWNER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
+              >
+                <Building2 size={18} />
+              </span>
+              <span className="block text-sm font-semibold">
+                Theatre Owner
+              </span>
+              <span className="mt-1 block text-[11px] leading-4 text-white/40">
+                Manage theatres, shows and business
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -535,7 +419,7 @@ export default function Signup() {
               placeholder="Enter your name"
               autoComplete="name"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
           </div>
         </div>
@@ -560,7 +444,7 @@ export default function Signup() {
               placeholder="you@example.com"
               autoComplete="email"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
           </div>
         </div>
@@ -585,7 +469,7 @@ export default function Signup() {
               placeholder="Minimum 6 characters"
               autoComplete="new-password"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
             />
             <button
               type="button"
@@ -597,11 +481,7 @@ export default function Signup() {
               }
               className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
             >
-              {showPassword ? (
-                <EyeOff size={17} />
-              ) : (
-                <Eye size={17} />
-              )}
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
         </div>
@@ -631,36 +511,48 @@ export default function Signup() {
       </form>
 
       <div className="social-auth-buttons mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-md mx-auto">
-          <button
-            type="button"
-            className="social-auth-button google disabled:opacity-50 disabled:cursor-will-change-none"
-            disabled
-            aria-label="Continue with Google - not yet configured"
-            title="Continue with Google - not yet configured"
-          >
-            Continue with Google
-          </button>
-
-          <button
-            type="button"
-            className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
-            disabled
-            aria-label="Continue with Apple - not yet configured"
-            title="Continue with Apple - not yet configured"
-          >
-            Continue with Apple
-          </button>
-        </div>
-
-      <p className="mt-7 text-center text-sm text-white/45">
-        Already have an account?
-        <Link
-          to="/login"
-          className="ml-1 text-cyan-300 transition hover:text-cyan-200"
+        <button
+          type="button"
+          className="social-auth-button google disabled:opacity-50 disabled:cursor-will-change-none"
+          disabled
+          aria-label="Continue with Google - not yet configured"
+          title="Continue with Google - not yet configured"
         >
-          Sign in
-        </Link>
-      </p>
+          Continue with Google
+        </button>
+
+        <button
+          type="button"
+          className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
+          disabled
+          aria-label="Continue with Apple - not yet configured"
+          title="Continue with Apple - not yet configured"
+        >
+          Continue with Apple
+        </button>
+      </div>
+
+      {step === "verify" ? (
+        <p className="mt-7 text-center text-sm text-white/45">
+          Already have an account?
+          <Link
+            to="/login"
+            className="ml-1 text-cyan-300 transition hover:text-cyan-200"
+          >
+            Sign in
+          </Link>
+        </p>
+      ) : (
+        <p className="mt-7 text-center text-sm text-white/45">
+          Already have an account?
+          <Link
+            to="/signup"
+            className="ml-1 text-cyan-300 transition hover:text-cyan-200"
+          >
+            Signup
+          </Link>
+        </p>
+      )}
     </AuthExperience>
   );
 }

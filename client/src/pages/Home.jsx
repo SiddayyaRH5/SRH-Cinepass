@@ -53,10 +53,7 @@ export default function Home() {
 
   const loading = moviesLoading || showsLoading;
 
-  const {
-    data: recommendationData,
-    isLoading: recommendationsLoading,
-  } = useQuery({
+  const { data: recommendationData, isLoading: recommendationsLoading } = useQuery({
     queryKey: queryKeys.recommendations.home(user?.id),
     queryFn: getRecommendationHome,
     staleTime: 1000 * 60,
@@ -202,12 +199,12 @@ export default function Home() {
 
             <h1
               className="
-                text-5xl
+                text-4xl
                 font-bold
                 leading-[.95]
                 tracking-tight
-                sm:text-6xl
-                lg:text-8xl
+                sm:text-5xl
+                lg:text-6xl
               "
             >
               {hero?.title || "Cinema, reimagined."}
@@ -217,10 +214,10 @@ export default function Home() {
 
             <p
               className="
-                mt-6
+                mt-4
                 max-w-xl
                 text-base
-                leading-7
+                leading-6
                 text-white/60
                 sm:text-lg
               "
@@ -235,7 +232,7 @@ export default function Home() {
 
             <div
               className="
-                mt-7
+                mt-5
                 flex
                 w-full
                 flex-row
@@ -266,7 +263,6 @@ export default function Home() {
                   transition
                   duration-300
                   hover:bg-cyan-300
-                  hover:shadow-[0_0_35px_rgba(18,207,232,.2)]
                   sm:flex-none
                   sm:gap-2
                   sm:px-6
@@ -339,15 +335,15 @@ export default function Home() {
 
             <div
               className="
-                mt-4
+                mt-3
                 flex
                 flex-wrap
-                gap-x-6
+                gap-x-4
                 gap-y-2
-                pb-4
+                pb-3
                 text-xs
                 text-white/45
-                sm:pb-6
+                sm:pb-5
               "
             >
 
@@ -372,16 +368,16 @@ export default function Home() {
         ========================================================= */}
 
         <section
-          className="mx-auto max-w-[1440px] px-5 pt-6 pb-4 sm:px-8 lg:px-12"
+          className="mx-auto max-w-[1440px] px-5 pt-5 pb-4 sm:px-8 lg:px-12"
         >
 
           <div
             className="
-              mb-3
+              mb-2
               flex
               items-end
               justify-between
-              gap-4
+              gap-3
             "
           >
 
@@ -401,16 +397,16 @@ export default function Home() {
 
               <h2
                 className="
-                  mt-2
-                  text-3xl
+                  mt-1
+                  text-2xl
                   font-semibold
-                  sm:text-4xl
+                  sm:text-3xl
                 "
               >
                 Trending
               </h2>
 
-              <p className="mt-2 text-sm text-white/40">
+              <p className="mt-1 text-sm text-white/40">
                 Popular with SRH CinePass viewers
               </p>
             </div>
@@ -445,7 +441,9 @@ export default function Home() {
               isLoading={recommendationsLoading}
             />
           ) : (
-            <Empty text="No trending movies available right now." />
+            <div className="text-white/40 py-4 text-center">
+              No trending movies available right now.
+            </div>
           )}
 
         </section>
@@ -455,16 +453,16 @@ export default function Home() {
         ========================================================= */}
 
         <section
-          className="mx-auto max-w-[1440px] px-5 pt-10 pb-16 sm:px-8 lg:px-12"
+          className="mx-auto max-w-[1440px] px-5 pt-8 pb-14 sm:px-8 lg:px-12"
         >
 
           <div
             className="
-              mb-4
+              mb-3
               flex
               items-end
               justify-between
-              gap-4
+              gap-3
             "
           >
 
@@ -484,7 +482,7 @@ export default function Home() {
 
               <h2
                 className="
-                  mt-2
+                  mt-1
                   text-3xl
                   font-semibold
                   sm:text-4xl
@@ -493,7 +491,7 @@ export default function Home() {
                 Now showing
               </h2>
 
-              <p className="mt-2 text-sm text-white/40">
+              <p className="mt-1 text-sm text-white/40">
                 Big stories. Better seats. One place.
               </p>
             </div>
@@ -526,6 +524,7 @@ export default function Home() {
                 gap-4
                 sm:grid-cols-3
                 lg:grid-cols-5
+                sm:gap-3
               "
             >
               {nowShowing.map((movie, index) => (
@@ -537,7 +536,9 @@ export default function Home() {
               ))}
             </div>
           ) : (
-            <Empty text="No movies are available right now." />
+            <div className="text-white/40 py-8 text-center">
+              No movies are available right now.
+            </div>
           )}
 
         </section>
@@ -547,16 +548,16 @@ export default function Home() {
         ========================================================= */}
 
         <section
-          className="mx-auto max-w-[1440px] px-5 pt-10 pb-20 sm:px-8 lg:px-12"
+          className="mx-auto max-w-[1440px] px-5 pt-8 pb-20 sm:px-8 lg:px-12"
         >
 
           <div
             className="
-              mb-4
+              mb-3
               flex
               items-end
               justify-between
-              gap-4
+              gap-3
             "
           >
 
@@ -576,7 +577,7 @@ export default function Home() {
 
               <h2
                 className="
-                  mt-2
+                  mt-1
                   text-3xl
                   font-semibold
                   sm:text-4xl
@@ -585,7 +586,7 @@ export default function Home() {
                 Coming soon
               </h2>
 
-              <p className="mt-2 text-sm text-white/40">
+              <p className="mt-1 text-sm text-white/40">
                 Movies releasing soon.
               </p>
             </div>
@@ -616,6 +617,7 @@ export default function Home() {
                 gap-4
                 sm:grid-cols-3
                 lg:grid-cols-5
+                sm:gap-3
               "
             >
               {comingSoon.map((movie, index) => (
@@ -627,7 +629,9 @@ export default function Home() {
               ))}
             </div>
           ) : (
-            <Empty text="No upcoming movies at this time." />
+            <div className="text-white/40 py-8 text-center">
+              No upcoming movies at this time.
+            </div>
           )}
 
         </section>
@@ -648,7 +652,7 @@ export default function Home() {
           {recommendationData?.personalized &&
             recommendationData?.preferences && (
             <div
-              className="mx-auto max-w-[1440px] px-5 pt-4 sm:px-8 lg:px-12"
+              className="mx-auto max-w-[1440px] px-5 pt-3 sm:px-8 lg:px-12"
             >
               <RecommendationPreferences
                 preferences={recommendationData.preferences}
@@ -677,7 +681,7 @@ export default function Home() {
       ========================================================= */}
 
       <section
-        className="mx-auto max-w-[1440px] px-5 pb-20 sm:px-8 lg:px-12"
+        className="mx-auto max-w-[1440px] px-5 pb-16 sm:px-8 lg:px-12"
       >
 
         <div
@@ -691,18 +695,18 @@ export default function Home() {
             from-cyan-400/10
             via-white/[.03]
             to-blue-500/10
-            p-7
-            sm:p-10
+            p-5
+            sm:p-8
           "
         >
 
           <div
             className="
               absolute
-              -right-20
-              -top-20
-              h-64
-              w-64
+              -right-10
+              -top-10
+              h-48
+              w-48
               rounded-full
               bg-cyan-300/10
               blur-3xl
@@ -716,7 +720,7 @@ export default function Home() {
               flex-col
               items-start
               justify-between
-              gap-7
+              gap-5
               md:flex-row
               md:items-center
             "
@@ -738,7 +742,7 @@ export default function Home() {
 
               <h2
                 className="
-                  mt-2
+                  mt-1
                   text-2xl
                   font-semibold
                   sm:text-3xl
@@ -749,7 +753,7 @@ export default function Home() {
 
               <p
                 className="
-                  mt-2
+                  mt-1
                   flex
                   items-center
                   gap-2
@@ -770,8 +774,8 @@ export default function Home() {
                 border
                 border-white/15
                 bg-white/[.06]
-                px-6
-                py-3
+                px-5
+                py-2.5
                 text-sm
                 font-medium
                 transition

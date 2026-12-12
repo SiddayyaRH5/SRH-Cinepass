@@ -81,28 +81,13 @@ export default function Login() {
 
   return (
     <AuthExperience slides={SLIDES}>
-      <div className="mb-8">
-        <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-          SRH CinePass
-        </div>
-
-        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-          Welcome Back
-        </h2>
-
-        <p className="mt-4 max-w-[420px] text-sm leading-6 text-white/50">
-          Sign in to your CinePass account and pick up where the story left off.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label
             htmlFor="login-email"
             className="mb-2.5 flex items-center gap-2 text-xs font-medium text-white/55"
           >
-            <Mail size={15} className="text-cyan-300" />
-            Email address
+            <Mail size={15} className="text-cyan-300" /> Email address
           </label>
 
           <div className="relative">
@@ -124,8 +109,7 @@ export default function Login() {
               htmlFor="login-password"
               className="flex items-center gap-2 text-xs font-medium text-white/55"
             >
-              <Lock size={15} className="text-cyan-300" />
-              Password
+              <Lock size={15} className="text-cyan-300" /> Password
             </label>
 
             <Link
@@ -200,14 +184,16 @@ export default function Login() {
             className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
             disabled
             aria-label="Continue with Apple - not yet configured"
-            title="Continue with Apple - not yet configured"
+            title="Continue with Apple - not once configured"
           >
             Continue with Apple
           </button>
         </div>
 
         <div className="mt-4">
-          <span className="text-sm text-white/40">Don&apos;t have an account?</span>
+          <span className="text-sm text-white/40">
+            Don&apos;t have an account?
+          </span>
           <Link
             to="/signup"
             className="ml-1 text-sm font-medium text-cyan-300 transition hover:text-cyan-200"
