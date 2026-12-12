@@ -161,7 +161,7 @@ export default function MyBookings() {
         {bookings.length ? (
           <>
             <div className="relative mx-auto max-w-[980px] select-none overflow-x-clip px-1 pb-2" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
-              <div className="relative mx-auto max-w-[860px]">
+              <div className="relative mx-auto max-w-[860px] md:max-w-[980px] lg:max-w-[1100px]">
                 {bookings.map((booking, index) => {
                   const offset = index - activeIndex;
                   if (Math.abs(offset) > 2) return null;
@@ -173,7 +173,7 @@ export default function MyBookings() {
                   return (
                     <div
                       key={booking.id}
-                      className={`${isActive ? "relative" : "absolute top-0"} left-1/2 w-[min(80vw,332px)] origin-top transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none min-[390px]:w-[min(78vw,348px)] sm:w-[min(74vw,430px)]`}
+                      className={`${isActive ? "relative" : "absolute top-0"} left-1/2 w-[min(80vw,332px)] origin-top transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none min-[390px]:w-[min(78vw,348px)] sm:w-[min(74vw,430px)] md:w-[min(84vw,760px)] lg:w-[min(80vw,860px)]`}
                       style={{ transform: `translateX(calc(-50% + ${translateX}%)) scale(${scale})`, opacity, zIndex: z }}
                       onClick={() => { if (!isActive && !dragRef.current.moved) goTo(index); }}
                     >
@@ -233,7 +233,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
       }`}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >
-      <div className="grid md:grid-cols-[180px_1fr]">
+      <div className="grid md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
         <button
           type="button"
           onClick={(e) => { if (!active) { e.preventDefault(); e.stopPropagation(); onSelect?.(); return; } openTicket(); }}
@@ -261,7 +261,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
           </div>
         </button>
 
-        <div className="relative p-3.5 sm:p-6">
+        <div className="relative min-w-0 p-3.5 sm:p-6 md:p-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
