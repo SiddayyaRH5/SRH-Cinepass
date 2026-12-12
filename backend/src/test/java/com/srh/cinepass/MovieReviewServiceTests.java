@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -996,6 +997,117 @@ class MovieReviewServiceTests extends TicketTestSupport {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         assertThat(reviewRepository.findById(created.id())).isPresent();
+    }
+
+    @Test
+    void anonymousVisitorsReadEmptySummaryAndReviewPageWithoutAuthorizationError() throws Exception {
+        Movie movie = createMovie("Empty Public Reviews Movie");
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/summary", movie.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewCount").value(0));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.reviews").isEmpty());
+    }
+
+    @Test
+    void publicReviewPaginationClampsInvalidPageAndSize() throws Exception {
+        User admin = createUser("Page Admin", "ADMIN");
+        Movie movie = createMovie("Pagination Movie");
+        createAndPublish(movie, createUser("Page Author", "USER"), 4, null, admin);
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .param("page", "-3")
+                        .param("size", "100000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(50))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void rejectedReviewNeverAppearsPubliclyButItsAuthorStillSeesIt() throws Exception {
+        User author = createUser("Rejected Public Author", "USER");
+        User stranger = createUser("Rejected Public Stranger", "USER");
+        User admin = createUser("Rejected Public Admin", "ADMIN");
+        Movie movie = createMovie("Rejected Public Movie");
+        ReviewView created = reviewService.create(movie.getId(),
+                new ReviewRequest(2, null, null, null, null, null, "Rejected text.", false, null, false),
+                author);
+        reviewService.moderate(created.id(), new ModerationRequest("REJECTED", "No."), admin);
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}", movie.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/mine", movie.getId())
+                        .header("Authorization", bearer(author)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/reviews/movies/{movieId}/mine", movie.getId())
+                        .header("Authorization", bearer(stranger)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void unauthenticatedReviewSubmissionIsRejected() throws Exception {
+        Movie movie = createMovie("Unauthenticated Submit Movie");
+
+        mockMvc.perform(MockMvcRequestBuilders.post(
+                        "/api/reviews/movies/{movieId}", movie.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"overallRating\":5,\"spoiler\":false}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication required"));
+    }
+
+    @Test
+    void ownedButIneligibleBookingCannotBeReviewedOnCreate() {
+        testClock.set(NOW);
+        User customer = createUser("Ineligible Create Customer", "USER");
+        Movie movie = createMovie("Ineligible Create Movie");
+        Show futureShow = createShow(movie, NOW.plusMinutes(90));
+        Booking booking = createConfirmedBooking(customer, futureShow);
+
+        assertThatThrownBy(() -> reviewService.create(
+                movie.getId(),
+                new ReviewRequest(5, null, null, null, null, null, "Too early.", false, booking.getId(), false),
+                customer))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(error -> ((ResponseStatusException) error).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void corsPreflightAllowsTheProductionOriginAndRejectsUntrustedOrigins() throws Exception {
+        Movie movie = createMovie("CORS Movie");
+
+        mockMvc.perform(MockMvcRequestBuilders.options(
+                        "/api/reviews/movies/{movieId}/summary", movie.getId())
+                        .header("Origin", "https://srh-cinepass.vercel.app")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk())
+                .andExpect(MockMvcResultMatchers.header()
+                        .string("Access-Control-Allow-Origin", "https://srh-cinepass.vercel.app"));
+
+        mockMvc.perform(MockMvcRequestBuilders.options(
+                        "/api/reviews/movies/{movieId}/summary", movie.getId())
+                        .header("Origin", "https://untrusted.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(MockMvcResultMatchers.header()
+                        .doesNotExist("Access-Control-Allow-Origin"));
     }
 
     private ReviewView createAndPublish(

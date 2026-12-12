@@ -63,6 +63,9 @@ function reviewErrorMessage(error, fallback, publicRequest = false) {
   if (error?.status === 404) {
     return "This movie or review could not be found.";
   }
+  if (error?.status === 409) {
+    return error.message || "This review already exists or conflicts with its current state.";
+  }
   if (error?.status === 429) {
     return error.message || "Too many review actions. Please try again shortly.";
   }
@@ -567,7 +570,7 @@ export default function MovieReviews({ movieId }) {
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                disabled={submitMutation.isPending || mineQuery.isLoading || mineQuery.isError}
+                disabled={submitMutation.isPending || mineQuery.isLoading}
                 className="cr-btn cr-btn--primary"
               >
                 {submitMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}

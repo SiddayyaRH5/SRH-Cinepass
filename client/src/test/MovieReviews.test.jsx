@@ -426,6 +426,19 @@ describe("movie audience reviews", () => {
     expect(screen.queryByText("0.0")).not.toBeInTheDocument();
   });
 
+  it("keeps the review form usable after a transient my-review failure", async () => {
+    getMyMovieReview.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    renderReviews();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled()
+    );
+    expect(
+      await screen.findByText(/Could not reach the review service/i)
+    ).toBeInTheDocument();
+  });
+
   it("retries a recoverable reviews failure", async () => {
     const user = userEvent.setup();
     getMovieReviews
