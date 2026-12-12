@@ -5,7 +5,7 @@ import { getRecommendationHome } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "./MovieCard";
 
-const MAX_SHOWCASE_MOVIES = 6;
+const MAX_SHOWCASE_MOVIES = 3;
 
 /**
  * Reusable trending movie showcase for authentication pages.
@@ -32,12 +32,12 @@ export default function AuthMovieShowcase() {
   if (recommendationsLoading) {
     return (
       <div
-        className="cAuthSkeleton grid grid-cols-3 gap-3 py-8"
+        className="cAuthSkeleton grid grid-cols-2 gap-3 py-8 sm:grid-cols-3"
       >
         {Array(MAX_SHOWCASE_MOVIES).fill(null).map((_, skeletonIndex) => (
           <div
             key={skeletonIndex}
-            className="cAuthSkeletonItem rounded-lg border border-white/10 bg-white/[.03] h-[220px] w-full animate-pulse"
+            className="cAuthSkeletonItem aspect-[2/3] w-full animate-pulse rounded-lg border border-white/10 bg-white/[.03]"
           />
         ))}
       </div>
@@ -52,7 +52,7 @@ export default function AuthMovieShowcase() {
 
   return (
     <div
-      className="cine-auth-showcase-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 py-4"
+      className="cine-auth-showcase-grid grid grid-cols-2 gap-3 py-4 sm:grid-cols-3"
     >
       {moviesToShow.map((movie) => (
         <MovieCard

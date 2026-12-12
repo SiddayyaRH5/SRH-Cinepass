@@ -934,6 +934,59 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 ============================================================ */
 .cine-auth-panel { background-image: radial-gradient(circle at 18% 12%, rgba(34,211,238,.10), transparent 38%); }
 
+/* Auth page backdrop. Kept in CSS (not an inline style) so light mode can
+   swap the dark cinema tint for a pale one without touching the artwork. */
+.cine-auth-backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(3,5,7,.96) 0%, rgba(3,5,7,.86) 38%, rgba(3,5,7,.55) 65%, rgba(3,5,7,.82) 100%),
+    url('/images/cinema-bg.jpg');
+  background-size: cover;
+  background-position: center;
+}
+:root[data-theme="light"] .cine-auth-backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(244,248,251,.97) 0%, rgba(244,248,251,.92) 38%, rgba(244,248,251,.72) 65%, rgba(244,248,251,.92) 100%),
+    url('/images/cinema-bg.jpg');
+}
+:root[data-theme="light"] .cine-auth-panel {
+  background-color: rgba(255, 255, 255, .78);
+  border-color: var(--border);
+}
+:root[data-theme="light"] .cine-auth-form-card {
+  background-color: rgba(255, 255, 255, .94);
+  border-color: var(--border);
+  box-shadow:
+    0 30px 100px rgba(15, 23, 42, .14),
+    0 0 40px rgba(8, 145, 178, .06);
+}
+:root[data-theme="light"] .cine-auth-form-card:hover {
+  border-color: rgba(8, 145, 178, .3);
+  box-shadow:
+    0 30px 100px rgba(15, 23, 42, .16),
+    0 0 55px rgba(8, 145, 178, .1);
+}
+/* Compact auth showcase: a 14px title still reads well in 91–140px cards
+   and prevents long titles from being clipped at the 1024px breakpoint. */
+.cine-auth-showcase-grid .cine-card h3 {
+  font-size: .875rem;
+  line-height: 1.2;
+}
+
+/* Phones show two posters in a single row; the third returns at sm. */
+@media (max-width: 639px) {
+  .cine-auth-showcase-grid > :nth-child(n + 3) { display: none; }
+}
+:root[data-theme="light"] .cine-auth-grid3d { opacity: .32; }
+:root[data-theme="light"] .social-auth-button:not(.google):not(.apple) {
+  background: #ffffff;
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+:root[data-theme="light"] .social-auth-button:not(.google):not(.apple):hover:not(:disabled) {
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+}
+
 /* Shared sizing: both columns stretch to the same row height. min-height
    only sets a floor, so a taller Signup form expands the row naturally. */
 .cine-auth-shell {
@@ -948,7 +1001,7 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 @media (min-width: 1024px) {
   .cine-auth-column {
     min-height: var(--cine-auth-min-height);
-    align-self: stretch;
+    align-self: start;
     min-width: 0;
   }
   .cine-auth-form-card {

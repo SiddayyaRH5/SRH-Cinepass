@@ -3,13 +3,12 @@ import React from "react";
 import AuthBrandPanel from "./AuthBrandPanel";
 
 /**
- * Shared two-column authentication composition. Both columns use the same
- * sizing token and stretch together, so Login and Signup stay aligned while
- * taller forms simply expand the shared row instead of being clipped.
+ * Shared two-column authentication composition. The grid owns exactly two
+ * regions — brand panel and form card — so no empty middle column can appear.
  */
 export default function AuthExperience({ slides, children }) {
   return (
-    <main className="cine-auth-layout relative z-10 mx-auto grid w-full min-w-0 max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 pb-8 pt-5 sm:px-6 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:items-stretch lg:gap-10 lg:px-8 lg:py-8 xl:gap-16 xl:px-10">
+    <main className="cine-auth-layout relative z-10 mx-auto grid w-full min-w-0 max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 pb-8 pt-5 sm:px-6 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:items-start lg:gap-8 lg:px-8 lg:py-8 xl:gap-10 xl:px-10">
       <AuthBrandPanel slides={slides} />
 
       <section
@@ -21,7 +20,7 @@ export default function AuthExperience({ slides, children }) {
           className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/40 to-transparent"
           aria-hidden="true"
         />
-        <div className="relative z-10">{children}</div>
+        <div className="relative z-10 mx-auto w-full max-w-[480px]">{children}</div>
       </section>
     </main>
   );

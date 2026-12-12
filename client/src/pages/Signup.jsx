@@ -287,9 +287,9 @@ export default function Signup() {
       </div>
 
       <h2
-        className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl"
+        className="mb-5 text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl"
       >
-        {step === "verify" ? "Create your account" : "Create your account"}
+        Create your account
       </h2>
 
       {error && (
@@ -532,27 +532,15 @@ export default function Signup() {
         </button>
       </div>
 
-      {step === "verify" ? (
-        <p className="mt-7 text-center text-sm text-white/45">
-          Already have an account?
-          <Link
-            to="/login"
-            className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-          >
-            Sign in
-          </Link>
-        </p>
-      ) : (
-        <p className="mt-7 text-center text-sm text-white/45">
-          Already have an account?
-          <Link
-            to="/signup"
-            className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-          >
-            Signup
-          </Link>
-        </p>
-      )}
+      <p className="mt-7 text-center text-sm text-white/45">
+        Already have an account?
+        <Link
+          to="/login"
+          className="ml-1 text-cyan-300 transition hover:text-cyan-200"
+        >
+          Sign in
+        </Link>
+      </p>
     </AuthExperience>
   );
 }

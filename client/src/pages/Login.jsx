@@ -11,9 +11,9 @@ import { useAuth } from "../context/AuthContext";
 import AuthExperience from "../components/AuthExperience";
 
 const SLIDES = [
-  "Welcome back to CinePass.",
-  "Continue your movie journey.",
-  "Your next favourite movie awaits.",
+  "Your movie journey starts here.",
+  "Discover theatres and exciting shows.",
+  "Book seats and collect rewards.",
 ];
 
 export default function Login() {
@@ -81,6 +81,20 @@ export default function Login() {
 
   return (
     <AuthExperience slides={SLIDES}>
+      <div className="mb-7">
+        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
+          Member access
+        </p>
+
+        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
+          Welcome back
+        </h2>
+
+        <p className="mt-2 max-w-sm text-sm leading-6 text-white/50">
+          Sign in to continue your movie journey.
+        </p>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label

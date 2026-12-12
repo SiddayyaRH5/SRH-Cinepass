@@ -22,14 +22,7 @@ export default function AuthLayout({ children, mode = "login" }) {
 
   return (
     <div className="cine-auth-shell relative flex flex-col overflow-hidden bg-[#030507] text-white">
-      <div
-        className="absolute inset-0 bg-cover bg-center"
-        style={{
-          backgroundImage:
-            "linear-gradient(90deg, rgba(3,5,7,0.96) 0%, rgba(3,5,7,0.86) 38%, rgba(3,5,7,0.55) 65%, rgba(3,5,7,0.82) 100%), url('/images/cinema-bg.jpg')",
-        }}
-        aria-hidden="true"
-      />
+      <div className="cine-auth-backdrop absolute inset-0" aria-hidden="true" />
       <div
         className="absolute inset-0 bg-[radial-gradient(circle_at_70%_45%,rgba(34,211,238,0.08),transparent_32%)]"
         aria-hidden="true"
