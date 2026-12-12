@@ -1,5 +1,5 @@
 import React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -52,33 +52,7 @@ import {
   getYouTubeThumbnail,
   getYouTubeWatchUrl,
 } from "../lib/movieMedia";
-
-// Compute the seven-day date window (IST, UTC+05:30) once so the hook
-// body stays clean and linters don't flag unused setState setters.
-function computeSevenDayDates() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const istNow = new Date(
-    now.getTime() + offset * 60000 + 5 * 60 * 60 * 1000 + 30 * 60 * 1000
-  );
-  istNow.setHours(0, 0, 0, 0);
-  const dates = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(istNow);
-    d.setDate(istNow.getDate() + i);
-    d.setHours(0, 0, 0, 0);
-    const iso = d.toISOString().split("T")[0]; // YYYY-MM-DD
-    dates.push({
-      dateStr: iso,
-      dayLabel: d.toLocaleDateString("en-IN", { weekday: "long" }),
-      dayNumber: d.toLocaleDateString("en-IN", { day: "numeric" }),
-      month: d.toLocaleDateString("en-IN", { month: "short" }),
-      isToday: iso === new Date().toISOString().split("T")[0],
-      isPast: new Date(iso + "T00:00:00.000+05:30") < new Date().setHours(0, 0, 0, 0),
-    });
-  }
-  return dates;
-}
+import { computeSevenDayDates } from "../lib/istCalendar";
 
 // ---------------------------------------------------------------------------
 // Small presentational helpers. Kept local so the booking panel stays readable
@@ -529,53 +503,113 @@ export default function MovieDetails() {
     };
   }, [id, selectedCityId, refetchMovie, archived]);
 
+  // A theatre change invalidates the previously selected date.
   React.useEffect(() => {
+    setSelectedDate(null);
+  }, [selectedTheatreId]);
 
-    if (archived || !selectedTheatreId) {
-      setSelectedDate(null);
-      return undefined;
-    }
+  /*
+   * Availability for the rolling seven-day window comes from real showtime
+   * data. The backend already excludes expired, cancelled and unapproved
+   * shows, and returns only days inside the booking window, so a day is
+   * offered only when its query returns at least one showtime. One query per
+   * day also feeds the showtime list, so the availability count and the
+   * displayed cards can never disagree.
+   */
+  const showtimeQueries = useQueries({
+    queries: sevenDayDates.map((day) => ({
+      queryKey: ["movie-showtimes", id, selectedTheatreId, day.dateStr],
+      queryFn: () => getMovieShowTimes(id, selectedTheatreId, day.dateStr),
+      enabled: !archived && Boolean(selectedTheatreId) && !day.isPast,
+      staleTime: 30_000,
+    })),
+  });
 
-    // Seven-day calendar is generated client-side; no backend date fetch needed.
-    // Showtimes are fetched per-selected-date via getMovieShowTimes.
+  const dateAvailability = sevenDayDates.map((day, index) => {
+    const query = showtimeQueries[index];
+    const list = Array.isArray(query?.data) ? query.data : [];
+    const bookable = list.filter((show) => Number(show.availableSeats || 0) > 0);
 
-    return undefined;
-  }, [id, selectedTheatreId, archived]);
-
-  // Showtimes for the selected date.
-  React.useEffect(() => {
-    let active = true;
-
-    if (archived || !selectedTheatreId || !selectedDate) {
-      setShowtimes([]);
-      setShowtimesError("");
-      setShowtimesLoading(false);
-      return undefined;
-    }
-
-    setShowtimesLoading(true);
-    setShowtimesError("");
-
-    getMovieShowTimes(id, selectedTheatreId, selectedDate)
-      .then((data) => {
-        if (active) {
-          setShowtimes(Array.isArray(data) ? data : []);
-        }
-      })
-      .catch((error) => {
-        if (!active) return;
-
-        setShowtimes([]);
-        setShowtimesError(error.message || "Unable to load showtimes.");
-      })
-      .finally(() => {
-        if (active) setShowtimesLoading(false);
-      });
-
-    return () => {
-      active = false;
+    return {
+      ...day,
+      isLoading: Boolean(query?.isLoading),
+      isError: Boolean(query?.isError),
+      showtimes: list,
+      bookableCount: bookable.length,
     };
-  }, [id, selectedTheatreId, selectedDate, refetchMovie, archived]);
+  });
+
+  const selectableDates = dateAvailability.filter(
+    (day) => !day.isPast && day.showtimes.length > 0
+  );
+  const preferredDate =
+    selectableDates.find((day) => day.bookableCount > 0) || selectableDates[0];
+  const availabilityKey = selectableDates.map((day) => day.dateStr).join("|");
+  const availabilityLoading =
+    Boolean(selectedTheatreId) && dateAvailability.some((day) => day.isLoading);
+
+  // Keep a still-valid date; otherwise fall back to the earliest available one.
+  React.useEffect(() => {
+    if (archived || !selectedTheatreId || availabilityLoading) return;
+
+    if (selectedDate && availabilityKey.split("|").includes(selectedDate)) {
+      return;
+    }
+
+    setSelectedDate(preferredDate?.dateStr ?? null);
+  }, [
+    archived,
+    selectedTheatreId,
+    availabilityLoading,
+    availabilityKey,
+    selectedDate,
+    preferredDate?.dateStr,
+  ]);
+
+  // The selected date's cards come from the same query that decided availability.
+  const selectedIndex = sevenDayDates.findIndex(
+    (day) => day.dateStr === selectedDate
+  );
+  const selectedQuery =
+    selectedIndex >= 0 ? showtimeQueries[selectedIndex] : null;
+  const selectedDay =
+    selectedIndex >= 0 ? dateAvailability[selectedIndex] : null;
+
+  React.useEffect(() => {
+    setShowtimes(
+      selectedDate && Array.isArray(selectedQuery?.data)
+        ? selectedQuery.data
+        : []
+    );
+    setShowtimesLoading(Boolean(selectedDate && selectedQuery?.isLoading));
+    setShowtimesError(
+      selectedDate && selectedQuery?.isError
+        ? selectedQuery.error?.message || "Unable to load showtimes."
+        : ""
+    );
+  }, [
+    selectedDate,
+    selectedQuery?.data,
+    selectedQuery?.isLoading,
+    selectedQuery?.isError,
+    selectedQuery?.error,
+  ]);
+
+  const retryShowtimes = () => {
+    showtimeQueries.forEach((query) => {
+      if (query.isError) query.refetch();
+    });
+  };
+
+  // Refresh re-reads the movie, recomputes the rolling IST window and
+  // re-checks availability, reconciling dates that appeared or disappeared.
+  const refreshBookingData = () => {
+    _setSevenDayDates(computeSevenDayDates());
+    showtimeQueries.forEach((query) => {
+      if (query.enabled !== false) query.refetch();
+    });
+    refetchMovie();
+  };
 
   const cast = React.useMemo(() => parseCast(movie), [movie]);
   const trailerKey = getTrailerKey(movie);
@@ -1102,7 +1136,7 @@ export default function MovieDetails() {
 
             <button
               type="button"
-              onClick={retry}
+              onClick={refreshBookingData}
               className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
             >
               <RefreshCw size={13} />
@@ -1134,7 +1168,12 @@ export default function MovieDetails() {
                     <SelectChip
                       key={city.id}
                       active={String(selectedCityId) === String(city.id)}
-                      onClick={() => setSelectedCityId(city.id)}
+                      onClick={() => {
+                        setSelectedCityId(city.id);
+                        // A new city invalidates the previous theatre and date.
+                        setSelectedTheatreId(null);
+                        setSelectedDate(null);
+                      }}
                     >
                       {city.city}
                     </SelectChip>
@@ -1218,36 +1257,38 @@ export default function MovieDetails() {
                 />
 
                 {/* Seven-day horizontal selector */}
+                {availabilityLoading ? (
+                  <InlineLoading label="Checking the next seven days..." />
+                ) : selectableDates.length === 0 ? (
+                  <EmptyState>
+                    No showtimes are available for the next seven days at this
+                    theatre. Try another theatre or city.
+                  </EmptyState>
+                ) : (
                 <div
                   className="flex gap-2 overflow-x-auto py-1 sm:gap-2.5 [scrollbar-width:thin]"
                   role="region"
                   aria-label="Seven day date selector"
                 >
-                  {sevenDayDates.map((d) => (
+                  {selectableDates.map((d) => (
                     <button
                       type="button"
                       key={d.dateStr}
-                      disabled={d.isPast}
                       aria-pressed={selectedDate === d.dateStr}
-                      aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""}${d.isPast ? " (past)" : ""}`}
+                      aria-label={`${d.dayLabel} ${d.dayNumber} ${d.month}${d.isToday ? " (today)" : ""} - ${d.bookableCount} bookable showtime${d.bookableCount !== 1 ? "s" : ""}`}
                       className={`
                         flex h-[104px] w-[92px] min-w-[92px] flex-shrink-0 flex-col items-center justify-center
                         rounded-2xl border px-2 py-2.5 text-center
                         transition-[transform,border-color,box-shadow,background-color] duration-200 ease-out
                         motion-reduce:transition-none motion-reduce:hover:transform-none
                         focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-0
-                        ${d.isPast
-                          ? "cursor-not-allowed border-[var(--border)] bg-[var(--surface-soft)] opacity-50"
-                          : selectedDate === d.dateStr
+                        ${selectedDate === d.dateStr
                             ? "border-[var(--brand)] bg-[var(--brand-subtle)] text-[var(--text-primary)] shadow-[0_10px_24px_-18px_rgba(8,185,245,0.55)]"
                             : d.isToday
                               ? "border-[rgba(8,185,245,0.7)] bg-[var(--surface)] shadow-[0_0_0_1px_rgba(8,185,245,0.22)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"
                               : "border-[var(--border)] bg-[var(--surface)] hover:-translate-y-[2px] hover:border-[#08b9f5] hover:bg-[var(--brand-subtle)] hover:shadow-[0_10px_24px_-18px_rgba(8,185,245,0.45)]"}
                       `}
-                      onClick={() => {
-                        if (d.isPast) return;
-                        setSelectedDate(d.dateStr);
-                      }}
+                      onClick={() => setSelectedDate(d.dateStr)}
                     >
                       <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
                         {d.dayLabel.slice(0, 3)}
@@ -1265,28 +1306,22 @@ export default function MovieDetails() {
                           Today
                         </span>
                       ) : <span className="mt-1 h-[13px]" aria-hidden="true" />}
+                      <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        {d.bookableCount > 0
+                          ? `${d.bookableCount} show${d.bookableCount !== 1 ? "s" : ""}`
+                          : "Sold out"}
+                      </span>
                     </button>
                   ))}
                 </div>
+                )}
 
                 {/* Availability indicator below the selector */}
-                {selectedDate ? (
+                {selectedDate && selectedDay ? (
                   <div className="text-xs text-[var(--text-muted)]">
-                    {sevenDayDates.find(
-                      (sd) => sd.dateStr === selectedDate
-                    ) ? (
-                      // Show availability count for selected date
-                      (() => {
-                        const showtimesForDate = showtimes.filter(
-                          (s) => s.showDate === selectedDate
-                        );
-                        return `${showtimesForDate.length} showtime${
-                          showtimesForDate.length !== 1 ? "s" : ""
-                        } available`;
-                      })()
-                    ) : (
-                      "Select a date"
-                    )}
+                    {selectedDay.bookableCount > 0
+                      ? `${selectedDay.bookableCount} bookable showtime${selectedDay.bookableCount !== 1 ? "s" : ""} on this date`
+                      : "All showtimes on this date are sold out. Pick another date."}
                   </div>
                 ) : null}
               </div>
@@ -1304,7 +1339,7 @@ export default function MovieDetails() {
                 {showtimesLoading ? (
                   <InlineLoading label="Finding showtimes..." />
                 ) : showtimesError ? (
-                  <ErrorState message={showtimesError} onRetry={retry} />
+                  <ErrorState message={showtimesError} onRetry={retryShowtimes} />
                 ) : showtimes.length === 0 ? (
                   <EmptyState>
                     No bookable showtimes are left for this date. Pick another
@@ -1511,6 +1546,32 @@ export default function MovieDetails() {
             showEmpty
             emptyText="No recommendations available right now."
           />
+        </div>
+      )}
+
+      {!archived && (
+        <div className="fixed inset-x-0 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-[85] px-4 md:hidden">
+          <div className="mx-auto max-w-[1100px] rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--elevated)_94%,transparent)] p-3 shadow-[0_18px_40px_-24px_rgba(0,0,0,0.75)] backdrop-blur-xl">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--brand-text)]">Book tickets</p>
+                <p className="mt-0.5 truncate text-sm text-[var(--text-primary)]">
+                  {selectedDate ? formatDate(selectedDate) : "Select a date"}
+                  {selectedDate && !showtimesLoading
+                    ? " · " + showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length + " showtime" + (showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length === 1 ? "" : "s") + " available"
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => document.getElementById('showtimes')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                disabled={!selectedTheatreId || !selectedDate || (!showtimesLoading && showtimes.filter((s) => Number(s.availableSeats || 0) > 0).length === 0)}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--brand-strong)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {showtimesLoading ? "Loading..." : "Choose Showtime"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
