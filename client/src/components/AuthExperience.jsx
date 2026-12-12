@@ -13,7 +13,7 @@ export default function AuthExperience({ slides, children }) {
       <AuthBrandPanel slides={slides} />
 
       <section
-        data-testid="auth-form-card"
+        data-testid="auth-form"
         className="cine-auth-column cine-auth-form-card relative w-full min-w-0 rounded-[24px] border border-cyan-300/[.12] bg-[#0a0e13]/90 p-5 shadow-[0_30px_100px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:rounded-[28px] sm:p-8 lg:p-9 xl:p-10"
       >
         <div className="cine-auth-card-glow" aria-hidden="true" />

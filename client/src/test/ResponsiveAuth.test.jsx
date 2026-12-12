@@ -46,7 +46,7 @@ describe("responsive authentication layout", () => {
     expect(layout).toHaveClass("lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]");
     expect(layout).toHaveClass("min-w-0");
 
-    const card = screen.getByTestId("auth-form-card");
+    const card = screen.getByTestId("auth-form");
     expect(card).toHaveClass("min-w-0");
     expect(screen.getByTestId("auth-brand-panel")).toHaveClass("min-w-0");
   });

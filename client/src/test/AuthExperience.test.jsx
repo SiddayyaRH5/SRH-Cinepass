@@ -53,10 +53,10 @@ describe("premium authentication experience", () => {
     renderExperience();
 
     const panel = screen.getByTestId("auth-brand-panel");
-    const card = screen.getByTestId("auth-form-card");
+    const card = screen.getByTestId("auth-form");
     expect(panel).toHaveClass("cine-auth-column");
     expect(card).toHaveClass("cine-auth-column");
-    expect(screen.getByTestId("auth-form-card").parentElement).toHaveClass("cine-auth-layout");
+    expect(screen.getByTestId("auth-form").parentElement).toHaveClass("cine-auth-layout");
   });
 
   it("renders layered CSS-only cinematic decorations", () => {
@@ -101,7 +101,7 @@ describe("premium authentication experience", () => {
   it("keeps the form in its own premium card", () => {
     renderExperience();
 
-    const card = screen.getByTestId("auth-form-card");
+    const card = screen.getByTestId("auth-form");
     expect(card).toContainElement(screen.getByRole("form", { name: "test login form" }));
     expect(card).toHaveClass("backdrop-blur-xl");
   });
