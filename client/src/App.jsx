@@ -13,6 +13,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AiChatbot from "./components/AiChatbot";
 import AuthLayout from "./components/AuthLayout";
+import MobileBottomNav from "./components/MobileBottomNav";
 import { isAuthRoute } from "./lib/routeVisibility";
 
 const Home = React.lazy(() => import("./pages/Home"));
@@ -173,6 +174,15 @@ function Shell() {
 
   const auth = isAuthRoute(pathname);
 
+  const showMobileBottomNav =
+    !admin &&
+    !owner &&
+    !staff &&
+    !auth &&
+    !pathname.startsWith("/show/") &&
+    !pathname.startsWith("/ticket/") &&
+    !pathname.startsWith("/oauth2");
+
   return (
     <>
 
@@ -181,6 +191,7 @@ function Shell() {
       {!admin && !owner && !staff && !auth && <Navbar />}
 
 
+      <div className={showMobileBottomNav ? "pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}>
       <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
       <Routes>
 
@@ -520,7 +531,9 @@ function Shell() {
 
       </Routes>
       </Suspense>
+      </div>
 
+      {!admin && !owner && !staff && !auth && showMobileBottomNav && <MobileBottomNav />}
 
       {/* CUSTOMER FOOTER — auth pages render the compact AuthFooter instead */}
 

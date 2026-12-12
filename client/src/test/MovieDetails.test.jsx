@@ -1,6 +1,6 @@
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -47,12 +47,17 @@ const MOVIE = {
   language: "English",
 };
 
+let activeClient;
+
 function renderMovie() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+  activeClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, refetchOnWindowFocus: false },
+      mutations: { retry: false },
+    },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={activeClient}>
       <MemoryRouter initialEntries={["/movies/1"]}>
         <AuthProvider>
           <LocationProvider>
@@ -68,6 +73,12 @@ function renderMovie() {
 }
 
 describe("Movie details booking flow", () => {
+  afterEach(() => {
+    activeClient?.clear();
+    activeClient = undefined;
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
@@ -445,28 +456,30 @@ describe("Movie details booking flow", () => {
       })
     );
 
-    getMovieInteractionState
-      .mockResolvedValueOnce({
-        movieId: 1,
-        liked: false,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      })
-      .mockResolvedValue({
-        movieId: 1,
-        liked: true,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      });
-
-    recordMovieInteraction.mockResolvedValue({
+    const state = {
       movieId: 1,
-      liked: true,
+      liked: false,
       disliked: false,
       inWatchlist: false,
       viewCount: 2,
+    };
+
+    getMovieInteractionState.mockImplementation(async () => ({ ...state }));
+
+    recordMovieInteraction.mockImplementation(async (payload) => {
+      if (payload.type === "VIEW") {
+        state.viewCount = Math.max(state.viewCount, 2);
+      } else if (payload.type === "LIKE") {
+        state.liked = !!payload.active;
+        if (state.liked) state.disliked = false;
+      } else if (payload.type === "DISLIKE") {
+        state.disliked = !!payload.active;
+        if (state.disliked) state.liked = false;
+      } else if (payload.type === "WATCHLIST") {
+        state.inWatchlist = !!payload.active;
+      }
+
+      return { ...state };
     });
 
     const user = userEvent.setup();
