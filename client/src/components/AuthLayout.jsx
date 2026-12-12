@@ -14,35 +14,40 @@ const LINKS = [
 ];
 
 /**
- * Shared two-part authentication shell: one in-flow navigation bar,
- * the cinematic background, centred page content and a compact footer.
+ * Shared authentication shell: a compact in-flow navigation bar, the
+ * cinematic theatre backdrop, the centred two-column experience and the
+ * compact footer. The shell is theme-aware so both panels switch together.
  */
 export default function AuthLayout({ children, mode = "login" }) {
   const isSignup = mode === "signup";
 
   return (
-    <div className="cine-auth-shell relative flex flex-col overflow-hidden bg-[#030507] text-white">
+    <div className="cine-auth-shell relative flex flex-col overflow-hidden bg-[#050b18] text-white">
       <div className="cine-auth-backdrop absolute inset-0" aria-hidden="true" />
       <div
-        className="absolute inset-0 bg-[radial-gradient(circle_at_70%_45%,rgba(34,211,238,0.08),transparent_32%)]"
+        className="absolute inset-0 bg-[radial-gradient(circle_at_74%_18%,rgba(8,185,245,0.16),transparent_34%)]"
+        aria-hidden="true"
+      />
+      <div
+        className="absolute inset-x-0 bottom-0 h-2/3 bg-[radial-gradient(ellipse_at_50%_100%,rgba(37,99,235,0.12),transparent_62%)]"
         aria-hidden="true"
       />
 
       <header className="relative z-20 px-2 pt-2 sm:px-3">
         <nav
           data-testid="auth-navbar"
-          className="mx-auto flex h-16 max-w-[1560px] items-center justify-between gap-2 rounded-2xl border border-white/[.08] bg-[#080b0f]/90 px-3 shadow-2xl backdrop-blur-xl sm:h-[64px] sm:px-7"
+          className="cine-auth-nav mx-auto flex h-14 max-w-[1560px] items-center justify-between gap-2 rounded-2xl border border-white/[.08] bg-[#080b0f]/90 px-3 shadow-2xl backdrop-blur-xl sm:h-16 sm:px-6"
         >
           <Link to="/" className="group flex shrink-0 items-center gap-3">
             <BrandLogo variant="navbar" />
           </Link>
 
-          <div className="hidden items-center gap-8 lg:flex">
+          <div className="hidden items-center gap-7 lg:flex">
             {LINKS.map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}
-                className="inline-flex items-center gap-1.5 text-sm text-white/65 transition hover:text-white"
+                className="inline-flex items-center gap-1.5 text-sm text-white/65 transition hover:text-cyan-200"
               >
                 <Icon size={15} /> {label}
               </Link>
@@ -52,27 +57,12 @@ export default function AuthLayout({ children, mode = "login" }) {
           <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggle />
 
-            {isSignup ? (
-              <Link
-                to="/login"
-                className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2.5 text-xs font-medium text-white transition hover:bg-white/[.08] sm:px-4 sm:text-sm"
-              >
-                Sign in
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="hidden rounded-full border border-white/10 bg-white/[.04] px-3 py-2.5 text-xs font-medium text-white transition hover:bg-white/[.08] sm:block sm:px-4 sm:text-sm"
-              >
-                Login
-              </Link>
-            )}
             <Link
-              to="/signup"
-              className="shrink-0 rounded-full bg-cyan-400 px-3 py-2.5 text-xs font-semibold text-[#031015] transition hover:bg-cyan-300 sm:px-5 sm:text-sm"
+              to={isSignup ? "/login" : "/signup"}
               aria-current={isSignup ? "page" : undefined}
+              className="cine-auth-nav-cta inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 py-2.5 text-xs font-semibold transition sm:px-5 sm:text-sm"
             >
-              {isSignup ? "Sign Up" : "Create account"}
+              {isSignup ? "Sign In" : "Sign Up"}
             </Link>
           </div>
         </nav>

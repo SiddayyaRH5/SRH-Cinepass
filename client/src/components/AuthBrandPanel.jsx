@@ -3,9 +3,11 @@ import React from "react";
 import {
   Clapperboard,
   Gift,
+  Popcorn,
   QrCode,
   ShieldCheck,
   Sparkles,
+  Ticket,
 } from "lucide-react";
 
 import BrandLogo from "./BrandLogo";
@@ -13,22 +15,22 @@ import AuthMovieShowcase from "./AuthMovieShowcase";
 
 const FEATURES = [
   {
-    icon: "Clapperboard",
+    icon: Clapperboard,
     title: "Discover movies",
     detail: "Find shows and theatres near you",
   },
   {
-    icon: "ShieldCheck",
+    icon: ShieldCheck,
     title: "Secure booking",
     detail: "Book with confidence",
   },
   {
-    icon: "QrCode",
+    icon: QrCode,
     title: "Digital tickets",
     detail: "Your QR ticket, always with you",
   },
   {
-    icon: "Gift",
+    icon: Gift,
     title: "Rewards & offers",
     detail: "Earn points on every booking",
   },
@@ -42,6 +44,24 @@ const MARQUEE_ITEMS = [
   "EXCLUSIVE OFFERS",
   "REWARDS",
 ];
+
+const HERO_COPY = {
+  login: {
+    title: "Welcome Back!",
+    description:
+      "Login to book movies, manage your bookings and enjoy exclusive offers.",
+  },
+  signup: {
+    title: "Create Your Account",
+    description:
+      "Join SRH CinePass and start booking your favourite movies instantly.",
+  },
+  reset: {
+    title: "Reset Your Password",
+    description:
+      "Recover access to your CinePass account in a few secure steps.",
+  },
+};
 
 const PARTICLE_COUNT = 16;
 
@@ -62,24 +82,26 @@ function MarqueeGroup({ hidden = false }) {
 }
 
 /**
- * Animated cinematic branding column shared by Login and Signup.
+ * Cinematic branding column shared by Login and Signup.
  *
- * The layout is a compact, natural flow: logo, eyebrow, headline,
- * description, a dedicated movie showcase, then marquee, features and
- * tagline. No flex spacer or justify-between is used to fake height.
- * On mobile, the panels stack deliberately with a reorganized layout.
- *
- * Only the brand panel lives here. The two-column shell is AuthExperience,
- * which prevents the nested-grid regression that previously squeezed this
- * panel and inserted an empty form column beside it.
+ * Composition mirrors the reference: brand mark, cinematic eyebrow, a large
+ * promotional headline, a real featured-movie screen, and supporting feature
+ * cards. The two-column shell lives in AuthExperience, so this file contains
+ * exactly one panel and can never create a nested grid or empty middle column.
  */
-export default function AuthBrandPanel({ slides = [] }) {
+export default function AuthBrandPanel({ slides = [], variant = "login" }) {
+  const hero = HERO_COPY[variant] || HERO_COPY.login;
+
   return (
     <section
       data-testid="auth-brand-panel"
-      className="cine-auth-column cine-auth-panel relative isolate flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-cyan-300/10 bg-[#070c14]/60 px-5 py-7 sm:rounded-[28px] sm:px-9 sm:py-10 lg:px-9 lg:py-12 xl:px-10 xl:py-14"
+      className="cine-auth-column cine-auth-panel relative isolate flex min-w-0 flex-col overflow-hidden rounded-[28px] border border-cyan-300/10 bg-[#050b18]/80 px-5 py-6 sm:rounded-[32px] sm:px-7 sm:py-8 lg:px-9 lg:py-9 xl:px-11 xl:py-10"
     >
-      {/* Animated background environment — behind the content */}
+      {/* Cinema hall atmosphere, drawn from the project's own theatre art. */}
+      <div className="cine-auth-theatre" aria-hidden="true" />
+      <div className="cine-auth-spotlight cine-auth-spotlight--one" aria-hidden="true" />
+      <div className="cine-auth-spotlight cine-auth-spotlight--two" aria-hidden="true" />
+      <div className="cine-auth-seats" aria-hidden="true" />
       <div className="cine-auth-grid3d" aria-hidden="true" />
       <div className="cine-auth-scan" aria-hidden="true" />
       <div className="cine-auth-line cine-auth-line--1" aria-hidden="true" />
@@ -90,60 +112,71 @@ export default function AuthBrandPanel({ slides = [] }) {
       <div className="cine-auth-node cine-auth-node--1" aria-hidden="true" />
       <div className="cine-auth-node cine-auth-node--2" aria-hidden="true" />
       <div className="cine-auth-film cine-auth-film--top" aria-hidden="true" />
-      <div className="cine-auth-film cine-auth-film--middle" aria-hidden="true" />
       <div className="cine-auth-film cine-auth-film--bottom" aria-hidden="true" />
       <div className="cine-auth-streak" aria-hidden="true" />
 
-      <div className="cine-auth-particles" data-testid="auth-particles" aria-hidden="true">
+      <div
+        className="cine-auth-particles"
+        data-testid="auth-particles"
+        aria-hidden="true"
+      >
         {Array.from({ length: PARTICLE_COUNT }, (_, index) => (
           <i key={index} />
         ))}
       </div>
 
-      {/* Compact content flow */}
-      <div className="relative z-10 flex w-full min-w-0 max-w-[620px] flex-col gap-4 sm:gap-5">
-        <div className="min-w-0">
-          <div className="cine-auth-logo-stage mb-5 sm:mb-7">
-            <div className="cine-auth-logo-float">
-              <BrandLogo variant="auth" />
-            </div>
-          </div>
+      <div className="cine-auth-flairs" aria-hidden="true">
+        <span className="cine-auth-flair cine-auth-flair--popcorn">
+          <Popcorn size={18} />
+        </span>
+        <span className="cine-auth-flair cine-auth-flair--clap">
+          <Clapperboard size={17} />
+        </span>
+        <span className="cine-auth-flair cine-auth-flair--ticket">
+          <Ticket size={16} />
+        </span>
+      </div>
 
-          <div className="mb-3 flex items-center gap-3">
-            <span className="h-px w-9 bg-cyan-300/60" aria-hidden="true" />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-              Cinema without friction
-            </span>
-          </div>
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        <div className="cine-auth-brand-head cine-auth-enter">
+          <BrandLogo variant="auth" className="cine-auth-brand-logo" />
 
-          <div
-            data-testid="auth-promotional-slides"
-            className="cine-auth-slides min-h-[4.75rem] sm:min-h-[5.5rem] lg:min-h-[6.5rem]"
-          >
-            {slides.map((slide, index) => (
-              <h1
-                key={slide}
-                className="cine-auth-slide text-2xl font-semibold leading-[1.15] tracking-[-0.03em] sm:text-3xl lg:text-[2.6rem] xl:text-[2.75rem]"
-                style={{ "--i": index }}
-              >
-                {slide}
-              </h1>
-            ))}
+          <div className="cine-auth-brand-eyebrow">
+            <span className="cine-auth-brand-rule" aria-hidden="true" />
+            <span>Cinema without friction</span>
           </div>
-
-          <p className="mt-3 max-w-[540px] text-sm leading-6 text-white/65">
-            Discover movies, choose your theatre and reserve the perfect seats
-            with a seamless CinePass experience.
-          </p>
         </div>
 
-        {/* Real trending movie showcase — shared between Login & Signup */}
-        <AuthMovieShowcase />
+        <div className="cine-auth-hero-copy cine-auth-enter" style={{ "--enter-delay": "90ms" }}>
+          <h1 className="cine-auth-headline">{hero.title}</h1>
+          <p className="cine-auth-lede">{hero.description}</p>
+        </div>
 
-        <div className="min-w-0">
+        <div className="cine-auth-screen-stage cine-auth-enter" style={{ "--enter-delay": "160ms" }}>
+          <AuthMovieShowcase />
+        </div>
+
+        <div
+          data-testid="auth-promotional-slides"
+          className="cine-auth-slides cine-auth-slide-strip"
+          aria-live="polite"
+        >
+          {slides.map((slide, index) => (
+            <p
+              key={slide}
+              className="cine-auth-slide cine-auth-slide--tagline"
+              style={{ "--i": index }}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              <span>{slide}</span>
+            </p>
+          ))}
+        </div>
+
+        <div className="cine-auth-brand-footer cine-auth-enter" style={{ "--enter-delay": "230ms" }}>
           <div
             data-testid="auth-marquee"
-            className="cine-auth-marquee max-w-full border-y border-cyan-300/10 py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45 sm:py-3 sm:text-[11px] sm:tracking-[0.22em]"
+            className="cine-auth-marquee cine-auth-marquee--rail max-w-full border-y border-cyan-300/10 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45"
           >
             <div className="cine-auth-marquee__track">
               <MarqueeGroup />
@@ -153,33 +186,28 @@ export default function AuthBrandPanel({ slides = [] }) {
 
           <div
             data-testid="auth-features"
-            className="cine-auth-feature-grid mt-4 grid max-w-full grid-cols-2 gap-2 sm:mt-5 sm:gap-3"
+            className="cine-auth-feature-grid mt-3 grid max-w-full grid-cols-2 gap-2 sm:mt-4 sm:gap-2.5"
           >
             {FEATURES.map(({ icon: Icon, title, detail }, index) => (
               <div
                 key={title}
-                className="cine-auth-feature group flex min-w-0 items-center gap-2 rounded-2xl border border-white/[.08] bg-white/[.03] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3"
-                style={{ animationDelay: `${80 + index * 70}ms` }}
+                className="cine-auth-feature group flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/[.08] bg-white/[.03] px-2.5 py-2 sm:px-3 sm:py-2.5"
+                style={{ animationDelay: `${90 + index * 70}ms` }}
               >
-                <span className="cine-auth-feature__icon grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/[.07] text-cyan-300 sm:h-9 sm:w-9">
-                  <Icon size={16} className="sm:hidden" />
-                  <Icon size={17} className="hidden sm:block" />
+                <span className="cine-auth-feature__icon grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-cyan-300/20 bg-cyan-300/[.07] text-cyan-300 sm:h-8 sm:w-8">
+                  <Icon size={14} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[12px] font-medium leading-tight text-white/85 sm:text-sm">
+                  <span className="block text-[11px] font-medium leading-tight text-white/85 sm:text-xs">
                     {title}
                   </span>
-                  <span className="block text-[10px] leading-3 text-white/40 sm:text-[11px] sm:leading-4">
+                  <span className="hidden text-[10px] leading-3 text-white/40 sm:block">
                     {detail}
                   </span>
                 </span>
               </div>
             ))}
           </div>
-
-          <p className="mt-4 flex items-center gap-2 text-[11px] text-white/35 sm:mt-5">
-            <Sparkles size={13} className="text-cyan-300/70" /> A smoother way to go to the movies.
-          </p>
         </div>
       </div>
     </section>

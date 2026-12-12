@@ -3,6 +3,7 @@
 import { Link, useNavigate } from "react-router-dom";
 
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Building2,
@@ -18,19 +19,42 @@ import toast from "react-hot-toast";
 
 import { apiFetch } from "../lib/api";
 import AuthExperience from "../components/AuthExperience";
+import AuthSocialButtons from "../components/AuthSocialButtons";
 import OtpInput from "../components/OtpInput";
 import { createEmptyOtp, isCompleteOtp, otpCode } from "../lib/otp";
 import useResendCooldown from "../lib/useResendCooldown";
 import { useAuth } from "../context/AuthContext";
 
 const SLIDES = [
-  "Your movie journey starts here.",
-  "Discover theatres and exciting shows.",
-  "Join CinePass and enjoy movie rewards.",
+  "Join CinePass in seconds.",
+  "Discover theatres near you.",
+  "Earn rewards on every booking.",
 ];
 
 const DEFAULT_EXPIRY_SECONDS = 300;
 const RESEND_COOLDOWN_SECONDS = 60;
+
+function RoleOption({ icon: Icon, title, detail, selected, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`cine-auth-role ${selected ? "is-selected" : ""}`}
+    >
+      <span className="cine-auth-role__icon" aria-hidden="true">
+        <Icon size={16} />
+      </span>
+      <span className="min-w-0 text-left">
+        <span className="block text-xs font-semibold leading-tight sm:text-sm">
+          {title}
+        </span>
+        <span className="cine-auth-role__detail hidden sm:block">{detail}</span>
+      </span>
+    </button>
+  );
+}
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -65,10 +89,7 @@ export default function Signup() {
   } = useResendCooldown();
 
   const disabled = submitting || googleLoading;
-  const expiryMinutes = Math.max(
-    1,
-    Math.round(expiresInSeconds / 60)
-  );
+  const expiryMinutes = Math.max(1, Math.round(expiresInSeconds / 60));
 
   const validateDetails = () => {
     if (!name.trim()) {
@@ -137,9 +158,7 @@ export default function Signup() {
 
       toast.success("Verification code sent");
     } catch (requestError) {
-      setError(
-        requestError?.message || "Unable to create account"
-      );
+      setError(requestError?.message || "Unable to create account");
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -173,18 +192,13 @@ export default function Signup() {
         payload.challengeId = challengeId;
       }
 
-      const response = await apiFetch(
-        "/api/auth/signup/verify",
-        {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }
-      );
+      const response = await apiFetch("/api/auth/signup/verify", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
 
       if (!response?.token) {
-        throw new Error(
-          response?.message || "Verification failed"
-        );
+        throw new Error(response?.message || "Verification failed");
       }
 
       login({
@@ -231,15 +245,12 @@ export default function Signup() {
     setNotice("");
 
     try {
-      const response = await apiFetch(
-        "/api/auth/signup/resend",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            email: verificationEmail,
-          }),
-        }
-      );
+      const response = await apiFetch("/api/auth/signup/resend", {
+        method: "POST",
+        body: JSON.stringify({
+          email: verificationEmail,
+        }),
+      });
 
       setNotice(
         response?.message ||
@@ -270,148 +281,201 @@ export default function Signup() {
     clearCooldown();
   };
 
-  return (
-    <AuthExperience slides={SLIDES}>
-      <div className="mb-7">
+  const isVerifyStep = step === "verify";
+
+  if (isVerifyStep) {
+    return (
+      <AuthExperience slides={SLIDES} variant="signup">
         <div
-          className="
-            mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300
-          "
+          className="cine-auth-form-head cine-auth-enter"
+          data-testid="signup-otp-step"
         >
-          {step === "verify" ? (
-            "Verify your email"
-          ) : (
-            "Join CinePass"
+          <span className="cine-auth-form-eyebrow">Verify your email</span>
+
+          <h2 className="cine-auth-form-title">Check Your Inbox</h2>
+
+          <p className="cine-auth-form-sub">
+            Enter the six-digit code to finish creating your account. Your
+            session starts only after the code is verified.
+          </p>
+        </div>
+
+        <div className="cine-auth-otp-email cine-auth-enter" style={{ "--enter-delay": "70ms" }}>
+          <span className="cine-auth-otp-email__icon" aria-hidden="true">
+            <Mail size={16} />
+          </span>
+          <span className="min-w-0">
+            <span className="cine-auth-selected__label">Code sent to</span>
+            <span
+              data-testid="signup-verification-email"
+              className="cine-auth-otp-email__value"
+            >
+              {verificationEmail}
+            </span>
+          </span>
+        </div>
+
+        <form onSubmit={handleVerify} className="cine-auth-form" noValidate>
+          <div className="cine-auth-field cine-auth-enter" style={{ "--enter-delay": "110ms" }}>
+            <p id="signup-otp-hint" className="cine-auth-label">
+              Verification code
+            </p>
+
+            <OtpInput
+              value={otpDigits}
+              onChange={(digits) => {
+                setOtpDigits(digits);
+                setError("");
+              }}
+              disabled={submitting || resending}
+              autoFocus
+              describedBy="signup-otp-hint"
+            />
+
+            <p className="cine-auth-hint">
+              The code expires in {expiryMinutes}{" "}
+              {expiryMinutes === 1 ? "minute" : "minutes"} and can be used once.
+            </p>
+          </div>
+
+          {error && (
+            <div role="alert" className="cine-auth-alert cine-auth-enter">
+              <AlertCircle size={16} aria-hidden="true" />
+              <span>
+                <span>{error}</span>
+                <span className="cine-auth-alert__hint">
+                  If the code expired or the attempt limit was reached, request
+                  a new code below.
+                </span>
+              </span>
+            </div>
           )}
+
+          {notice && (
+            <div role="status" className="cine-auth-notice cine-auth-enter">
+              {notice}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || resending}
+            className="cine-auth-submit cine-auth-enter"
+            style={{ "--enter-delay": "150ms" }}
+          >
+            {submitting ? (
+              <>
+                <span className="cine-auth-spinner" aria-hidden="true" />
+                Verifying...
+              </>
+            ) : (
+              <>
+                <ShieldCheck size={17} aria-hidden="true" />
+                Verify email
+              </>
+            )}
+          </button>
+
+          <div className="cine-auth-resend cine-auth-enter" style={{ "--enter-delay": "190ms" }}>
+            <span>Didn&apos;t receive the code?</span>
+
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={secondsLeft > 0 || resending || submitting}
+              className="cine-auth-text-link text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {resending
+                ? "Sending..."
+                : secondsLeft > 0
+                  ? `Resend in ${secondsLeft}s`
+                  : "Resend code"}
+            </button>
+          </div>
+        </form>
+
+        <div className="cine-auth-back-row cine-auth-enter" style={{ "--enter-delay": "220ms" }}>
+          <button
+            type="button"
+            onClick={handleUseDifferentEmail}
+            disabled={submitting}
+            className="cine-auth-text-link inline-flex items-center gap-1.5 text-sm font-medium disabled:opacity-50"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            Use a different email
+          </button>
+
+          <span>
+            Already verified?
+            <Link to="/login" className="cine-auth-switch__link">
+              Login
+            </Link>
+          </span>
+        </div>
+      </AuthExperience>
+    );
+  }
+
+  return (
+    <AuthExperience slides={SLIDES} variant="signup">
+      <div className="cine-auth-form-head cine-auth-enter">
+        <span className="cine-auth-form-eyebrow">
+          {isVerifyStep ? "Verify your email" : "Join CinePass"}
+        </span>
+
+        <h2 className="cine-auth-form-title">
+          {isVerifyStep ? "Verify Your Email" : "Create Account"}
+        </h2>
+
+        <p className="cine-auth-form-sub">
+          {isVerifyStep
+            ? "We've sent a 6-digit verification code to finish creating your account."
+            : "Set up your CinePass profile in a few quick steps."}
+        </p>
+      </div>
+
+      {error && (
+        <div role="alert" className="cine-auth-alert cine-auth-enter">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div
+        className="cine-auth-roles cine-auth-enter"
+        data-testid={isVerifyStep ? "signup-otp-step" : undefined}
+      >
+        <p className="cine-auth-label mb-2">I want to join as</p>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <RoleOption
+            icon={User}
+            title="Movie User"
+            detail="Book tickets and manage bookings"
+            selected={role === "USER"}
+            disabled={disabled}
+            onClick={() => setRole("USER")}
+          />
+
+          <RoleOption
+            icon={Building2}
+            title="Theatre Owner"
+            detail="Manage theatres, shows and business"
+            selected={role === "THEATRE_OWNER"}
+            disabled={disabled}
+            onClick={() => setRole("THEATRE_OWNER")}
+          />
         </div>
       </div>
 
-      <h2
-        className="mb-5 text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl"
-      >
-        Create your account
-      </h2>
-
-      {error && (
-        <div
-          role="alert"
-          className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm leading-6 text-rose-100"
-        >
-          {error}
-        </div>
-      )}
-
-      {step === "verify" ? (
-        <div className="mb-6" data-testid="signup-otp-step">
-          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
-            I want to join as
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => setRole("USER")}
-              disabled={disabled}
-              aria-pressed={role === "USER"}
-              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "USER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
-            >
-              <span
-                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "USER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
-              >
-                <User size={18} />
-              </span>
-              <span className="block text-sm font-semibold">
-                Movie User
-              </span>
-              <span className="mt-1 block text-[11px] leading-4 text-white/40">
-                Book tickets and manage bookings
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRole("THEATRE_OWNER")}
-              disabled={disabled}
-              aria-pressed={role === "THEATRE_OWNER"}
-              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "THEATRE_OWNER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
-            >
-              <span
-                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "THEATRE_OWNER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
-              >
-                <Building2 size={18} />
-              </span>
-              <span className="block text-sm font-semibold">
-                Theatre Owner
-              </span>
-              <span className="mt-1 block text-[11px] leading-4 text-white/40">
-                Manage theatres, shows and business
-              </span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="mb-6">
-          <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-white/40">
-            I want to join as
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => setRole("USER")}
-              disabled={disabled}
-              aria-pressed={role === "USER"}
-              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "USER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
-            >
-              <span
-                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "USER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
-              >
-                <User size={18} />
-              </span>
-              <span className="block text-sm font-semibold">
-                Movie User
-              </span>
-              <span className="mt-1 block text-[11px] leading-4 text-white/40">
-                Book tickets and manage bookings
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRole("THEATRE_OWNER")}
-              disabled={disabled}
-              aria-pressed={role === "THEATRE_OWNER"}
-              className={`rounded-2xl border p-4 text-left transition-all disabled:opacity-50 ${role === "THEATRE_OWNER" ? "border-cyan-300/40 bg-cyan-300/10 shadow-[0_0_30px_rgba(34,211,238,.06)]" : "border-white/10 bg-white/[.025] hover:border-white/20 hover:bg-white/[.04]"}`}
-            >
-              <span
-                className={`mb-3 grid h-10 w-10 place-items-center rounded-xl ${role === "THEATRE_OWNER" ? "bg-cyan-300/15 text-cyan-300" : "bg-white/[.05] text-white/45"}`}
-              >
-                <Building2 size={18} />
-              </span>
-              <span className="block text-sm font-semibold">
-                Theatre Owner
-              </span>
-              <span className="mt-1 block text-[11px] leading-4 text-white/40">
-                Manage theatres, shows and business
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label
-            htmlFor="signup-name"
-            className="mb-2 block text-xs font-medium text-white/50"
-          >
+      <form onSubmit={handleSubmit} className="cine-auth-form" noValidate>
+        <div className="cine-auth-field cine-auth-enter" style={{ "--enter-delay": "80ms" }}>
+          <label htmlFor="signup-name" className="cine-auth-label">
             Full name
           </label>
-          <div className="relative">
-            <User
-              size={17}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
-            />
+
+          <div className="cine-auth-control">
+            <User size={17} className="cine-auth-control__icon" aria-hidden="true" />
             <input
               id="signup-name"
               value={name}
@@ -419,23 +483,18 @@ export default function Signup() {
               placeholder="Enter your name"
               autoComplete="name"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="cine-auth-input h-[52px] w-full text-base sm:text-sm"
             />
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="signup-email"
-            className="mb-2 block text-xs font-medium text-white/50"
-          >
+        <div className="cine-auth-field cine-auth-enter" style={{ "--enter-delay": "120ms" }}>
+          <label htmlFor="signup-email" className="cine-auth-label">
             Email
           </label>
-          <div className="relative">
-            <Mail
-              size={17}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
-            />
+
+          <div className="cine-auth-control">
+            <Mail size={17} className="cine-auth-control__icon" aria-hidden="true" />
             <input
               id="signup-email"
               type="email"
@@ -443,24 +502,21 @@ export default function Signup() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-4 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="cine-auth-input h-[52px] w-full text-base sm:text-sm"
             />
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="signup-password"
-            className="mb-2 block text-xs font-medium text-white/50"
-          >
+        <div className="cine-auth-field cine-auth-enter" style={{ "--enter-delay": "160ms" }}>
+          <label htmlFor="signup-password" className="cine-auth-label">
             Password
           </label>
-          <div className="relative">
-            <Lock
-              size={17}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
-            />
+
+          <div className="cine-auth-control">
+            <Lock size={17} className="cine-auth-control__icon" aria-hidden="true" />
             <input
               id="signup-password"
               type={showPassword ? "text" : "password"}
@@ -469,76 +525,59 @@ export default function Signup() {
               placeholder="Minimum 6 characters"
               autoComplete="new-password"
               disabled={disabled}
-              className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus-border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+              className="cine-auth-input h-[52px] w-full pr-14 text-base sm:text-sm"
             />
+
             <button
               type="button"
-              aria-label={
-                showPassword ? "Hide password" : "Show password"
-              }
-              onClick={() =>
-                setShowPassword((previous) => !previous)
-              }
-              className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((previous) => !previous)}
+              className="cine-auth-eye h-11 w-11"
             >
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
         </div>
 
-        <div className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.04] px-4 py-3">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">
-            Selected account
-          </p>
-          <p className="mt-1 text-sm font-medium text-cyan-200">
-            {role === "USER" ? "Movie User" : "Theatre Owner"}
-          </p>
+        <div className="cine-auth-selected cine-auth-enter" style={{ "--enter-delay": "200ms" }}>
+          <span className="cine-auth-selected__icon" aria-hidden="true">
+            <ShieldCheck size={15} />
+          </span>
+          <span className="min-w-0">
+            <span className="cine-auth-selected__label">Selected account</span>
+            <span className="cine-auth-selected__value">
+              {role === "USER" ? "Movie User" : "Theatre Owner"}
+            </span>
+          </span>
         </div>
 
         <button
           type="submit"
           disabled={disabled}
-          className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl cine-button-primary text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+          aria-label="Create Account"
+          className="cine-auth-submit cine-auth-enter"
+          style={{ "--enter-delay": "230ms" }}
         >
-          {submitting ? "Sending code..." : "Create Account"}
-          {!submitting && (
-            <ArrowRight
-              size={17}
-              className="transition-transform group-hover:translate-x-1"
-            />
+          {submitting ? (
+            <>
+              <span className="cine-auth-spinner" aria-hidden="true" />
+              Sending code...
+            </>
+          ) : (
+            <>
+              Sign Up
+              <ArrowRight size={17} aria-hidden="true" />
+            </>
           )}
         </button>
       </form>
 
-      <div className="social-auth-buttons mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-md mx-auto">
-        <button
-          type="button"
-          className="social-auth-button google disabled:opacity-50 disabled:cursor-will-change-none"
-          disabled
-          aria-label="Continue with Google - not yet configured"
-          title="Continue with Google - not yet configured"
-        >
-          Continue with Google
-        </button>
+      <AuthSocialButtons />
 
-        <button
-          type="button"
-          className="social-auth-button apple disabled:opacity-50 disabled:cursor-will-change-none"
-          disabled
-          aria-label="Continue with Apple - not yet configured"
-          title="Continue with Apple - not yet configured"
-        >
-          Continue with Apple
-        </button>
-      </div>
-
-      <p className="mt-7 text-center text-sm text-white/45">
+      <p className="cine-auth-switch cine-auth-enter" style={{ "--enter-delay": "280ms" }}>
         Already have an account?
-        <Link
-          to="/login"
-          className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-        >
-          Sign in
+        <Link to="/login" className="cine-auth-switch__link">
+          Login
         </Link>
       </p>
     </AuthExperience>

@@ -10,7 +10,7 @@ export default function AuthFooter() {
   return (
     <footer
       data-testid="auth-footer"
-      className="relative z-10 border-t border-white/[.07] bg-[#040609]/80"
+      className="cine-auth-footer relative z-10 border-t border-white/[.07] bg-[#040609]/80"
     >
       <div className="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-2 px-5 py-4 text-[11px] text-white/35 sm:flex-row lg:px-8">
         <span>© {new Date().getFullYear()} SRH CinePass. All rights reserved.</span>

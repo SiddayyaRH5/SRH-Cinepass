@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 
 import { Link, useNavigate } from "react-router-dom";
 
@@ -226,55 +226,44 @@ export default function ForgotPassword() {
 
   if (step === "verify") {
     return (
-      <AuthExperience slides={SLIDES}>
-        <div className="mb-7" data-testid="reset-otp-step">
-          <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-            Check your email
-          </div>
+      <AuthExperience slides={SLIDES} variant="reset">
+        <div
+          className="cine-auth-form-head cine-auth-enter"
+          data-testid="reset-otp-step"
+        >
+          <span className="cine-auth-form-eyebrow">Check your email</span>
 
-          <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-            Reset your password
-          </h2>
+          <h2 className="cine-auth-form-title">Reset Your Password</h2>
 
-          <p className="mt-3 text-sm leading-6 text-white/50">
+          <p className="cine-auth-form-sub">
             Enter the six-digit code and choose a new password.
           </p>
         </div>
 
         {notice && (
-          <div
-            role="status"
-            className="mb-5 rounded-xl border border-cyan-300/20 bg-cyan-300/[.06] px-4 py-3 text-sm leading-6 text-cyan-100"
-          >
+          <div role="status" className="cine-auth-notice cine-auth-enter">
             {notice}
           </div>
         )}
 
-        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[.03] px-4 py-3">
-          <Mail
-            size={18}
-            className="mt-0.5 shrink-0 text-cyan-300"
-          />
-
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/35">
-              Recovery email
-            </p>
-            <p
+        <div className="cine-auth-otp-email cine-auth-enter">
+          <span className="cine-auth-otp-email__icon" aria-hidden="true">
+            <Mail size={16} />
+          </span>
+          <span className="min-w-0">
+            <span className="cine-auth-selected__label">Recovery email</span>
+            <span
               data-testid="reset-verification-email"
-              className="mt-1 break-all text-sm font-medium text-white/85"
+              className="cine-auth-otp-email__value"
             >
               {requestedEmail}
-            </p>
-          </div>
+            </span>
+          </span>
         </div>
 
-        <form onSubmit={handleReset} className="space-y-4">
-          <div>
-            <p
-              id="reset-otp-hint"
-              className="mb-2.5 text-xs font-medium text-white/55"
-            >
+        <form onSubmit={handleReset} className="cine-auth-form" noValidate>
+          <div className="cine-auth-field">
+            <p id="reset-otp-hint" className="cine-auth-label">
               Verification code
             </p>
 
@@ -289,24 +278,19 @@ export default function ForgotPassword() {
               describedBy="reset-otp-hint"
             />
 
-            <p className="mt-2.5 text-xs leading-5 text-white/40">
-              The code expires after 5 minutes. After five incorrect
-              attempts, request a new code.
+            <p className="cine-auth-hint">
+              The code expires after 5 minutes. After five incorrect attempts,
+              request a new code.
             </p>
           </div>
 
-          <div>
-            <label
-              htmlFor="reset-password"
-              className="mb-2 block text-xs font-medium text-white/50"
-            >
+          <div className="cine-auth-field">
+            <label htmlFor="reset-password" className="cine-auth-label">
               New password
             </label>
-            <div className="relative">
-              <Lock
-                size={17}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
-              />
+
+            <div className="cine-auth-control">
+              <Lock size={17} className="cine-auth-control__icon" aria-hidden="true" />
               <input
                 id="reset-password"
                 type={showPassword ? "text" : "password"}
@@ -318,47 +302,33 @@ export default function ForgotPassword() {
                 placeholder="Minimum 6 characters"
                 autoComplete="new-password"
                 disabled={submitting || resending}
-                className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+                className="cine-auth-input h-[52px] w-full pr-14 text-base sm:text-sm"
               />
+
               <button
                 type="button"
                 aria-label={
-                  showPassword
-                    ? "Hide new password"
-                    : "Show new password"
+                  showPassword ? "Hide new password" : "Show new password"
                 }
-                onClick={() =>
-                  setShowPassword((previous) => !previous)
-                }
+                onClick={() => setShowPassword((previous) => !previous)}
                 disabled={submitting || resending}
-                className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50"
+                className="cine-auth-eye h-11 w-11"
               >
-                {showPassword ? (
-                  <EyeOff size={17} />
-                ) : (
-                  <Eye size={17} />
-                )}
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="reset-password-confirm"
-              className="mb-2 block text-xs font-medium text-white/50"
-            >
+          <div className="cine-auth-field">
+            <label htmlFor="reset-password-confirm" className="cine-auth-label">
               Confirm new password
             </label>
-            <div className="relative">
-              <Lock
-                size={17}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-300/70"
-              />
+
+            <div className="cine-auth-control">
+              <Lock size={17} className="cine-auth-control__icon" aria-hidden="true" />
               <input
                 id="reset-password-confirm"
-                type={
-                  showConfirmPassword ? "text" : "password"
-                }
+                type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -367,8 +337,9 @@ export default function ForgotPassword() {
                 placeholder="Re-enter the new password"
                 autoComplete="new-password"
                 disabled={submitting || resending}
-                className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] pl-11 pr-14 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
+                className="cine-auth-input h-[52px] w-full pr-14 text-base sm:text-sm"
               />
+
               <button
                 type="button"
                 aria-label={
@@ -377,62 +348,48 @@ export default function ForgotPassword() {
                     : "Show confirmation password"
                 }
                 onClick={() =>
-                  setShowConfirmPassword(
-                    (previous) => !previous
-                  )
+                  setShowConfirmPassword((previous) => !previous)
                 }
                 disabled={submitting || resending}
-                className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/55 transition hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50"
+                className="cine-auth-eye h-11 w-11"
               >
-                {showConfirmPassword ? (
-                  <EyeOff size={17} />
-                ) : (
-                  <Eye size={17} />
-                )}
+                {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
           </div>
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm leading-6 text-rose-100"
-            >
-              {error}
+            <div role="alert" className="cine-auth-alert">
+              <span>{error}</span>
             </div>
           )}
 
           <button
             type="submit"
             disabled={submitting || resending}
-            className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+            className="cine-auth-submit"
           >
             {submitting ? (
               <>
-                <span
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-[#061014]/30 border-t-[#061014]"
-                  aria-hidden="true"
-                />
+                <span className="cine-auth-spinner" aria-hidden="true" />
                 Updating password...
               </>
             ) : (
               <>
-                <ShieldCheck size={17} />
+                <ShieldCheck size={17} aria-hidden="true" />
                 Update password
               </>
             )}
           </button>
 
-          <div className="flex flex-col items-center justify-between gap-3 text-sm text-white/45 sm:flex-row">
+          <div className="cine-auth-resend">
             <span>Didn&apos;t receive the code?</span>
 
             <button
               type="button"
               onClick={handleResend}
-              disabled={
-                secondsLeft > 0 || resending || submitting
-              }
-              className="font-medium text-cyan-300 transition hover:text-cyan-200 disabled:cursor-not-allowed disabled:text-white/30"
+              disabled={secondsLeft > 0 || resending || submitting}
+              className="cine-auth-text-link text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
             >
               {resending
                 ? "Sending..."
@@ -443,24 +400,21 @@ export default function ForgotPassword() {
           </div>
         </form>
 
-        <div className="mt-7 flex flex-col items-center gap-3 text-center text-sm text-white/45 sm:flex-row sm:justify-between sm:text-left">
+        <div className="cine-auth-back-row">
           <button
             type="button"
             onClick={handleUseDifferentEmail}
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 font-medium text-white/55 transition hover:text-cyan-200 disabled:opacity-50"
+            className="cine-auth-text-link inline-flex items-center gap-1.5 text-sm font-medium disabled:opacity-50"
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={14} aria-hidden="true" />
             Use a different email
           </button>
 
           <span>
             Remembered it?
-            <Link
-              to="/login"
-              className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-            >
-              Sign in
+            <Link to="/login" className="cine-auth-switch__link">
+              Login
             </Link>
           </span>
         </div>
@@ -469,86 +423,72 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthExperience slides={SLIDES}>
-      <div className="mb-8">
-        <div className="mb-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-cyan-300">
-          Account recovery
-        </div>
+    <AuthExperience slides={SLIDES} variant="reset">
+      <div className="cine-auth-form-head cine-auth-enter">
+        <span className="cine-auth-form-eyebrow">Account recovery</span>
 
-        <h2 className="text-2xl font-semibold leading-tight tracking-[-0.025em] sm:text-3xl xl:text-4xl">
-          Forgot your password?
-        </h2>
+        <h2 className="cine-auth-form-title">Forgot Your Password?</h2>
 
-        <p className="mt-3 max-w-[420px] text-sm leading-6 text-white/50">
-          Enter the email linked to your CinePass account. If an
-          account exists, we&apos;ll send a verification code.
+        <p className="cine-auth-form-sub">
+          Enter the email linked to your CinePass account. If an account
+          exists, we&apos;ll send a verification code.
         </p>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm leading-6 text-rose-100"
-        >
-          {error}
+        <div role="alert" className="cine-auth-alert">
+          <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleRequest} className="space-y-5">
-        <div>
-          <label
-            htmlFor="reset-email"
-            className="mb-2.5 flex items-center gap-2 text-xs font-medium text-white/55"
-          >
-            <Mail size={15} className="text-cyan-300" />
+      <form onSubmit={handleRequest} className="cine-auth-form" noValidate>
+        <div className="cine-auth-field">
+          <label htmlFor="reset-email" className="cine-auth-label">
             Email address
           </label>
 
-          <input
-            id="reset-email"
-            type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setError("");
-            }}
-            placeholder="you@example.com"
-            autoComplete="email"
-            disabled={submitting}
-            className="h-[52px] w-full rounded-xl border border-white/10 bg-white/[.04] px-4 text-base text-white outline-none transition placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15 disabled:opacity-50 sm:text-sm"
-          />
+          <div className="cine-auth-control">
+            <Mail size={17} className="cine-auth-control__icon" aria-hidden="true" />
+            <input
+              id="reset-email"
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError("");
+              }}
+              placeholder="you@example.com"
+              autoComplete="email"
+              disabled={submitting}
+              className="cine-auth-input h-[52px] w-full text-base sm:text-sm"
+            />
+          </div>
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-300 text-sm font-semibold text-[#061014] transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-50 sm:h-[54px]"
+          className="cine-auth-submit"
         >
           {submitting ? (
             <>
-              <span
-                className="h-4 w-4 animate-spin rounded-full border-2 border-[#061014]/30 border-t-[#061014]"
-                aria-hidden="true"
-              />
+              <span className="cine-auth-spinner" aria-hidden="true" />
               Sending...
             </>
           ) : (
             <>
-              <KeyRound size={17} />
+              <KeyRound size={17} aria-hidden="true" />
               Send verification code
-              <ArrowRight size={17} />
+              <ArrowRight size={17} aria-hidden="true" />
             </>
           )}
         </button>
       </form>
 
-      <p className="mt-7 text-center text-sm text-white/45">
+      <p className="cine-auth-switch">
         Remembered your password?
-        <Link
-          to="/login"
-          className="ml-1 text-cyan-300 transition hover:text-cyan-200"
-        >
-          Sign in
+        <Link to="/login" className="cine-auth-switch__link">
+          Login
         </Link>
       </p>
     </AuthExperience>
