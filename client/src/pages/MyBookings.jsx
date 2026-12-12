@@ -160,20 +160,20 @@ export default function MyBookings() {
 
         {bookings.length ? (
           <>
-            <div className="relative mx-auto max-w-[980px] select-none overflow-hidden px-1" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
-              <div className="relative mx-auto h-[530px] max-w-[860px] min-[390px]:h-[545px] sm:h-[560px]">
+            <div className="relative mx-auto max-w-[980px] select-none overflow-x-clip px-1 pb-2" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
+              <div className="relative mx-auto max-w-[860px]">
                 {bookings.map((booking, index) => {
                   const offset = index - activeIndex;
                   if (Math.abs(offset) > 2) return null;
                   const isActive = offset === 0;
                   const translateX = offset * 52 + (isActive ? dragOffset * 0.08 : dragOffset * 0.02);
-                  const scale = isActive ? 1 : Math.max(0.88, 1 - Math.abs(offset) * 0.07);
-                  const opacity = isActive ? 1 : Math.max(0.38, 0.74 - Math.abs(offset) * 0.16);
+                  const scale = isActive ? 1 : Math.max(0.9, 1 - Math.abs(offset) * 0.06);
+                  const opacity = isActive ? 1 : Math.max(0.42, 0.78 - Math.abs(offset) * 0.16);
                   const z = 30 - Math.abs(offset);
                   return (
                     <div
                       key={booking.id}
-                      className="absolute left-1/2 top-0 w-[min(80vw,332px)] origin-center transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none min-[390px]:w-[min(78vw,348px)] sm:w-[min(74vw,430px)]"
+                      className={`${isActive ? "relative" : "absolute top-0"} left-1/2 w-[min(80vw,332px)] origin-top transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none min-[390px]:w-[min(78vw,348px)] sm:w-[min(74vw,430px)]`}
                       style={{ transform: `translateX(calc(-50% + ${translateX}%)) scale(${scale})`, opacity, zIndex: z }}
                       onClick={() => { if (!isActive && !dragRef.current.moved) goTo(index); }}
                     >
