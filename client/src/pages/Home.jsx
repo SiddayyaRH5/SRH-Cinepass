@@ -378,9 +378,6 @@ export default function Home() {
   const heroPrimaryHref = centerMovie
     ? `/movie/${getMovieId(centerMovie)}`
     : "/movies";
-  const heroTrailerHref = centerMovie
-    ? `/movie/${getMovieId(centerMovie)}${centerMovie.trailerKey ? "#trailer" : ""}`
-    : "/movies";
 
   return (
     <main className="min-h-screen bg-[var(--page)]">
@@ -435,7 +432,7 @@ export default function Home() {
                 </Link>
 
                 <Link
-                  to={heroTrailerHref}
+                  to="/trailers"
                   className="cine-button-secondary inline-flex min-w-[150px] items-center justify-center gap-2 px-6 py-3 text-sm font-medium"
                 >
                   <Play size={15} className="fill-current" />
