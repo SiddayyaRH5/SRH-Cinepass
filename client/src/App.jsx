@@ -191,7 +191,7 @@ function Shell() {
       {!admin && !owner && !staff && !auth && <Navbar />}
 
 
-      <div className={showMobileBottomNav ? "pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}>
+      <div className={showMobileBottomNav ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}>
       <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
       <Routes>
 
@@ -531,13 +531,13 @@ function Shell() {
 
       </Routes>
       </Suspense>
-      </div>
-
-      {!admin && !owner && !staff && !auth && showMobileBottomNav && <MobileBottomNav />}
 
       {/* CUSTOMER FOOTER — auth pages render the compact AuthFooter instead */}
 
       {!admin && !owner && !staff && !auth && <Footer />}
+      </div>
+
+      {!admin && !owner && !staff && !auth && showMobileBottomNav && <MobileBottomNav />}
 
       {/* CUSTOMER-FACING AI ASSISTANT — hidden on authentication routes */}
 

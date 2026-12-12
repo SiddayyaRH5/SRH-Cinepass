@@ -1769,6 +1769,20 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 .cine-footer-contact:hover svg,
 .cine-footer-contact:focus-visible svg { color: var(--brand-hover); }
 
+/* Compact mobile footer: smaller brand lockup only below the md breakpoint. */
+@media (max-width: 767px) {
+  .cine-footer .cine-footer-logo .cine-logo-frame {
+    width: 132px;
+    border-radius: 0.65rem;
+    padding: 2px;
+  }
+
+  .cine-footer .cine-footer-logo img {
+    width: 126px;
+    max-height: 54px;
+  }
+}
+
 /* ============================================================
    PREMIUM CINEMATIC SEAT SELECTION
    Theme-aware: surfaces, text, borders and state colours resolve
