@@ -160,7 +160,7 @@ export default function MyBookings() {
 
         {bookings.length ? (
           <>
-            <div className="relative mx-auto max-w-[980px] select-none" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
+            <div className="relative mx-auto max-w-[980px] select-none overflow-hidden px-1" aria-label="Booking tickets carousel" role="region" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishDrag} onPointerLeave={finishDrag} onPointerCancel={finishDrag} style={{ touchAction: "pan-y" }}>
               <div className="relative mx-auto h-[530px] max-w-[860px] min-[390px]:h-[545px] sm:h-[560px]">
                 {bookings.map((booking, index) => {
                   const offset = index - activeIndex;
@@ -226,7 +226,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
 
   return (
     <article
-      className={`overflow-hidden rounded-[28px] border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] transition-[border-color,box-shadow] duration-300 motion-reduce:transition-none ${
+      className={`flex min-h-[500px] flex-col overflow-hidden rounded-[28px] border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] transition-[border-color,box-shadow] duration-300 motion-reduce:transition-none sm:min-h-0 ${
         active
           ? "border-[color-mix(in_srgb,var(--brand)_55%,var(--border))] shadow-[0_30px_90px_-40px_rgba(8,185,245,0.45)]"
           : "border-[var(--border)] shadow-[0_16px_40px_-36px_rgba(0,0,0,0.75)]"
@@ -336,15 +336,15 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
 
 function Info({ icon: Icon, label, value }) {
   return (
-    <div className="flex gap-2.5">
+    <div className="flex min-w-0 gap-2.5">
       {Icon ? (
         <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-subtle)] text-[var(--brand-text)]">
           <Icon size={14} />
         </div>
       ) : null}
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[10px] uppercase tracking-wider text-[var(--text-subtle)]">{label}</p>
-        <p className="mt-0.5 break-words text-[13px] leading-snug text-[var(--text-primary)]">{value}</p>
+        <p className="mt-0.5 whitespace-normal break-normal text-[13px] leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">{value}</p>
       </div>
     </div>
   );
