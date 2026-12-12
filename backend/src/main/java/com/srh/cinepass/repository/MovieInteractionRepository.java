@@ -21,6 +21,8 @@ public interface MovieInteractionRepository
             Long userId,
             InteractionType interactionType);
 
+    List<MovieInteraction> findByInteractionType(InteractionType interactionType);
+
     Optional<MovieInteraction> findByUserIdAndMovieIdAndInteractionType(
             Long userId,
             Long movieId,
