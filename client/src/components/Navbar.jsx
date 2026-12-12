@@ -30,6 +30,7 @@ const links = [
   { to: "/favorite", label: "Watchlist", icon: Heart },
   { to: "/rewards", label: "Rewards", icon: Award },
   { to: "/support", label: "Support", icon: LifeBuoy },
+  { to: "/My-Bookings", label: "My Bookings", icon: Ticket, authOnly: true },
 ];
 
 const navLinkClass = ({ isActive }) =>
@@ -42,6 +43,7 @@ const navLinkClass = ({ isActive }) =>
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+  const visibleLinks = links.filter((link) => !link.authOnly || isAuthenticated);
   const location = useLocation();
   const profileRef = React.useRef(null);
 
@@ -105,8 +107,8 @@ export default function Navbar() {
           <BrandLogo variant="navbar" />
         </Link>
 
-        <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Main navigation">
-          {links.map(({ to, label }) => (
+        <nav className="mx-auto hidden items-center gap-1 xl:flex" aria-label="Main navigation">
+          {visibleLinks.map(({ to, label }) => (
             <NavLink key={to} to={to} className={navLinkClass}>
               {label}
             </NavLink>
@@ -273,7 +275,7 @@ export default function Navbar() {
               setProfileOpen(false);
               setMobileOpen((value) => !value);
             }}
-            className="cine-icon-button grid h-10 w-10 place-items-center rounded-xl lg:hidden"
+            className="cine-icon-button grid h-10 w-10 place-items-center rounded-xl xl:hidden"
           >
             {mobileOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
@@ -307,7 +309,7 @@ export default function Navbar() {
           </form>
 
           <div className="grid gap-1">
-            {links.map(({ to, label, icon: Icon }) => (
+            {visibleLinks.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

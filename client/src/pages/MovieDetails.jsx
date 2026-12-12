@@ -913,7 +913,7 @@ export default function MovieDetails() {
       ===================================================== */}
 
       {movie.trailerKey && (
-        <section className="mx-auto max-w-[1000px] px-5 pt-2 pb-4 sm:px-8">
+        <section id="trailer" className="mx-auto max-w-[1000px] px-5 pt-2 pb-4 sm:px-8">
           <div className="mb-3">
             <p className="text-[11px] font-semibold uppercase tracking-[.25em] text-cyan-300 sm:text-xs">
               Trailer
