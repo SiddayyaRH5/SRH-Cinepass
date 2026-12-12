@@ -76,6 +76,24 @@
   --cine-shadow: 0 18px 45px rgba(2, 8, 23, 0.32);
   --cine-shadow-blue: 0 16px 42px rgba(8, 145, 245, 0.16);
 
+  /* Homepage hero — theme-aware cinematic surface */
+  --hero-base: #050b18;
+  --hero-heading: #f4f8ff;
+  --hero-body: rgba(244, 248, 255, 0.68);
+  --hero-muted: rgba(244, 248, 255, 0.58);
+  --hero-eyebrow-border: rgba(56, 217, 255, 0.28);
+  --hero-eyebrow-bg: rgba(8, 185, 245, 0.1);
+  --hero-eyebrow-text: #7ee7ff;
+  --hero-benefit-border: rgba(56, 217, 255, 0.2);
+  --hero-benefit-bg: rgba(8, 185, 245, 0.1);
+  --hero-benefit-text: #7ee7ff;
+  --hero-arrow-bg: rgba(5, 11, 24, 0.74);
+  --hero-arrow-border: rgba(255, 255, 255, 0.2);
+  --hero-arrow-text: #dff6ff;
+  --hero-arrow-shadow: 0 10px 24px rgba(2, 8, 23, 0.45);
+  --hero-dot: rgba(148, 163, 184, 0.45);
+  --hero-backdrop-opacity: 0.4;
+
   /* Digital ticket — cinematic dark surface */
   --ticket-surface: #0b1426;
   --ticket-panel: #101e35;
@@ -130,6 +148,24 @@
   --info: #2563eb;
   --scrollbar-track: #e2e8f0;
   --scrollbar-thumb: #94a3b8;
+
+  /* Homepage hero — coordinated light cinematic surface */
+  --hero-base: #f4f8fb;
+  --hero-heading: #0b1724;
+  --hero-body: #41546a;
+  --hero-muted: #56697f;
+  --hero-eyebrow-border: rgba(8, 145, 178, 0.3);
+  --hero-eyebrow-bg: rgba(8, 145, 178, 0.08);
+  --hero-eyebrow-text: #0b6479;
+  --hero-benefit-border: rgba(8, 145, 178, 0.22);
+  --hero-benefit-bg: rgba(8, 145, 178, 0.08);
+  --hero-benefit-text: #0b6479;
+  --hero-arrow-bg: rgba(255, 255, 255, 0.9);
+  --hero-arrow-border: rgba(15, 23, 42, 0.16);
+  --hero-arrow-text: #0b1724;
+  --hero-arrow-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  --hero-dot: rgba(15, 23, 42, 0.22);
+  --hero-backdrop-opacity: 0.1;
 
   /* Digital ticket — clean, elevated light pass */
   --ticket-surface: #ffffff;
@@ -379,7 +415,7 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 /* ============================================================
    HOMEPAGE HERO + LAYERED DYNAMIC MOVIE CAROUSEL
    ============================================================ */
-.home-hero { isolation: isolate; overflow-x: clip; }
+.home-hero { isolation: isolate; overflow-x: clip; background: var(--hero-base); }
 .home-hero::before {
   content: "";
   position: absolute;
@@ -388,8 +424,65 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   pointer-events: none;
   background: radial-gradient(circle at 75% 30%, rgba(8, 185, 245, .12), transparent 55%);
 }
+.home-hero__backdrop { opacity: var(--hero-backdrop-opacity); }
+.home-hero__overlay--horizontal {
+  background: linear-gradient(
+    90deg,
+    var(--hero-base) 0%,
+    color-mix(in srgb, var(--hero-base) 88%, transparent) 52%,
+    color-mix(in srgb, var(--hero-base) 70%, transparent) 100%
+  );
+}
+.home-hero__overlay--vertical {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--hero-base) 78%, transparent) 0%,
+    color-mix(in srgb, var(--hero-base) 30%, transparent) 48%,
+    color-mix(in srgb, var(--hero-base) 92%, transparent) 100%
+  );
+}
+.home-hero__title { color: var(--hero-heading); }
+.home-hero__description { color: var(--hero-body); }
+.home-hero__benefits { color: var(--hero-muted); }
+.home-hero__eyebrow {
+  border: 1px solid var(--hero-eyebrow-border);
+  background: var(--hero-eyebrow-bg);
+  color: var(--hero-eyebrow-text);
+}
+.home-hero__benefit-icon {
+  border: 1px solid var(--hero-benefit-border);
+  background: var(--hero-benefit-bg);
+  color: var(--hero-benefit-text);
+}
 .home-feature-strip { position: relative; }
 .home-feature-strip li { position: relative; }
+.home-feature-icon {
+  border: 1px solid var(--hero-benefit-border);
+  background: var(--hero-benefit-bg);
+  color: var(--hero-benefit-text);
+  transition: border-color .2s ease, color .2s ease, background .2s ease;
+}
+.home-feature-strip li:hover .home-feature-icon {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--border));
+  color: var(--brand);
+}
+.home-theatre {
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(120% 140% at 100% 0%, var(--brand-subtle), transparent 55%),
+    linear-gradient(135deg, color-mix(in srgb, var(--brand) 7%, var(--surface)), var(--surface));
+}
+.home-theatre__eyebrow { color: var(--brand-text); }
+.home-theatre__cta {
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--text-primary);
+}
+.home-theatre__cta:hover {
+  border-color: var(--brand);
+  background: var(--brand-subtle);
+  color: var(--brand-text);
+}
 @media (min-width: 640px) {
   .home-feature-strip li + li::before {
     content: "";
@@ -588,16 +681,16 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   width: 38px;
   place-items: center;
   transform: translateY(-50%);
-  border: 1px solid rgba(255, 255, 255, .2);
+  border: 1px solid var(--hero-arrow-border);
   border-radius: 999px;
-  background: rgba(5, 11, 24, .74);
-  color: #dff6ff;
-  box-shadow: 0 10px 24px rgba(2, 8, 23, .45);
+  background: var(--hero-arrow-bg);
+  color: var(--hero-arrow-text);
+  box-shadow: var(--hero-arrow-shadow);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   transition: background .2s ease, border-color .2s ease, color .2s ease;
 }
-.cp-feat-arrow:hover { border-color: var(--brand); background: rgba(8, 185, 245, .22); color: #ffffff; }
+.cp-feat-arrow:hover { border-color: var(--brand); background: rgba(8, 185, 245, .22); color: var(--hero-arrow-text); }
 .cp-feat-arrow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cp-feat-arrow--prev { left: -10px; }
 .cp-feat-arrow--next { right: -10px; }
@@ -613,7 +706,7 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   height: 8px;
   width: 8px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, .45);
+  background: var(--hero-dot);
   transition: width .25s ease, background .25s ease;
 }
 .cp-feat-dots button:hover { background: rgba(56, 217, 255, .7); }
@@ -1542,6 +1635,15 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 :root[data-theme="light"] .cine-dark-hero,
 :root[data-theme="light"] .cine-dark-hero :where(h1, p, span, a, button) {
   color: #f8fafc;
+}
+
+/* Homepage hero in light mode: the surface, copy, controls and accents all
+   follow the light palette instead of keeping a dark band in the page. */
+:root[data-theme="light"] .home-hero::before { opacity: .55; }
+:root[data-theme="light"] .home-hero__glow { opacity: .45; }
+:root[data-theme="light"] .home-hero__noise { opacity: .025; }
+:root[data-theme="light"] .home-hero .cine-gradient-text {
+  background-image: linear-gradient(90deg, #0891b2, #1d4ed8 56%, #0b6479);
 }
 
 :root[data-theme="light"] ::selection {

@@ -385,31 +385,78 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[var(--page)]">
       {/* ============================================================
-          CINEMATIC HERO — LEFT featured movie carousel, RIGHT promo
+          CINEMATIC HERO — LEFT promo, RIGHT featured movie carousel
       ============================================================ */}
-      <section className="cine-dark-hero relative overflow-hidden pt-[var(--cine-nav-offset)] pb-10 sm:pb-14">
+      <section className="home-hero relative overflow-hidden pt-[var(--cine-nav-offset)] pb-10 sm:pb-14">
         <img
           src="/backgroundImage.png"
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover opacity-40"
+          className="home-hero__backdrop absolute inset-0 h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#050b18] via-[#050b18]/88 to-[#050b18]/70" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050b18] via-[#050b18]/30 to-[#050b18]/80" />
+        <div className="home-hero__overlay home-hero__overlay--horizontal absolute inset-0" />
+        <div className="home-hero__overlay home-hero__overlay--vertical absolute inset-0" />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-32 top-0 h-[420px] w-[420px] rounded-full bg-cyan-500/20 blur-[130px]"
+          className="home-hero__glow pointer-events-none absolute -right-32 top-0 h-[420px] w-[420px] rounded-full bg-cyan-500/20 blur-[130px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-24 bottom-0 h-[320px] w-[320px] rounded-full bg-blue-600/20 blur-[120px]"
+          className="home-hero__glow pointer-events-none absolute -left-24 bottom-0 h-[320px] w-[320px] rounded-full bg-blue-600/20 blur-[120px]"
         />
-        <div className="cine-noise absolute inset-0" />
+        <div className="home-hero__noise cine-noise absolute inset-0" />
 
         <div className="relative mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
-          <div className="grid items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10 xl:gap-14">
-            {/* ---------------- LEFT: featured carousel ---------------- */}
-            <div className="order-2 lg:order-1">
+          <div className="grid items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-10 xl:gap-14">
+            {/* ---------------- LEFT: promotional copy ---------------- */}
+            <div className="order-1">
+              <p className="home-hero__eyebrow inline-flex items-center rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.32em] backdrop-blur-md">
+                BOOK · WATCH · ENJOY
+              </p>
+
+              <h1 className="home-hero__title mt-4 text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.25rem] xl:text-6xl">
+                Book Movie Tickets in{" "}
+                <span className="cine-gradient-text">Just a Few Clicks!</span>
+              </h1>
+
+              <p className="home-hero__description mt-4 max-w-xl text-sm leading-6 sm:text-base">
+                Discover the latest movies, choose your favourite theatre,
+                select your seats and book instantly.
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link
+                  to={heroPrimaryHref}
+                  className="cine-button-primary inline-flex min-w-[170px] items-center justify-center gap-2 px-6 py-3 text-sm font-semibold"
+                >
+                  <Ticket size={16} />
+                  <span className="whitespace-nowrap">Book Tickets Now</span>
+                  <ArrowRight size={16} />
+                </Link>
+
+                <Link
+                  to={heroTrailerHref}
+                  className="cine-button-secondary inline-flex min-w-[150px] items-center justify-center gap-2 px-6 py-3 text-sm font-medium"
+                >
+                  <Play size={15} className="fill-current" />
+                  <span className="whitespace-nowrap">Watch Trailers</span>
+                </Link>
+              </div>
+
+              <ul className="home-hero__benefits mt-6 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12px] sm:flex sm:flex-wrap sm:gap-x-5">
+                {HERO_BENEFITS.map(({ icon: Icon, label }) => (
+                  <li key={label} className="flex items-center gap-2">
+                    <span className="home-hero__benefit-icon grid h-6 w-6 shrink-0 place-items-center rounded-md">
+                      <Icon size={13} />
+                    </span>
+                    <span className="whitespace-nowrap">{label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* ---------------- RIGHT: featured carousel ---------------- */}
+            <div className="order-2">
               {featuredCount ? (
                 <div
                   className="cp-feat-carousel"
@@ -500,52 +547,6 @@ export default function Home() {
               )}
             </div>
 
-            {/* ---------------- RIGHT: promotional copy ---------------- */}
-            <div className="order-1 lg:order-2">
-              <p className="inline-flex items-center rounded-full border border-cyan-300/25 bg-cyan-300/10 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.32em] text-cyan-200 backdrop-blur-md">
-                BOOK · WATCH · ENJOY
-              </p>
-
-              <h1 className="mt-4 text-4xl font-bold leading-[1.05] tracking-tight text-white sm:text-5xl lg:text-[3.25rem] xl:text-6xl">
-                Book Movie Tickets in{" "}
-                <span className="cine-gradient-text">Just a Few Clicks!</span>
-              </h1>
-
-              <p className="mt-4 max-w-xl text-sm leading-6 text-white/65 sm:text-base">
-                Discover the latest movies, choose your favourite theatre,
-                select your seats and book instantly.
-              </p>
-
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <Link
-                  to={heroPrimaryHref}
-                  className="cine-button-primary inline-flex min-w-[170px] items-center justify-center gap-2 px-6 py-3 text-sm font-semibold"
-                >
-                  <Ticket size={16} />
-                  <span className="whitespace-nowrap">Book Tickets Now</span>
-                  <ArrowRight size={16} />
-                </Link>
-
-                <Link
-                  to={heroTrailerHref}
-                  className="cine-button-secondary inline-flex min-w-[150px] items-center justify-center gap-2 px-6 py-3 text-sm font-medium"
-                >
-                  <Play size={15} className="fill-current" />
-                  <span className="whitespace-nowrap">Watch Trailers</span>
-                </Link>
-              </div>
-
-              <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12px] text-white/55 sm:flex sm:flex-wrap sm:gap-x-5">
-                {HERO_BENEFITS.map(({ icon: Icon, label }) => (
-                  <li key={label} className="flex items-center gap-2">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-cyan-300/20 bg-cyan-300/10 text-cyan-300">
-                      <Icon size={13} />
-                    </span>
-                    <span className="whitespace-nowrap">{label}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
         </div>
       </section>
@@ -554,13 +555,13 @@ export default function Home() {
           BOOKING BENEFITS STRIP
       ============================================================ */}
       <section className="mx-auto max-w-[1440px] px-4 pb-2 pt-6 sm:px-8 lg:px-12">
-        <ul className="home-feature-strip grid grid-cols-2 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/70 p-3 backdrop-blur-md sm:grid-cols-3 lg:grid-cols-5 sm:p-4">
+        <ul className="home-feature-strip grid grid-cols-2 gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/70 p-3 backdrop-blur-md sm:grid-cols-3 xl:grid-cols-5 sm:p-4">
           {FEATURE_STRIP.map(({ icon: Icon, title, description }) => (
             <li
               key={title}
               className="group flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-[var(--brand-subtle)] last:col-span-2 sm:last:col-span-1"
             >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-cyan-300/20 bg-cyan-300/10 text-cyan-300 transition-colors group-hover:border-cyan-300/40 group-hover:text-cyan-200">
+              <span className="home-feature-icon grid h-10 w-10 shrink-0 place-items-center rounded-lg">
                 <Icon size={18} />
               </span>
               <span className="min-w-0">
@@ -738,7 +739,7 @@ export default function Home() {
           THEATRE PROMO
       ============================================================ */}
       <section className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-8 lg:px-12">
-        <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-400/10 via-white/[.03] to-blue-500/10 p-5 sm:p-8">
+        <div className="home-theatre relative overflow-hidden rounded-3xl p-5 sm:p-8">
           <div
             aria-hidden="true"
             className="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl"
@@ -746,7 +747,7 @@ export default function Home() {
 
           <div className="relative flex flex-col items-start justify-between gap-5 md:flex-row md:items-center">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[.25em] text-cyan-300">
+              <p className="home-theatre__eyebrow text-xs font-semibold uppercase tracking-[.25em]">
                 Your city, your screen
               </p>
 
@@ -754,15 +755,15 @@ export default function Home() {
                 Find the best theatre near you.
               </h2>
 
-              <p className="mt-1 flex items-center gap-2 text-sm text-white/45">
-                <MapPin size={15} className="text-cyan-300" />
+              <p className="mt-1 flex items-center gap-2 text-sm text-[var(--text-muted)]">
+                <MapPin size={15} className="text-[var(--brand-text)]" />
                 {selectedLocation?.city || "Choose a location to begin"}
               </p>
             </div>
 
             <Link
               to="/theaters"
-              className="rounded-full border border-white/15 bg-white/[.06] px-5 py-2.5 text-sm font-medium transition hover:bg-white/[.12]"
+              className="home-theatre__cta rounded-full px-5 py-2.5 text-sm font-medium transition"
             >
               Explore theatres
               <ArrowRight className="ml-2 inline" size={16} />

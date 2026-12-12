@@ -22,7 +22,7 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
   return (
     <Link
       to={`/movie/${id}`}
-      className={`group block min-w-0 animate-cine-rise ${className}`}
+      className={`group flex h-full min-w-0 flex-col animate-cine-rise ${className}`}
       style={{
         animationDelay: `${index * 60}ms`,
       }}
@@ -31,6 +31,9 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
         className="
           cine-card
           relative
+          flex
+          h-full
+          flex-col
           overflow-hidden
           rounded-lg
           border
@@ -57,7 +60,9 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
         <div
           className="
             relative
+            aspect-[2/3]
             w-full
+            shrink-0
             overflow-hidden
             bg-[var(--surface-soft)]
           "
@@ -69,14 +74,16 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
               loading="lazy"
               decoding="async"
               className="
-                w-full
+                absolute
+                inset-0
                 h-full
+                w-full
                 object-cover
+                object-center
                 transition
                 duration-700
                 ease-out
-                hover:scale-105
-                group-hover:scale-103
+                group-hover:scale-105
                 brightness-105
               "
             />
@@ -198,6 +205,9 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
 
         <div
           className="
+            flex
+            flex-1
+            flex-col
             p-2.5
 
             sm:p-4
@@ -207,11 +217,14 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
 
           <h3
             className="
-              truncate
+              line-clamp-2
+              min-h-[2.5rem]
               text-sm
               font-semibold
+              leading-tight
               text-[var(--text-primary)]
 
+              sm:min-h-[3rem]
               sm:text-base
             "
           >
@@ -255,15 +268,16 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
 
           <div
             className="
-              mt-2
+              mt-auto
               flex
               items-center
               justify-between
               gap-1
+              pt-2
               text-[9px]
               text-[var(--text-muted)]
 
-              sm:mt-3
+              sm:pt-3
               sm:text-[11px]
             "
           >
