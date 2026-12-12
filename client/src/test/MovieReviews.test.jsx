@@ -51,6 +51,7 @@ function renderReviews() {
 describe("movie audience reviews", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    delete document.documentElement.dataset.theme;
   });
 
   beforeEach(() => {
@@ -271,5 +272,110 @@ describe("movie audience reviews", () => {
     await waitFor(() => {
       expect(reportMovieReview).toHaveBeenCalledWith(8, { reason: "INAPPROPRIATE" });
     });
+  });
+
+  it("renders the theme-aware Reviews hierarchy in light mode", async () => {
+    document.documentElement.dataset.theme = "light";
+    const { container } = renderReviews();
+
+    await screen.findByText("A thoughtful film.");
+
+    expect(container.querySelector("#audience-reviews.cine-reviews")).not.toBeNull();
+    expect(container.querySelector(".cine-reviews__panel")).not.toBeNull();
+
+    // No legacy hardcoded dark surfaces may survive inside Reviews.
+    expect(container.innerHTML).not.toContain("bg-[#0b1017]");
+    expect(container.innerHTML).not.toContain("bg-[#111720]");
+
+    expect(screen.getByText("What audiences think")).toBeInTheDocument();
+    expect(screen.getByText("Overall audience")).toBeInTheDocument();
+    expect(screen.getByText("General audience")).toBeInTheDocument();
+    expect(screen.getByText("Verified theatre audience")).toBeInTheDocument();
+  });
+
+  it("keeps the same theme-aware Reviews hierarchy in dark mode", async () => {
+    document.documentElement.dataset.theme = "dark";
+    const { container } = renderReviews();
+
+    await screen.findByText("A thoughtful film.");
+
+    expect(container.querySelector("#audience-reviews.cine-reviews")).not.toBeNull();
+    expect(container.innerHTML).not.toContain("bg-[#0b1017]");
+    expect(container.innerHTML).not.toContain("bg-[#111720]");
+    expect(screen.getByText("What audiences think")).toBeInTheDocument();
+  });
+
+  it("switches theme live without remounting the Reviews section", async () => {
+    document.documentElement.dataset.theme = "dark";
+    renderReviews();
+
+    await screen.findByText("A thoughtful film.");
+    const panel = document.querySelector(".cine-reviews__panel");
+
+    document.documentElement.dataset.theme = "light";
+
+    expect(document.querySelector(".cine-reviews__panel")).toBe(panel);
+    expect(screen.getByText("A thoughtful film.")).toBeInTheDocument();
+    expect(screen.getByText("What audiences think")).toBeInTheDocument();
+  });
+
+  it("shows exactly one session-expired message with a sign in action", async () => {
+    const expired = () =>
+      Object.assign(new Error("Authentication required"), { status: 401 });
+
+    getMovieReviewSummary.mockRejectedValue(expired());
+    getMovieReviews.mockRejectedValue(expired());
+    getMyMovieReview.mockRejectedValue(expired());
+    getReviewEligibility.mockRejectedValue(expired());
+
+    renderReviews();
+
+    expect(await screen.findByText("Your session has expired")).toBeInTheDocument();
+    expect(screen.getAllByText(/session has expired/i)).toHaveLength(1);
+    expect(screen.queryByText(/Authentication required/)).not.toBeInTheDocument();
+
+    // Retrying cannot succeed until the user signs in again.
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  });
+
+  it("shows a loading state for reviews", async () => {
+    getMovieReviews.mockReturnValue(new Promise(() => {}));
+
+    renderReviews();
+
+    expect(await screen.findByText("Loading reviews...")).toBeInTheDocument();
+  });
+
+  it("shows an empty state when there are no published reviews", async () => {
+    getMovieReviews.mockResolvedValue({ reviews: [], totalElements: 0, totalPages: 0 });
+
+    renderReviews();
+
+    expect(await screen.findByText("No published reviews yet.")).toBeInTheDocument();
+  });
+
+  it("keeps long review text intact inside a wrapping review card", async () => {
+    const longText = "word ".repeat(120).trim();
+    getMovieReviews.mockResolvedValue({
+      reviews: [{
+        id: 31,
+        authorName: "Long Form Critic",
+        overallRating: 3,
+        reviewText: longText,
+        verifiedAttendance: false,
+        helpfulCount: 0,
+      }],
+      totalElements: 1,
+      totalPages: 1,
+    });
+
+    const { container } = renderReviews();
+
+    const body = await screen.findByText(longText);
+    expect(body).toHaveClass("cr-review__text");
+    expect(body.textContent).toBe(longText);
+    expect(container.querySelector(".cr-review")).not.toBeNull();
   });
 });

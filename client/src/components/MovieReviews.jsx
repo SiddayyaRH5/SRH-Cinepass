@@ -8,6 +8,7 @@ import {
   Loader2,
   MessageSquareText,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Star,
   ThumbsUp,
@@ -74,19 +75,32 @@ function reviewErrorMessage(error, fallback, publicRequest = false) {
   return error?.message || fallback;
 }
 
+function isSessionError(query) {
+  return Boolean(query.isError && query.error?.status === 401);
+}
+
+function isIndependentError(query) {
+  return Boolean(query.isError && query.error?.status !== 401);
+}
+
 function RatingSelect({ label, value, onChange, required = false }) {
   return (
-    <label className="grid gap-1 text-xs text-white/55">
-      <span>{label}{required ? " *" : ""}</span>
+    <label className="cr-label">
+      <span>
+        {label}
+        {required ? " *" : ""}
+      </span>
       <select
         value={value}
         onChange={onChange}
         required={required}
-        className="rounded-lg border border-white/10 bg-[#111720] px-3 py-2 text-sm text-white outline-none focus:border-cyan-300/50"
+        className="cr-input"
       >
         {!required && <option value="">Not rated</option>}
         {[1, 2, 3, 4, 5].map((rating) => (
-          <option value={rating} key={rating}>{rating} / 5</option>
+          <option value={rating} key={rating}>
+            {rating} / 5
+          </option>
         ))}
       </select>
     </label>
@@ -214,6 +228,29 @@ export default function MovieReviews({ movieId }) {
   const reviews = reviewPage?.reviews || [];
   const mine = mineQuery.data;
   const eligibility = eligibilityQuery.data || [];
+
+  // A 401 means one shared event - the session - even when several requests
+  // surface it. It is reported once, with a Sign in action instead of retries.
+  const hasSessionError = [
+    summaryQuery,
+    reviewsQuery,
+    mineQuery,
+    eligibilityQuery,
+  ].some(isSessionError);
+
+  // apiFetch signs the user out as soon as a 401 arrives, so `isAuthenticated`
+  // may already be false by the time the error renders. Remember that a
+  // session existed so the message stays truthful about an expired login.
+  const [hadSession, setHadSession] = React.useState(isAuthenticated);
+  React.useEffect(() => {
+    if (isAuthenticated) setHadSession(true);
+  }, [isAuthenticated]);
+  const sessionExpired = hasSessionError && hadSession;
+
+  const categoryAverages = CATEGORY_FIELDS
+    .map(([field, label]) => ({ field, label, value: summary?.[field] }))
+    .filter(({ value }) => value != null);
+
   const ratingCards = [
     {
       label: "Overall audience",
@@ -236,24 +273,59 @@ export default function MovieReviews({ movieId }) {
   ];
 
   return (
-    <section id="audience-reviews" className="mx-auto mt-16 max-w-[1200px] px-5 pb-16 sm:px-8 lg:px-12">
-      <div className="rounded-3xl border border-white/10 bg-[#0b1017] p-5 sm:p-8">
+    <section
+      id="audience-reviews"
+      className="cine-reviews mx-auto mt-16 max-w-[1200px] px-5 pb-16 sm:px-8 lg:px-12"
+    >
+      <div className="cine-reviews__panel">
         <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-cyan-300">
-              <MessageSquareText size={15} /> Audience reviews
+            <p className="cine-reviews__eyebrow">
+              <MessageSquareText size={15} aria-hidden="true" /> Audience reviews
             </p>
-            <h2 className="mt-2 text-2xl font-semibold text-white">What audiences think</h2>
-            <p className="mt-1 text-sm text-white/45">Ratings and reviews from the CinePass community.</p>
+            <h2 className="cine-reviews__title">What audiences think</h2>
+            <p className="cr-muted mt-1 text-sm">
+              Ratings and reviews from the CinePass community.
+            </p>
           </div>
         </div>
 
-        {summaryQuery.isError && (
-          <div role="alert" className="mt-5 flex flex-wrap items-center gap-3 text-sm text-rose-300">
-            <span>{reviewErrorMessage(summaryQuery.error, "Could not load review ratings.", true)}</span>
-            <button type="button" onClick={() => summaryQuery.refetch()} className="underline">
-              Retry ratings
-            </button>
+        {hasSessionError && (
+          <div role="alert" className="cr-alert cr-alert--session mt-5">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="cr-alert__title">
+                {sessionExpired
+                  ? "Your session has expired"
+                  : "Sign in to continue"}
+              </p>
+              <p className="mt-1">
+                {sessionExpired
+                  ? "Sign in again to load your review, check eligible screenings, or submit a new one. Retrying will not help until you sign in."
+                  : "Your CinePass session is not active. Sign in again to load your review, check eligible screenings, or submit a new one."}
+              </p>
+              <Link to="/login" className="cr-btn cr-btn--primary mt-3">
+                Sign in
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {isIndependentError(summaryQuery) && (
+          <div role="alert" className="cr-alert mt-5">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <span>
+                {reviewErrorMessage(summaryQuery.error, "Could not load review ratings.", true)}
+              </span>
+              <button
+                type="button"
+                onClick={() => summaryQuery.refetch()}
+                className="cr-link ml-2"
+              >
+                Retry ratings
+              </button>
+            </div>
           </div>
         )}
 
@@ -264,56 +336,90 @@ export default function MovieReviews({ movieId }) {
           {ratingCards.map(({ label, average, count, explanation }, index) => (
             <article
               key={label}
-              className={`rounded-2xl border px-4 py-4 ${
-                index === 0
-                  ? "border-amber-300/15 bg-amber-300/[.04]"
-                  : "border-white/10 bg-white/[.025]"
-              }`}
+              className={`cr-card ${index === 0 ? "cr-card--accent" : ""}`}
             >
-              <p className="text-xs font-medium text-white/55">{label}</p>
-              <div className="mt-2 flex items-center gap-2 text-amber-200">
-                <Star size={17} fill="currentColor" />
-                <span className="text-2xl font-semibold">
+              <p className="cr-card__label">{label}</p>
+              <div
+                className="cr-gold mt-2 flex items-center gap-2"
+                role="img"
+                aria-label={
+                  summaryQuery.isLoading
+                    ? `${label} rating is loading`
+                    : `${label} rating: ${ratingText(average)} out of 5`
+                }
+              >
+                <Star size={17} fill="currentColor" aria-hidden="true" />
+                <span className="cr-card__value" aria-hidden="true">
                   {summaryQuery.isLoading ? "—" : ratingText(average)}
                 </span>
-                <span className="text-xs text-white/35">/ 5</span>
+                <span className="cr-subtle text-xs" aria-hidden="true">/ 5</span>
               </div>
-              <p className="mt-1 text-xs text-white/40">
+              <p className="cr-subtle mt-1 text-xs">
                 {count || 0} published review{count === 1 ? "" : "s"}
               </p>
-              <p className="mt-2 text-xs leading-5 text-white/35">{explanation}</p>
+              <p className="cr-card__explain text-xs leading-5">{explanation}</p>
             </article>
           ))}
         </div>
-        <p className="mt-3 text-xs leading-5 text-white/35">
+
+        {categoryAverages.length > 0 && (
+          <div className="cr-card mt-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="cr-heading text-sm">Category averages</h3>
+              <span className="cr-subtle text-[11px]">Out of 5</span>
+            </div>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {categoryAverages.map(({ field, label, value }) => (
+                <div key={field} className="flex items-center gap-3">
+                  <span className="cr-muted w-20 shrink-0 text-xs">{label}</span>
+                  <div
+                    className="cr-meter flex-1"
+                    role="img"
+                    aria-label={`${label} average: ${ratingText(value)} out of 5`}
+                  >
+                    <div
+                      className="cr-meter__fill"
+                      style={{ width: `${Math.min(100, (Number(value) / 5) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="cr-gold w-14 shrink-0 text-right text-xs font-semibold">
+                    {`${ratingText(value)} / 5`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <p className="cr-subtle mt-3 text-xs leading-5">
           General reviews are self-reported. Verified theatre badges are assigned by the backend after it confirms eligible attendance; reviewers cannot grant themselves verified status.
         </p>
 
         {isAuthenticated ? (
-          <form onSubmit={submit} className="mt-8 rounded-2xl border border-cyan-300/15 bg-cyan-300/[.025] p-4 sm:p-6">
+          <form onSubmit={submit} className="cr-form mt-8 p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="font-semibold text-white">
+                <h3 className="cr-heading">
                   {mine ? (mine.status === "REMOVED" ? "Restore your review" : "Update your review") : "Write a review"}
                 </h3>
-                <p className="mt-1 text-xs leading-5 text-white/40">
+                <p className="cr-subtle mt-1 text-xs leading-5">
                   Reviews are checked by moderators before they appear publicly.
                 </p>
               </div>
               {mine?.status && mine.status !== "PUBLISHED" && (
-                <span className="rounded-full bg-amber-200/10 px-3 py-1 text-[11px] font-medium text-amber-100">
+                <span className="cr-chip cr-chip--status">
                   {mine.status === "REMOVED" ? "Removed" : `Status: ${mine.status.toLowerCase()}`}
                 </span>
               )}
             </div>
 
             {eligibility.length > 0 && (
-              <label className="mt-5 grid gap-1 text-xs text-white/55">
+              <label className="cr-label mt-5">
                 <span>Choose an eligible past screening to request a verified theatre review</span>
                 <select
                   value={form.bookingId}
                   onChange={(event) => updateForm("bookingId", event.target.value)}
-                  className="rounded-lg border border-white/10 bg-[#111720] px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-300/50"
+                  className="cr-input"
                 >
                   <option value="">General audience review</option>
                   {eligibility.map((item) => (
@@ -322,28 +428,42 @@ export default function MovieReviews({ movieId }) {
                     </option>
                   ))}
                 </select>
-                <span className="text-white/35">
+                <span className="cr-subtle">
                   The backend rechecks attendance before assigning the verified badge.
                 </span>
               </label>
             )}
 
-            {eligibilityQuery.isError && (
-              <div role="alert" className="mt-3 text-xs text-rose-300">
-                {reviewErrorMessage(eligibilityQuery.error, "Could not verify past attendance.")}
-                {" "}You can still submit a general review.
-                <button type="button" onClick={() => eligibilityQuery.refetch()} className="ml-2 underline">
-                  Retry attendance check
-                </button>
+            {isIndependentError(eligibilityQuery) && (
+              <div role="alert" className="cr-alert mt-3">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  {reviewErrorMessage(eligibilityQuery.error, "Could not verify past attendance.")}
+                  {" "}You can still submit a general review.
+                  <button
+                    type="button"
+                    onClick={() => eligibilityQuery.refetch()}
+                    className="cr-link ml-2"
+                  >
+                    Retry attendance check
+                  </button>
+                </div>
               </div>
             )}
-            {mineQuery.isError && (
-              <p role="alert" className="mt-3 text-xs text-rose-300">
-                {reviewErrorMessage(mineQuery.error, "Could not load your existing review.")}
-                <button type="button" onClick={() => mineQuery.refetch()} className="ml-2 underline">
-                  Retry
-                </button>
-              </p>
+            {isIndependentError(mineQuery) && (
+              <div role="alert" className="cr-alert mt-3">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <p className="min-w-0">
+                  {reviewErrorMessage(mineQuery.error, "Could not load your existing review.")}
+                  <button
+                    type="button"
+                    onClick={() => mineQuery.refetch()}
+                    className="cr-link ml-2"
+                  >
+                    Retry
+                  </button>
+                </p>
+              </div>
             )}
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -362,7 +482,7 @@ export default function MovieReviews({ movieId }) {
                 />
               ))}
             </div>
-            <label className="mt-4 grid gap-1 text-xs text-white/55">
+            <label className="cr-label mt-4">
               <span>Your review (optional)</span>
               <textarea
                 value={form.reviewText}
@@ -370,16 +490,16 @@ export default function MovieReviews({ movieId }) {
                 maxLength={2000}
                 rows={4}
                 placeholder="Share your thoughts about the movie."
-                className="resize-y rounded-xl border border-white/10 bg-[#111720] px-3 py-3 text-sm text-white outline-none placeholder:text-white/25 focus:border-cyan-300/50"
+                className="cr-input resize-y"
               />
-              <span className="text-right text-[11px] text-white/30">{form.reviewText.length}/2000</span>
+              <span className="cr-subtle text-right text-[11px]">{form.reviewText.length}/2000</span>
             </label>
-            <label className="mt-3 flex items-center gap-2 text-xs text-white/55">
+            <label className="cr-label mt-3 flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={form.spoiler}
                 onChange={(event) => updateForm("spoiler", event.target.checked)}
-                className="accent-cyan-300"
+                className="accent-[var(--brand)]"
               />
               This review contains spoilers
             </label>
@@ -387,7 +507,7 @@ export default function MovieReviews({ movieId }) {
               <button
                 type="submit"
                 disabled={submitMutation.isPending || mineQuery.isLoading || mineQuery.isError}
-                className="inline-flex items-center gap-2 rounded-full bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+                className="cr-btn cr-btn--primary"
               >
                 {submitMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
                 {mine ? "Submit update" : "Submit review"}
@@ -397,7 +517,7 @@ export default function MovieReviews({ movieId }) {
                   type="button"
                   disabled={deleteMutation.isPending}
                   onClick={removeReview}
-                  className="rounded-full border border-rose-300/20 px-4 py-2.5 text-xs text-rose-200/80 transition hover:bg-rose-300/10 disabled:opacity-50"
+                  className="cr-btn cr-btn--danger"
                 >
                   Remove my review
                 </button>
@@ -405,31 +525,44 @@ export default function MovieReviews({ movieId }) {
             </div>
           </form>
         ) : (
-          <div className="mt-8 rounded-2xl border border-white/10 bg-white/[.025] p-5 text-sm text-white/55">
-            <Link to="/login" className="font-semibold text-cyan-200 hover:text-cyan-100">Sign in</Link>
-            {" "}to write a review, mark one helpful, or report a concern.
-          </div>
+          !hasSessionError && (
+            <div className="cr-card mt-8 text-sm">
+              <p className="cr-muted">
+                <Link to="/login" className="cr-link">Sign in</Link>
+                {" "}to write a review, mark one helpful, or report a concern.
+              </p>
+            </div>
+          )
         )}
 
         <div className="mt-9">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h3 className="font-semibold text-white">Latest reviews</h3>
+            <h3 className="cr-heading">Latest reviews</h3>
             {reviewPage?.totalElements > 0 && (
-              <span className="text-xs text-white/35">{reviewPage.totalElements} total</span>
+              <span className="cr-subtle text-xs">{reviewPage.totalElements} total</span>
             )}
           </div>
           {reviewsQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-10 text-sm text-white/40">
+            <div className="cr-muted flex items-center gap-2 py-10 text-sm">
               <Loader2 size={16} className="animate-spin" /> Loading reviews...
             </div>
-          ) : reviewsQuery.isError ? (
-            <div role="alert" className="rounded-xl border border-rose-300/15 bg-rose-300/[.04] p-4 text-sm text-rose-200">
-              {reviewErrorMessage(reviewsQuery.error, "Could not load reviews.", true)}
-              <button type="button" onClick={() => reviewsQuery.refetch()} className="ml-3 underline">Retry reviews</button>
+          ) : isIndependentError(reviewsQuery) ? (
+            <div role="alert" className="cr-alert">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                {reviewErrorMessage(reviewsQuery.error, "Could not load reviews.", true)}
+                <button
+                  type="button"
+                  onClick={() => reviewsQuery.refetch()}
+                  className="cr-link ml-3"
+                >
+                  Retry reviews
+                </button>
+              </div>
             </div>
           ) : reviews.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center text-sm text-white/40">
-              <MessageSquareText size={22} className="mx-auto mb-2 text-white/25" />
+            <div className="cr-empty text-sm">
+              <MessageSquareText size={22} className="mx-auto mb-2 opacity-60" />
               No published reviews yet.
             </div>
           ) : (
@@ -437,44 +570,43 @@ export default function MovieReviews({ movieId }) {
               {reviews.map((review) => {
                 const hiddenSpoiler = review.spoiler && !revealed[review.id];
                 return (
-                  <article key={review.id} className="rounded-2xl border border-white/[.08] bg-white/[.02] p-4 sm:p-5">
+                  <article key={review.id} className="cr-review">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-white">{review.authorName || "CinePass member"}</span>
+                        <span className="cr-review__author">{review.authorName || "CinePass member"}</span>
                         {review.verifiedAttendance && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-200">
-                            <ShieldCheck size={12} /> Verified attendance
+                          <span className="cr-chip cr-chip--verified">
+                            <ShieldCheck size={12} aria-hidden="true" /> Verified attendance
                           </span>
                         )}
                         {!review.verifiedAttendance && (
-                          <span className="rounded-full bg-white/[.06] px-2.5 py-1 text-[10px] font-medium text-white/50">
-                            General audience
-                          </span>
+                          <span className="cr-chip">General audience</span>
                         )}
                         {review.ownReview && review.status && (
-                          <span className="rounded-full bg-amber-200/10 px-2.5 py-1 text-[10px] text-amber-100">
+                          <span className="cr-chip cr-chip--status">
                             {review.status === "PUBLISHED"
                               ? "Published"
                               : review.status.toLowerCase()}
                           </span>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-200">
-                        <Star size={14} fill="currentColor" /> {review.overallRating}/5
+                      <span
+                        className="cr-gold inline-flex items-center gap-1 text-sm font-semibold"
+                        role="img"
+                        aria-label={`Rated ${review.overallRating} out of 5`}
+                      >
+                        <Star size={14} fill="currentColor" aria-hidden="true" /> {review.overallRating}/5
                       </span>
                     </div>
                     {review.spoiler && (
-                      <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-100/70">
-                        <AlertTriangle size={13} /> Spoiler marked
+                      <p className="cr-gold mt-3 flex items-center gap-1.5 text-xs">
+                        <AlertTriangle size={13} aria-hidden="true" /> Spoiler marked
                       </p>
                     )}
                     {CATEGORY_FIELDS.some(([field]) => review[field] != null) && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {CATEGORY_FIELDS.filter(([field]) => review[field] != null).map(([field, label]) => (
-                          <span
-                            key={field}
-                            className="rounded-full border border-white/[.08] px-2.5 py-1 text-[10px] text-white/45"
-                          >
+                          <span key={field} className="cr-chip cr-chip--category">
                             {label} {review[field]}/5
                           </span>
                         ))}
@@ -484,15 +616,15 @@ export default function MovieReviews({ movieId }) {
                       <button
                         type="button"
                         onClick={() => setRevealed((state) => ({ ...state, [review.id]: true }))}
-                        className="mt-3 rounded-lg border border-amber-200/20 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/10"
+                        className="cr-btn cr-btn--ghost mt-3"
                       >
                         Show spoiler review
                       </button>
                     ) : review.reviewText ? (
-                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-white/70">{review.reviewText}</p>
+                      <p className="cr-review__text mt-3 text-sm leading-6">{review.reviewText}</p>
                     ) : null}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[.06] pt-3">
-                      <span className="text-[11px] text-white/30">
+                    <div className="cr-divider mt-4 flex flex-wrap items-center justify-between gap-3 pt-3">
+                      <span className="cr-subtle text-[11px]">
                         {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : ""}
                       </span>
                       {isAuthenticated && !review.ownReview && (
@@ -502,13 +634,9 @@ export default function MovieReviews({ movieId }) {
                             onClick={() => voteMutation.mutate(review.id)}
                             disabled={voteMutation.isPending}
                             aria-pressed={review.helpfulByCurrentUser}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
-                              review.helpfulByCurrentUser
-                                ? "border-cyan-300/35 bg-cyan-300/10 text-cyan-100"
-                                : "border-white/10 text-white/50 hover:border-cyan-300/30 hover:text-cyan-100"
-                            }`}
+                            className={`cr-btn cr-btn--chip ${review.helpfulByCurrentUser ? "is-active" : ""}`}
                           >
-                            <ThumbsUp size={13} /> Helpful ({review.helpfulCount})
+                            <ThumbsUp size={13} aria-hidden="true" /> Helpful ({review.helpfulCount})
                           </button>
                           {reportingId === review.id ? (
                             <>
@@ -516,7 +644,7 @@ export default function MovieReviews({ movieId }) {
                                 value={reportReason}
                                 onChange={(event) => setReportReason(event.target.value)}
                                 aria-label="Report reason"
-                                className="rounded-full border border-white/10 bg-[#111720] px-2.5 py-1.5 text-xs text-white"
+                                className="cr-input w-auto py-1.5 text-xs"
                               >
                                 <option value="INAPPROPRIATE">Inappropriate</option>
                                 <option value="SPAM">Spam</option>
@@ -529,11 +657,15 @@ export default function MovieReviews({ movieId }) {
                                 type="button"
                                 onClick={() => reportMutation.mutate(review.id)}
                                 disabled={reportMutation.isPending}
-                                className="rounded-full bg-rose-300/15 px-3 py-1.5 text-xs text-rose-100"
+                                className="cr-btn cr-btn--danger"
                               >
                                 Send report
                               </button>
-                              <button type="button" onClick={() => setReportingId(null)} className="text-xs text-white/40">
+                              <button
+                                type="button"
+                                onClick={() => setReportingId(null)}
+                                className="cr-btn cr-btn--ghost"
+                              >
                                 Cancel
                               </button>
                             </>
@@ -541,7 +673,7 @@ export default function MovieReviews({ movieId }) {
                             <button
                               type="button"
                               onClick={() => setReportingId(review.id)}
-                              className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/45 hover:text-white/75"
+                              className="cr-btn cr-btn--chip"
                             >
                               Report
                             </button>
@@ -561,18 +693,18 @@ export default function MovieReviews({ movieId }) {
                 type="button"
                 disabled={page <= 0}
                 onClick={() => setPage((value) => Math.max(0, value - 1))}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 px-3 py-2 text-xs text-white/60 disabled:opacity-30"
+                className="cr-btn cr-btn--ghost"
               >
-                <ChevronLeft size={14} /> Previous
+                <ChevronLeft size={14} aria-hidden="true" /> Previous
               </button>
-              <span className="text-xs text-white/35">Page {page + 1} of {reviewPage.totalPages}</span>
+              <span className="cr-subtle text-xs">Page {page + 1} of {reviewPage.totalPages}</span>
               <button
                 type="button"
                 disabled={page + 1 >= reviewPage.totalPages}
                 onClick={() => setPage((value) => value + 1)}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 px-3 py-2 text-xs text-white/60 disabled:opacity-30"
+                className="cr-btn cr-btn--ghost"
               >
-                Next <ChevronRight size={14} />
+                Next <ChevronRight size={14} aria-hidden="true" />
               </button>
             </div>
           )}
