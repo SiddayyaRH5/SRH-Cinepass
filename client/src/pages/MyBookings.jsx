@@ -72,11 +72,21 @@ export default function MyBookings() {
         if (!active) return;
 
         if (bookingsResult.status === "fulfilled") {
-          setBookings(
-            Array.isArray(bookingsResult.value)
-              ? bookingsResult.value
-              : []
-          );
+          let bookings = Array.isArray(bookingsResult.value)
+            ? bookingsResult.value
+            : [];
+
+          // Sort by bookingDate descending (newest first)
+          bookings = bookings.sort((a, b) => {
+            const aDate = new Date(a.bookingDate);
+            const bDate = new Date(b.bookingDate);
+            if (isNaN(aDate) && isNaN(bDate)) return 0;
+            if (isNaN(aDate)) return 1; // invalid date -> last
+            if (isNaN(bDate)) return -1; // invalid date -> first
+            return bDate - aDate;
+          });
+
+          setBookings(bookings);
         } else {
           toast.error(
             bookingsResult.reason?.message ||
