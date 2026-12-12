@@ -29,7 +29,7 @@ export default function MobileBottomNav() {
 
   if (hidden) return null;
 
-  const profileTo = isAuthenticated ? "/my-reviews" : "/login";
+  const profileTo = isAuthenticated ? "/profile" : "/login";
   const navItems = [
     ...items.filter((item) => !item.authOnly || isAuthenticated),
     { to: profileTo, label: "Profile", icon: UserRound, authOnly: false },

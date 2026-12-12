@@ -381,4 +381,25 @@ export const applyReferralCode = (payload) =>
     body: JSON.stringify(payload),
   });
 
+// PROFILE (always the signed-in customer - no user id is ever sent)
+export const getMyProfile = () => apiFetch("/api/users/me");
+
+export const updateMyProfile = (payload) =>
+  apiFetch("/api/users/me", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+export const changeMyPassword = (payload) =>
+  apiFetch("/api/users/me/password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const deleteMyAccount = (payload) =>
+  apiFetch("/api/users/me", {
+    method: "DELETE",
+    body: JSON.stringify(payload),
+  });
+
 export { API_BASE };
