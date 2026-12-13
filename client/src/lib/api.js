@@ -30,7 +30,6 @@ const PUBLIC_API_PATHS = [
   "/api/auth/password-reset/request",
   "/api/auth/password-reset/verify",
   "/api/auth/oauth/google",
-  "/api/auth/oauth/apple",
 ];
 
 export async function apiFetch(path, options = {}) {
@@ -99,12 +98,6 @@ export async function apiFetch(path, options = {}) {
 // AUTH (social)
 export const loginWithGoogle = (payload) =>
   apiFetch("/api/auth/oauth/google", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-
-export const loginWithApple = (payload) =>
-  apiFetch("/api/auth/oauth/apple", {
     method: "POST",
     body: JSON.stringify(payload),
   });

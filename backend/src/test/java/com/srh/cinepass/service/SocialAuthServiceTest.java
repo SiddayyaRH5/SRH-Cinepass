@@ -1,7 +1,5 @@
 package com.srh.cinepass.service;
 
-import tools.jackson.databind.ObjectMapper;
-import com.srh.cinepass.dto.AppleSocialLoginRequest;
 import com.srh.cinepass.dto.GoogleSocialLoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
 import com.srh.cinepass.entity.User;
@@ -18,12 +16,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.util.Base64;
@@ -45,29 +43,23 @@ class SocialAuthServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private HttpServer googleJwksServer;
-    private HttpServer appleJwksServer;
     private KeyPair googleKeyPair;
-    private KeyPair appleKeyPair;
     private SocialAuthService service;
 
     @BeforeEach
     void setUp() throws Exception {
         googleKeyPair = rsa();
-        appleKeyPair = rsa();
         googleJwksServer = jwksServer(googleKeyPair, "google-kid");
-        appleJwksServer = jwksServer(appleKeyPair, "apple-kid");
         service = new SocialAuthService(
                 userRepository, identityRepository, authService, passwordEncoder, objectMapper,
-                "google-client-id", "apple-client-id",
-                "http://127.0.0.1:" + googleJwksServer.getAddress().getPort() + "/jwks",
-                "http://127.0.0.1:" + appleJwksServer.getAddress().getPort() + "/jwks"
+                "google-client-id",
+                "http://127.0.0.1:" + googleJwksServer.getAddress().getPort() + "/jwks"
         );
     }
 
     @AfterEach
     void tearDown() {
         if (googleJwksServer != null) googleJwksServer.stop(0);
-        if (appleJwksServer != null) appleJwksServer.stop(0);
     }
 
     @Test
@@ -173,35 +165,6 @@ class SocialAuthServiceTest {
     }
 
     @Test
-    void appleNewUserCreatesUser() {
-        when(identityRepository.findByProviderAndProviderSubject("APPLE", "apple-sub")).thenReturn(Optional.empty());
-        when(userRepository.findByEmail("user@privaterelay.appleid.com")).thenReturn(Optional.empty());
-        when(passwordEncoder.encode(anyString())).thenReturn("hashed");
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> { User u = inv.getArgument(0); u.setId(11L); return u; });
-        when(identityRepository.saveAndFlush(any(UserSocialIdentity.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(authService.issueSession(any(User.class))).thenReturn(new LoginResponse("jwt", 11L, "Apple User", "user@privaterelay.appleid.com", "USER"));
-
-        AppleSocialLoginRequest req = new AppleSocialLoginRequest();
-        req.setIdToken(appleToken(Map.of("sub", "apple-sub", "email", "user@privaterelay.appleid.com", "email_verified", "true"), null));
-        req.setFirstName("Apple");
-        req.setLastName("User");
-
-        LoginResponse result = service.loginWithApple(req);
-        assertThat(result.getToken()).isEqualTo("jwt");
-        verify(userRepository).saveAndFlush(argThat(u -> "USER".equals(u.getRole()) && "Apple User".equals(u.getName())));
-    }
-
-    @Test
-    void appleRejectsNonceMismatch() {
-        AppleSocialLoginRequest req = new AppleSocialLoginRequest();
-        req.setIdToken(appleToken(Map.of("sub", "apple-sub", "email", "user@example.com", "email_verified", true), "actual-nonce"));
-        req.setNonce("expected-nonce");
-        assertThatThrownBy(() -> service.loginWithApple(req))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("nonce");
-    }
-
-    @Test
     void closedAccountIsRejected() {
         User user = new User("Closed", "user@example.com", "hash", "USER");
         user.setId(5L);
@@ -222,12 +185,6 @@ class SocialAuthServiceTest {
 
     private String googleToken(Map<String, Object> claims) {
         return token(googleKeyPair, "google-kid", "https://accounts.google.com", "google-client-id", claims, Instant.now().plusSeconds(300));
-    }
-
-    private String appleToken(Map<String, Object> claims, String nonce) {
-        java.util.Map<String, Object> mutable = new java.util.HashMap<>(claims);
-        if (nonce != null) mutable.put("nonce", nonce);
-        return token(appleKeyPair, "apple-kid", "https://appleid.apple.com", "apple-client-id", mutable, Instant.now().plusSeconds(300));
     }
 
     private String token(KeyPair kp, String kid, String iss, String aud, Map<String, Object> claims, Instant exp) {

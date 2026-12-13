@@ -1,8 +1,5 @@
 package com.srh.cinepass.service;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import com.srh.cinepass.dto.AppleSocialLoginRequest;
 import com.srh.cinepass.dto.GoogleSocialLoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
 import com.srh.cinepass.entity.User;
@@ -18,6 +15,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigInteger;
 import java.net.URI;
@@ -42,13 +41,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SocialAuthService {
 
     public static final String PROVIDER_GOOGLE = "GOOGLE";
-    public static final String PROVIDER_APPLE = "APPLE";
 
     static final String GOOGLE_ISSUER_HTTPS = "https://accounts.google.com";
     static final String GOOGLE_ISSUER_PLAIN = "accounts.google.com";
     static final String DEFAULT_GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
-    static final String APPLE_ISSUER = "https://appleid.apple.com";
-    static final String DEFAULT_APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
 
     private final UserRepository userRepository;
     private final UserSocialIdentityRepository identityRepository;
@@ -57,9 +53,7 @@ public class SocialAuthService {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String googleClientId;
-    private final String appleClientId;
     private final String googleJwksUrl;
-    private final String appleJwksUrl;
 
     private final Map<String, CachedJwks> jwksCache = new ConcurrentHashMap<>();
 
@@ -69,10 +63,9 @@ public class SocialAuthService {
             AuthService authService,
             PasswordEncoder passwordEncoder,
             ObjectMapper objectMapper,
-            @Value("${app.auth.google.client-id:}") String googleClientId,
-            @Value("${app.auth.apple.client-id:}") String appleClientId) {
+            @Value("${app.auth.google.client-id:}") String googleClientId) {
         this(userRepository, identityRepository, authService, passwordEncoder, objectMapper,
-                googleClientId, appleClientId, DEFAULT_GOOGLE_JWKS_URL, DEFAULT_APPLE_JWKS_URL);
+                googleClientId, DEFAULT_GOOGLE_JWKS_URL);
     }
 
     SocialAuthService(
@@ -82,18 +75,14 @@ public class SocialAuthService {
             PasswordEncoder passwordEncoder,
             ObjectMapper objectMapper,
             String googleClientId,
-            String appleClientId,
-            String googleJwksUrl,
-            String appleJwksUrl) {
+            String googleJwksUrl) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
         this.authService = authService;
         this.passwordEncoder = passwordEncoder;
         this.objectMapper = objectMapper;
         this.googleClientId = googleClientId == null ? "" : googleClientId.trim();
-        this.appleClientId = appleClientId == null ? "" : appleClientId.trim();
         this.googleJwksUrl = googleJwksUrl;
-        this.appleJwksUrl = appleJwksUrl;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
@@ -122,31 +111,6 @@ public class SocialAuthService {
         return authenticateOrCreate(PROVIDER_GOOGLE, subject, email, true, name, null);
     }
 
-    @Transactional
-    public LoginResponse loginWithApple(AppleSocialLoginRequest request) {
-        if (appleClientId.isBlank()) {
-            throw new IllegalStateException("Apple sign-in is not configured.");
-        }
-        if (request == null || isBlank(request.getIdToken())) {
-            throw new IllegalArgumentException("Apple identity token is required.");
-        }
-
-        Claims claims = verifyAppleIdToken(request.getIdToken().trim(), request.getNonce());
-        String subject = requiredClaim(claims, "sub");
-        String email = normalizeEmail(claims.get("email", String.class));
-        Boolean emailVerifiedClaim = claimAsNullableBoolean(claims.get("email_verified"));
-        boolean emailVerified = emailVerifiedClaim == null || emailVerifiedClaim;
-
-        if (emailVerifiedClaim != null && !emailVerifiedClaim) {
-            throw new IllegalArgumentException("Apple email is not verified.");
-        }
-
-        String suppliedName = joinName(request.getFirstName(), request.getLastName());
-        String name = firstNonBlank(suppliedName, emailLocalPart(email), "Apple User");
-
-        return authenticateOrCreate(PROVIDER_APPLE, subject, email, emailVerified, name, suppliedName);
-    }
-
     private LoginResponse authenticateOrCreate(String provider, String subject, String email, boolean emailVerified,
                                                String displayName, String suppliedName) {
         Optional<UserSocialIdentity> existingIdentity = identityRepository.findByProviderAndProviderSubject(provider, subject);
@@ -154,7 +118,7 @@ public class SocialAuthService {
             User user = existingIdentity.get().getUser();
             ensureAccountUsable(user);
             updateIdentity(existingIdentity.get(), email, emailVerified);
-            // Only fill missing name when Apple provides it for the first time; never overwrite with null/placeholder.
+            // Only fill missing name when a provider supplies it for the first time; never overwrite with null/placeholder.
             if (isBlank(user.getName()) && !isBlank(suppliedName)) {
                 user.setName(suppliedName.trim());
                 userRepository.saveAndFlush(user);
@@ -172,8 +136,6 @@ public class SocialAuthService {
         }
 
         if (email == null) {
-            // Apple may hide email on later logins, but first-time creation without email
-            // would create an unreachable orphan account. Require an email-bearing assertion.
             throw new IllegalArgumentException(providerLabel(provider) + " did not provide an email address for this new account.");
         }
 
@@ -233,17 +195,6 @@ public class SocialAuthService {
         }
         if (!audienceMatches(claims, googleClientId)) {
             throw new IllegalArgumentException("Invalid Google token audience.");
-        }
-        return claims;
-    }
-
-    private Claims verifyAppleIdToken(String idToken, String nonce) {
-        Claims claims = verifyJwtWithJwks(idToken, appleJwksUrl, nonce);
-        if (!APPLE_ISSUER.equals(claims.getIssuer())) {
-            throw new IllegalArgumentException("Invalid Apple token issuer.");
-        }
-        if (!audienceMatches(claims, appleClientId)) {
-            throw new IllegalArgumentException("Invalid Apple token audience.");
         }
         return claims;
     }
@@ -347,16 +298,6 @@ public class SocialAuthService {
         return false;
     }
 
-    private static Boolean claimAsNullableBoolean(Object value) {
-        if (value == null) return null;
-        if (value instanceof Boolean b) return b;
-        if (value instanceof String s) {
-            if ("true".equalsIgnoreCase(s)) return true;
-            if ("false".equalsIgnoreCase(s)) return false;
-        }
-        return null;
-    }
-
     private static String requiredClaim(Claims claims, String name) {
         String value = claims.get(name, String.class);
         if (isBlank(value)) throw new IllegalArgumentException("Identity token is missing required claim.");
@@ -382,19 +323,12 @@ public class SocialAuthService {
         return null;
     }
 
-    private static String joinName(String first, String last) {
-        String f = isBlank(first) ? "" : first.trim();
-        String l = isBlank(last) ? "" : last.trim();
-        String joined = (f + " " + l).trim();
-        return joined.isBlank() ? null : joined;
-    }
-
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
     }
 
     private static String providerLabel(String provider) {
-        return PROVIDER_APPLE.equals(provider) ? "Apple" : "Google";
+        return "Google";
     }
 
     private static boolean constantTimeEquals(String a, String b) {

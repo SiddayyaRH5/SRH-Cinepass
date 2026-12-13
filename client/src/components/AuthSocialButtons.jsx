@@ -1,6 +1,5 @@
 import React from "react";
-import { Apple } from "lucide-react";
-import { loginWithApple, loginWithGoogle } from "../lib/api";
+import { loginWithGoogle } from "../lib/api";
 
 function GoogleMark() {
   return (
@@ -37,30 +36,6 @@ function loadGoogleScript() {
   return googleScriptPromise;
 }
 
-let appleScriptPromise;
-function loadAppleScript() {
-  if (window.AppleID?.auth) return Promise.resolve();
-  if (!appleScriptPromise) {
-    appleScriptPromise = new Promise((resolve, reject) => {
-      const existing = document.querySelector('script[data-cinepass-apple-signin="true"]');
-      if (existing) {
-        existing.addEventListener("load", () => resolve(), { once: true });
-        existing.addEventListener("error", () => reject(new Error("Apple sign-in could not be loaded.")), { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js";
-      script.async = true;
-      script.defer = true;
-      script.dataset.cinepassAppleSignin = "true";
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Apple sign-in could not be loaded."));
-      document.head.appendChild(script);
-    });
-  }
-  return appleScriptPromise;
-}
-
 function randomNonce() {
   const bytes = new Uint8Array(16);
   window.crypto.getRandomValues(bytes);
@@ -75,8 +50,6 @@ async function sha256Hex(value) {
 
 export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled = false }) {
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
-  const appleClientId = import.meta.env.VITE_APPLE_CLIENT_ID || "";
-  const appleRedirectUri = import.meta.env.VITE_APPLE_REDIRECT_URI || "";
 
   const [loadingProvider, setLoadingProvider] = React.useState(null);
   const googleButtonHostRef = React.useRef(null);
@@ -168,51 +141,6 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
     }
   };
 
-  const handleAppleClick = async () => {
-    if (busy) return;
-    if (!appleClientId) {
-      handleError("Apple sign-in is not configured yet.");
-      return;
-    }
-    setLoadingProvider("APPLE");
-    try {
-      await loadAppleScript();
-      const nonce = randomNonce();
-      const hashedNonce = await sha256Hex(nonce);
-      window.AppleID.auth.init({
-        clientId: appleClientId,
-        scope: "name email",
-        redirectURI: appleRedirectUri || window.location.origin + "/login",
-        usePopup: true,
-        nonce: hashedNonce,
-      });
-      const result = await window.AppleID.auth.signIn();
-      const idToken = result?.authorization?.id_token;
-      const code = result?.authorization?.code;
-      if (!idToken) throw new Error("Apple did not return an identity token.");
-      const firstName = result?.user?.name?.firstName || "";
-      const lastName = result?.user?.name?.lastName || "";
-      const session = await loginWithApple({
-        idToken,
-        authorizationCode: code || "",
-        nonce,
-        firstName,
-        lastName,
-      });
-      onAuthSuccess?.(session);
-    } catch (error) {
-      // Apple popup cancellation can surface as different shapes.
-      const message = String(error?.message || error?.error || "");
-      if (message.toLowerCase().includes("popup_closed") || message.toLowerCase().includes("cancel")) {
-        handleError("Apple sign-in was cancelled.");
-      } else {
-        handleError(error?.message || "Apple authentication failed.");
-      }
-    } finally {
-      setLoadingProvider(null);
-    }
-  };
-
   return (
     <div className="cine-auth-social-block">
       <div className="cine-auth-divider" aria-hidden="true">
@@ -246,22 +174,11 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
             />
           )}
         </div>
-
-        <button
-          type="button"
-          className="social-auth-button cine-auth-social-btn apple"
-          disabled={busy || !appleClientId}
-          aria-label={appleClientId ? "Continue with Apple" : "Continue with Apple (not configured)"}
-          title={appleClientId ? "Continue with Apple" : "Apple sign-in is not configured yet"}
-          onClick={handleAppleClick}
-        >
-          <Apple size={18} aria-hidden="true" />
-          <span>{loadingProvider === "APPLE" ? "Connecting..." : "Apple"}</span>
-        </button>
       </div>
-      {!googleClientId && !appleClientId && (
+
+      {!googleClientId && (
         <p className="text-xs text-[var(--text-muted)] mt-2 text-center" role="status">
-          Social sign-in will appear when provider credentials are configured.
+          Google sign-in will appear when provider credentials are configured.
         </p>
       )}
     </div>

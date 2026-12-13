@@ -1,6 +1,5 @@
 package com.srh.cinepass.controller;
 
-import com.srh.cinepass.dto.AppleSocialLoginRequest;
 import com.srh.cinepass.dto.GoogleSocialLoginRequest;
 import com.srh.cinepass.dto.LoginResponse;
 import com.srh.cinepass.exception.RateLimitExceededException;
@@ -41,26 +40,6 @@ public class SocialAuthController {
             return ResponseEntity.badRequest().body(Map.of("message", safeMessage(e.getMessage(), "Google authentication failed.")));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", "Google authentication failed."));
-        }
-    }
-
-    @PostMapping("/apple")
-    public ResponseEntity<?> apple(@RequestBody AppleSocialLoginRequest request, HttpServletRequest httpRequest) {
-        rateLimiter.checkLogin("oauth-apple|" + remoteAddress(httpRequest));
-        try {
-            LoginResponse response = socialAuthService.loginWithApple(request);
-            return ResponseEntity.ok(response);
-        } catch (SocialAuthService.AccountLinkRequiredException e) {
-            return ResponseEntity.status(409).body(Map.of(
-                    "code", "ACCOUNT_LINK_REQUIRED",
-                    "message", e.getMessage()
-            ));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(503).body(Map.of("message", e.getMessage()));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", safeMessage(e.getMessage(), "Apple authentication failed.")));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Apple authentication failed."));
         }
     }
 
