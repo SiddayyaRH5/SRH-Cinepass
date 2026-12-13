@@ -20,7 +20,7 @@ function loadGoogleScript() {
       const existing = document.querySelector('script[data-cinepass-google-gsi="true"]');
       if (existing) {
         existing.addEventListener("load", () => resolve(), { once: true });
-        existing.addEventListener("error", () => reject(new Error("Google sign-in could not be loaded.")), { once: true });
+        existing.addEventListener("error", () => { existing.remove(); googleScriptPromise = undefined; reject(new Error("Google sign-in could not be loaded.")); }, { once: true });
         return;
       }
       const script = document.createElement("script");
@@ -29,7 +29,7 @@ function loadGoogleScript() {
       script.defer = true;
       script.dataset.cinepassGoogleGsi = "true";
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Google sign-in could not be loaded."));
+      script.onerror = () => { script.remove(); googleScriptPromise = undefined; reject(new Error("Google sign-in could not be loaded.")); };
       document.head.appendChild(script);
     });
   }
@@ -52,6 +52,8 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
   const [loadingProvider, setLoadingProvider] = React.useState(null);
+  const [scriptError, setScriptError] = React.useState("");
+  const [retryKey, setRetryKey] = React.useState(0);
   const googleButtonHostRef = React.useRef(null);
   const googleNonceRef = React.useRef("");
 
@@ -65,6 +67,7 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
   React.useEffect(() => {
     let cancelled = false;
     if (!googleClientId) return undefined;
+    setScriptError("");
 
     (async () => {
       try {
@@ -116,14 +119,13 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
         });
       } catch (error) {
         if (!cancelled) {
-          // do not surface load error unless user clicks; keeps UI calm
-          console.warn("Google sign-in init failed", error);
+          setScriptError(error?.message || "Google sign-in could not be loaded.");
         }
       }
     })();
 
     return () => { cancelled = true; };
-  }, [googleClientId, onAuthSuccess, handleError]);
+  }, [googleClientId, onAuthSuccess, handleError, retryKey]);
 
   const handleGoogleFallbackClick = async () => {
     if (busy) return;
@@ -160,7 +162,7 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
             <GoogleMark />
             <span>{loadingProvider === "GOOGLE" ? "Connecting..." : "Google"}</span>
           </button>
-          {googleClientId && (
+          {googleClientId && !scriptError && (
             <div
               ref={googleButtonHostRef}
               aria-hidden="true"
@@ -175,6 +177,13 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
           )}
         </div>
       </div>
+
+      {googleClientId && scriptError && (
+        <div role="alert" className="mt-2 flex flex-wrap items-center justify-center gap-2 text-center text-xs text-red-300">
+          <span>{scriptError}</span>
+          <button type="button" onClick={() => setRetryKey((value) => value + 1)} className="underline">Retry</button>
+        </div>
+      )}
 
       {!googleClientId && (
         <p className="text-xs text-[var(--text-muted)] mt-2 text-center" role="status">
