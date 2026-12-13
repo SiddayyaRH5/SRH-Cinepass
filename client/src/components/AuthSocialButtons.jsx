@@ -1,4 +1,5 @@
 import React from "react";
+import { Apple } from "lucide-react";
 import { loginWithGoogle } from "../lib/api";
 
 function GoogleMark() {
@@ -54,6 +55,31 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
   const [loadingProvider, setLoadingProvider] = React.useState(null);
   const [scriptError, setScriptError] = React.useState("");
   const [retryKey, setRetryKey] = React.useState(0);
+  const [appleOpen, setAppleOpen] = React.useState(false);
+  const appleCloseRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (!appleOpen) return undefined;
+
+    const previous = document.activeElement;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setAppleOpen(false);
+      } else if (event.key === "Tab") {
+        // The dialog has a single control: keep focus inside it.
+        event.preventDefault();
+        appleCloseRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    appleCloseRef.current?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus?.();
+    };
+  }, [appleOpen]);
   const googleButtonHostRef = React.useRef(null);
   const googleNonceRef = React.useRef("");
 
@@ -176,7 +202,57 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
             />
           )}
         </div>
+
+        <button
+          type="button"
+          className="social-auth-button cine-auth-social-btn apple"
+          aria-label="Continue with Apple (temporarily unavailable)"
+          aria-haspopup="dialog"
+          onClick={() => setAppleOpen(true)}
+        >
+          <Apple size={18} aria-hidden="true" />
+          <span>Apple</span>
+        </button>
       </div>
+
+      {appleOpen && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setAppleOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="apple-unavailable-title"
+            aria-describedby="apple-unavailable-message"
+            className="w-full max-w-sm animate-cine-scale rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-5 text-center shadow-2xl"
+          >
+            <span
+              aria-hidden="true"
+              className="mx-auto grid h-11 w-11 place-items-center rounded-full border border-[rgba(8,185,245,0.35)] bg-[var(--brand-subtle)] text-[var(--brand)]"
+            >
+              <Apple size={20} />
+            </span>
+            <h2 id="apple-unavailable-title" className="mt-3 text-base font-semibold text-[var(--text-primary)]">
+              Apple Sign In Unavailable
+            </h2>
+            <p id="apple-unavailable-message" className="mt-2 text-xs leading-5 text-[var(--text-muted)]">
+              Apple login is temporarily unavailable. We&apos;re working on bringing this feature to SRH CinePass.
+              Please use Google or email login in the meantime.
+            </p>
+            <button
+              ref={appleCloseRef}
+              type="button"
+              onClick={() => setAppleOpen(false)}
+              className="cine-button-primary mt-4 w-full px-4 py-2.5 text-sm font-semibold"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
 
       {googleClientId && scriptError && (
         <div role="alert" className="mt-2 flex flex-wrap items-center justify-center gap-2 text-center text-xs text-red-300">
