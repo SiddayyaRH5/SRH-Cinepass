@@ -35,20 +35,30 @@ export default function MobileBottomNav() {
     { to: profileTo, label: "Profile", icon: UserRound, authOnly: false },
   ];
 
+  // Derive the column count from the *rendered* items so a logged-out visitor
+  // (Home, Movies, Profile) gets three equal columns instead of a reserved
+  // fourth slot that leaves dead space on the right.
+  const gridTemplateColumns = `repeat(${navItems.length}, minmax(0, 1fr))`;
+
   return (
     <nav
       aria-label="Mobile primary navigation"
       className="fixed inset-x-0 bottom-0 z-[90] border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--elevated)_92%,transparent)] backdrop-blur-xl md:hidden"
       style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0px)" }}
     >
-      <div className={`mx-auto grid max-w-lg gap-1 px-2 pb-2 pt-2 ${navItems.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
+      <div
+        className="grid w-full gap-1 px-2 pb-2 pt-2"
+        style={{ gridTemplateColumns }}
+        data-testid="mobile-bottom-nav-grid"
+        data-nav-count={navItems.length}
+      >
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={`${to}-${label}`}
             to={to}
             end={end}
             className={({ isActive }) =>
-              `flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${
+              `flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${
                 isActive
                   ? "bg-[var(--brand-subtle)] text-[var(--brand-text)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
