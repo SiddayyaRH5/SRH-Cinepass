@@ -126,7 +126,7 @@ function getMovieId(movie) {
   return movie?.id ?? movie?._id;
 }
 
-function FeaturedSideCard({ movie, side, onSelect }) {
+function FeaturedSideCard({ movie, position, onSelect }) {
   const poster = getMoviePoster(movie);
   const title = movie?.title || "Untitled";
   const rating = Number(movie?.rating ?? movie?.vote_average ?? 0);
@@ -135,7 +135,7 @@ function FeaturedSideCard({ movie, side, onSelect }) {
     <button
       type="button"
       onClick={onSelect}
-      className={`cp-feat-side cp-feat-side--${side}`}
+      className={`cp-feat-side cp-feat-side--${position}`}
       aria-label={`Show ${title} as the featured movie`}
       title={title}
     >
@@ -302,13 +302,65 @@ export default function Home() {
     return d > today;
   });
 
-  // The three movies featured in the hero carousel. Prefer titles that are
-  // actually bookable; fall back to the wider catalogue so the hero is never
-  // empty on a quiet catalogue.
+  // Featured hero movies (up to 5). Priority uses real available signals only:
+  // 1) released + has bookable non-expired/non-cancelled show now (strongest)
+  // 2) number of active bookable shows (real demand/supply proxy)
+  // 3) rating / vote_average (real quality signal)
+  // 4) release date (recency tie-breaker)
+  // No popularity/voteCount/featured backend fields exist in the movie DTO.
   const featuredMovies = React.useMemo(() => {
-    const source = nowShowing.length >= 3 ? nowShowing : movies.length ? movies : nowShowing;
-    return source.slice(0, 3);
-  }, [nowShowing, movies]);
+    const bookableShowCount = (movie) =>
+      (showsData || []).filter((show) => {
+        if (show.movie?.id?.toString() !== movie.id?.toString()) return false;
+        if (["ARCHIVED", "CANCELLED", "EXPIRED"].includes(show.status)) return false;
+        return !show.showDate || show.showDate >= today;
+      }).length;
+
+    const uniqueById = (list) => {
+      const seen = new Set();
+      const out = [];
+      for (const movie of list) {
+        const id = String(getMovieId(movie) ?? "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push(movie);
+      }
+      return out;
+    };
+
+    const ranked = uniqueById(movies)
+      .filter((movie) => {
+        const poster = getMoviePoster(movie);
+        return Boolean(poster && String(poster).trim());
+      })
+      .map((movie) => {
+        const releaseDate = movie.releaseDate || movie.release_date;
+        const released = !releaseDate || releaseDate <= today;
+        const shows = bookableShowCount(movie);
+        const bookableNow = released && shows > 0;
+        const ratingRaw = Number(movie?.rating ?? movie?.vote_average ?? 0);
+        const rating = Number.isFinite(ratingRaw) ? ratingRaw : 0;
+        const releaseTs = releaseDate ? new Date(releaseDate).getTime() : 0;
+        return { movie, bookableNow, shows, rating, releaseTs: Number.isFinite(releaseTs) ? releaseTs : 0 };
+      })
+      .sort((a, b) => {
+        if (a.bookableNow !== b.bookableNow) return a.bookableNow ? -1 : 1;
+        if (a.shows !== b.shows) return b.shows - a.shows;
+        if (a.rating !== b.rating) return b.rating - a.rating;
+        return b.releaseTs - a.releaseTs;
+      })
+      .map((entry) => entry.movie);
+
+    // Prefer bookable-now titles first; keep ranked fallback when catalogue is sparse.
+    const bookableFirst = ranked.filter((movie) => {
+      const releaseDate = movie.releaseDate || movie.release_date;
+      const released = !releaseDate || releaseDate <= today;
+      return released && bookableShowCount(movie) > 0;
+    });
+    const source = bookableFirst.length ? [...bookableFirst, ...ranked.filter((m) => !bookableFirst.includes(m))] : ranked;
+
+    return uniqueById(source).slice(0, 5);
+  }, [movies, showsData, today]);
 
   const genreFilters = React.useMemo(() => {
     const preferred = CORE_GENRES.filter((name) =>
@@ -364,6 +416,14 @@ export default function Home() {
   const rightMovie =
     featuredCount >= 3
       ? featuredMovies[(safeActive + 1) % featuredCount]
+      : null;
+  const farLeftMovie =
+    featuredCount >= 5
+      ? featuredMovies[(safeActive + featuredCount - 2) % featuredCount]
+      : null;
+  const farRightMovie =
+    featuredCount >= 5
+      ? featuredMovies[(safeActive + 2) % featuredCount]
       : null;
 
   const goPrevious = () =>
@@ -472,11 +532,23 @@ export default function Home() {
                     }
                   }}
                 >
-                  <div className="cp-feat-stage">
+                  <div className={`cp-feat-stage ${featuredCount >= 5 ? "cp-feat-stage--five" : ""}`}>
+                    {farLeftMovie && (
+                      <FeaturedSideCard
+                        movie={farLeftMovie}
+                        position="far-left"
+                        onSelect={() =>
+                          setActiveFeatured(
+                            (safeActive - 2 + featuredCount) % featuredCount
+                          )
+                        }
+                      />
+                    )}
+
                     {leftMovie && (
                       <FeaturedSideCard
                         movie={leftMovie}
-                        side="left"
+                        position={featuredCount >= 5 ? "left" : "left"}
                         onSelect={() =>
                           setActiveFeatured(
                             (safeActive - 1 + featuredCount) % featuredCount
@@ -490,9 +562,19 @@ export default function Home() {
                     {rightMovie && (
                       <FeaturedSideCard
                         movie={rightMovie}
-                        side="right"
+                        position={featuredCount >= 5 ? "right" : "right"}
                         onSelect={() =>
                           setActiveFeatured((safeActive + 1) % featuredCount)
+                        }
+                      />
+                    )}
+
+                    {farRightMovie && (
+                      <FeaturedSideCard
+                        movie={farRightMovie}
+                        position="far-right"
+                        onSelect={() =>
+                          setActiveFeatured((safeActive + 2) % featuredCount)
                         }
                       />
                     )}
