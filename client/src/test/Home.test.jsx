@@ -327,4 +327,49 @@ describe("Home recommendations", () => {
       });
     });
   });
+
+  it("features up to five real movies ranked by bookable shows then rating", async () => {
+    localStorage.clear();
+    getRecommendationHome.mockResolvedValue({ ...recommendationPayload(), personalized: false, hasHistory: false, sections: [] });
+
+    const movies = [
+      { id: 1, title: "Bookable Low Rated", posterUrl: "/1.jpg", rating: 6.0, releaseDate: "2026-01-01", genre: "Action" },
+      { id: 2, title: "Bookable High Rated", posterUrl: "/2.jpg", rating: 9.1, releaseDate: "2026-01-01", genre: "Drama" },
+      { id: 3, title: "No Shows High Rated", posterUrl: "/3.jpg", rating: 9.5, releaseDate: "2026-01-01", genre: "Thriller" },
+      { id: 4, title: "Bookable Mid Rated", posterUrl: "/4.jpg", rating: 7.5, releaseDate: "2026-01-01", genre: "Comedy" },
+      { id: 5, title: "Bookable Second", posterUrl: "/5.jpg", rating: 8.2, releaseDate: "2026-01-01", genre: "Romance" },
+      { id: 6, title: "Extra Sixth", posterUrl: "/6.jpg", rating: 9.9, releaseDate: "2026-01-01", genre: "Sci-Fi" },
+    ];
+
+    getMovies.mockResolvedValue(movies);
+    getShows.mockResolvedValue([
+      { movie: { id: 1 }, status: "ACTIVE", showDate: "2099-01-01" },
+      { movie: { id: 2 }, status: "ACTIVE", showDate: "2099-01-01" },
+      { movie: { id: 2 }, status: "ACTIVE", showDate: "2099-01-02" },
+      { movie: { id: 4 }, status: "ACTIVE", showDate: "2099-01-01" },
+      { movie: { id: 5 }, status: "ACTIVE", showDate: "2099-01-01" },
+      { movie: { id: 6 }, status: "EXPIRED", showDate: "2000-01-01" },
+    ]);
+
+    renderHome();
+
+    const carousel = await screen.findByRole("group", { name: "Featured movies" });
+    expect(carousel).toBeInTheDocument();
+
+    // 5 dots => 5 featured movies selected.
+    const tabs = Array.from(carousel.querySelectorAll('[role="tab"]'));
+    expect(tabs).toHaveLength(5);
+
+    // Top ranked by bookable+show-count+rating should be Bookable High Rated (center card default).
+    expect(screen.getAllByText("Bookable High Rated").length).toBeGreaterThan(0);
+
+    // All four real bookable titles must be present; remaining slot is filled by best real fallback.
+    expect(screen.getByRole("tab", { name: /Bookable High Rated/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Bookable Second/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Bookable Mid Rated/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Bookable Low Rated/ })).toBeInTheDocument();
+    // No duplicate tabs.
+    const labels = tabs.map((t) => t.getAttribute("aria-label"));
+    expect(new Set(labels).size).toBe(labels.length);
+  });
 });
