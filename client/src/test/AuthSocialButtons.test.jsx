@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AuthSocialButtons from "../components/AuthSocialButtons";
 
@@ -77,5 +77,56 @@ describe("AuthSocialButtons", () => {
     );
     expect(appleLoads).toHaveLength(0);
     appleScript.mockRestore();
+  });
+
+  it("lays Google and Apple out in two equal-width columns with equal height", () => {
+    render(<AuthSocialButtons />);
+
+    const google = screen.getByRole("button", { name: /continue with google/i });
+    const apple = screen.getByRole("button", { name: /continue with apple/i });
+    const row = apple.parentElement;
+
+    expect(row.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(google.style.width).toBe("100%");
+    expect(apple.style.width).toBe("100%");
+    expect(google.style.minHeight).toBe(apple.style.minHeight);
+  });
+
+  it("resizes the GIS button with its column and never duplicates it", async () => {
+    vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com");
+
+    const widths = [];
+    const renderButton = vi.fn((host, options) => {
+      widths.push(options.width);
+      host.innerHTML = '<div data-testid="gis-button"></div>';
+    });
+    window.google = {
+      accounts: { id: { initialize: vi.fn(), renderButton, prompt: vi.fn() } },
+    };
+
+    let resizeCallback;
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resizeCallback = callback; }
+      observe() {}
+      disconnect() {}
+    };
+
+    try {
+      const { container } = render(<AuthSocialButtons />);
+      await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(1));
+
+      const host = container.querySelector(".cine-auth-social-btn-wrap > div");
+      Object.defineProperty(host, "offsetWidth", { value: 320, configurable: true });
+      resizeCallback();
+
+      await waitFor(() => expect(renderButton).toHaveBeenCalledTimes(2));
+      expect(widths[0]).toBe(200);
+      expect(widths[1]).toBe(320);
+      expect(container.querySelectorAll('[data-testid="gis-button"]')).toHaveLength(1);
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver;
+      vi.unstubAllEnvs();
+    }
   });
 });

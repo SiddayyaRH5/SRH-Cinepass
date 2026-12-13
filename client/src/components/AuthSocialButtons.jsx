@@ -92,6 +92,7 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
   // Initialize Google and render the official button invisibly over our styled button.
   React.useEffect(() => {
     let cancelled = false;
+    let resizeObserver;
     if (!googleClientId) return undefined;
     setScriptError("");
 
@@ -128,21 +129,39 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
           nonce: await sha256Hex(googleNonceRef.current),
         });
 
-        // Render official GIS button in an overlay host (kept transparent) so clicks
-        // trigger the real Google flow while our branded button remains visible.
-        googleButtonHostRef.current.innerHTML = "";
-        const width = Math.max(280, Math.floor(googleButtonHostRef.current.offsetWidth || 320));
-        window.google.accounts.id.renderButton(googleButtonHostRef.current, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          shape: "rectangular",
-          width,
-          click_listener: () => {
-            // prevent double-submit feel: busy state is handled by callback/loading
-          },
-        });
+        // Render the official GIS button in an overlay host (kept transparent) so
+        // clicks trigger the real Google flow while our branded button stays visible.
+        // The GIS iframe does not follow CSS width, so its width is measured from the
+        // actual column and re-rendered whenever that column changes.
+        const renderGoogleButton = () => {
+          const host = googleButtonHostRef.current;
+          if (cancelled || !window.google?.accounts?.id || !host) return;
+
+          const measured = Math.floor(host.offsetWidth || host.parentElement?.offsetWidth || 0);
+          // GIS supports 200-400px; never render wider than the available column.
+          const width = Math.min(400, Math.max(200, measured || 200));
+
+          // Clearing the host first prevents duplicate GIS buttons/listeners.
+          host.innerHTML = "";
+          window.google.accounts.id.renderButton(host, {
+            type: "standard",
+            theme: "outline",
+            size: "large",
+            text: "continue_with",
+            shape: "rectangular",
+            width,
+            click_listener: () => {
+              // busy state is handled by the credential callback
+            },
+          });
+        };
+
+        renderGoogleButton();
+
+        if (typeof ResizeObserver !== "undefined" && googleButtonHostRef.current) {
+          resizeObserver = new ResizeObserver(() => renderGoogleButton());
+          resizeObserver.observe(googleButtonHostRef.current);
+        }
       } catch (error) {
         if (!cancelled) {
           setScriptError(error?.message || "Google sign-in could not be loaded.");
@@ -150,7 +169,10 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+    };
   }, [googleClientId, onAuthSuccess, handleError, retryKey]);
 
   const handleGoogleFallbackClick = async () => {
@@ -175,11 +197,20 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
         <span>or continue with</span>
       </div>
 
-      <div className="cine-auth-social">
-        <div className="cine-auth-social-btn-wrap" style={{ position: "relative" }}>
+      <div
+        className="cine-auth-social"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: "0.75rem",
+          alignItems: "stretch",
+        }}
+      >
+        <div className="cine-auth-social-btn-wrap" style={{ position: "relative", minWidth: 0 }}>
           <button
             type="button"
             className="social-auth-button cine-auth-social-btn google"
+            style={{ width: "100%", minHeight: "3rem" }}
             disabled={busy || !googleClientId}
             aria-label={googleClientId ? "Continue with Google" : "Continue with Google (not configured)"}
             title={googleClientId ? "Continue with Google" : "Google sign-in is not configured yet"}
@@ -206,6 +237,7 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
         <button
           type="button"
           className="social-auth-button cine-auth-social-btn apple"
+          style={{ width: "100%", minHeight: "3rem" }}
           aria-label="Continue with Apple (temporarily unavailable)"
           aria-haspopup="dialog"
           onClick={() => setAppleOpen(true)}
