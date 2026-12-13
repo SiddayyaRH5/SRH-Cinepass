@@ -199,9 +199,9 @@ export default function Ticket() {
   const admitted = ticket.status === "USED";
 
   return (
-    <main className="min-h-screen px-4 pb-20 pt-28 sm:px-6 lg:px-10">
+    <main className="min-h-screen px-4 pb-24 pt-24 sm:px-6 sm:pb-20 sm:pt-28 lg:px-10">
       <div className="mx-auto max-w-[1120px]">
-        <div className="no-print mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="no-print mb-5 flex flex-col justify-between gap-4 sm:mb-7 sm:flex-row sm:items-end">
           <div>
             <button
               type="button"
@@ -216,7 +216,7 @@ export default function Ticket() {
               SRH CinePass digital ticket
             </p>
 
-            <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold sm:text-4xl">
               {admitted ? "Your movie ticket" : "Your cinema ticket"}
             </h1>
           </div>
@@ -265,22 +265,80 @@ export default function Ticket() {
                 </span>
               </div>
 
-              <div className="mt-7 flex flex-col gap-5 sm:mt-8 sm:flex-row sm:gap-6">
-                <div className="h-32 w-24 shrink-0 overflow-hidden rounded-2xl border border-[var(--ticket-border)] bg-[var(--brand-subtle)] sm:h-40 sm:w-28">
-                  {ticket.moviePosterUrl ? (
-                    <img
-                      src={ticket.moviePosterUrl}
-                      alt={ticket.movieTitle || "Movie poster"}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="grid h-full place-items-center text-[var(--ticket-accent)]">
-                      <TicketIcon size={34} />
-                    </div>
-                  )}
+              <div className="mt-5 grid grid-cols-[minmax(0,0.84fr)_minmax(0,1.16fr)] items-start gap-2.5 sm:mt-8 sm:gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-start">
+                <div className="min-w-0">
+                  <div className="aspect-[2/3] w-full max-w-[148px] overflow-hidden rounded-2xl border border-[var(--ticket-border)] bg-[var(--brand-subtle)] sm:max-w-[170px] md:h-40 md:w-28 md:max-w-none md:aspect-auto">
+                    {ticket.moviePosterUrl ? (
+                      <img
+                        src={ticket.moviePosterUrl}
+                        alt={ticket.movieTitle || "Movie poster"}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="grid h-full min-h-[180px] place-items-center text-[var(--ticket-accent)] md:min-h-0">
+                        <TicketIcon size={34} />
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="ticket-accent mt-3 text-[10px] font-semibold uppercase tracking-[.2em] md:hidden">
+                    Now showing
+                  </p>
+                  <h2 className="mt-1 break-words text-[1.05rem] font-semibold leading-tight text-[var(--ticket-text)] sm:text-2xl md:hidden">
+                    {ticket.movieTitle || "Movie"}
+                  </h2>
+                  <p className="ticket-muted mt-2 flex items-start gap-1.5 break-words text-[11px] leading-4 sm:text-sm md:hidden">
+                    <MapPin size={13} className="mt-0.5 shrink-0 text-[var(--ticket-accent)]" />
+                    <span className="min-w-0">
+                      {ticket.theatreName || "Theatre"}
+                      {ticket.theatreCity ? ` · ${ticket.theatreCity}` : ""}
+                    </span>
+                  </p>
+                  {ticket.screenNumber ? (
+                    <p className="ticket-muted mt-1 text-[11px] sm:text-sm md:hidden">
+                      Screen {ticket.screenNumber}
+                    </p>
+                  ) : null}
                 </div>
 
-                <div className="min-w-0">
+                <div className="min-w-0 md:hidden">
+                  <div className="ticket-qr-frame relative mx-auto w-full max-w-[176px] overflow-hidden rounded-2xl border border-[var(--ticket-border)] bg-white p-2 shadow-[0_16px_36px_rgba(0,0,0,.16)] sm:max-w-[200px]">
+                    {qrLoading ? (
+                      <div className="grid aspect-square w-full place-items-center bg-slate-100 text-slate-500">
+                        <Loader2 className="animate-spin" size={24} />
+                      </div>
+                    ) : qrUrl ? (
+                      <img
+                        src={qrUrl}
+                        alt="SRH CinePass ticket QR code"
+                        className="ticket-qr aspect-square w-full object-contain"
+                      />
+                    ) : (
+                      <div className="grid aspect-square w-full place-items-center bg-slate-100 px-3 text-center text-[11px] text-slate-500">
+                        {qrError || "QR code unavailable"}
+                      </div>
+                    )}
+
+                    {ticket.status !== "BOOKED" && (
+                      <div className="absolute inset-0 grid place-items-center bg-slate-950/70 backdrop-blur-[1px]">
+                        <span className="rotate-[-8deg] rounded-xl border-2 border-white/70 px-3 py-1.5 text-sm font-bold uppercase tracking-widest text-white">
+                          {status.label}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="ticket-accent mt-2.5 text-center text-[10px] font-semibold uppercase tracking-[.22em]">
+                    Scan for entry
+                  </p>
+                  <p className="ticket-label mt-1 text-center text-[9px] uppercase tracking-[.14em]">
+                    Show at theatre entrance
+                  </p>
+                  <p className="ticket-muted mt-2 break-all text-center font-mono text-[10px] leading-4 sm:text-xs">
+                    {ticket.ticketReference || "—"}
+                  </p>
+                </div>
+
+                <div className="hidden min-w-0 md:block">
                   <p className="ticket-accent text-[10px] font-semibold uppercase tracking-[.24em]">
                     Now showing
                   </p>
@@ -307,7 +365,7 @@ export default function Ticket() {
 
               <div className="ticket-divider my-6 border-t border-dashed sm:my-7" />
 
-              <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-5 lg:grid-cols-3">
                 <Detail
                   icon={CalendarDays}
                   label="Show date"
@@ -399,9 +457,14 @@ export default function Ticket() {
                 Present this QR code at the theatre entrance. The QR code is
                 checked online by authorised staff and can be used only once.
               </div>
+
+              <div className="mt-4 flex items-center justify-between gap-3 border-t border-dashed border-[var(--ticket-divider)] pt-4 text-[10px] uppercase tracking-[.16em] text-[var(--ticket-label)] md:hidden">
+                <span>{ticket.status === "BOOKED" ? "Single entry \u00b7 Non-transferable" : status.label}</span>
+                <span className="text-right">Issued {formatDateTime(ticket.issuedAt)}</span>
+              </div>
             </div>
 
-            <aside className="ticket-entry-panel relative flex min-w-0 flex-col justify-between border-t p-5 sm:p-7 lg:border-l lg:border-t-0 lg:p-8">
+            <aside className="ticket-entry-panel relative hidden min-w-0 flex-col justify-between border-t p-5 sm:p-7 md:flex lg:border-l lg:border-t-0 lg:p-8">
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <p className="ticket-accent text-[10px] font-semibold uppercase tracking-[.24em]">

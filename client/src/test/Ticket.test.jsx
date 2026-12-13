@@ -68,17 +68,18 @@ describe("Digital ticket page", () => {
     renderTicket();
 
     expect(
-      await screen.findByRole("heading", { name: "Interstellar" })
-    ).toBeInTheDocument();
+      (await screen.findAllByRole("heading", { name: "Interstellar" })).length
+    ).toBeGreaterThan(0);
 
-    expect(screen.getByText("PVR Nexus · Hyderabad")).toBeInTheDocument();
+    expect(screen.getAllByText(/PVR Nexus/).length).toBeGreaterThan(0);
     expect(screen.getByText("A1, A2")).toBeInTheDocument();
-    expect(screen.getByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getAllByText("Asha Rao").length).toBeGreaterThan(0);
     expect(screen.getAllByText("SRH-ABCDEFGHJKLM").length).toBeGreaterThan(0);
-    expect(screen.getByText("Valid for entry")).toBeInTheDocument();
+    expect(screen.getAllByText("Valid for entry").length).toBeGreaterThan(0);
 
-    const qr = await screen.findByAltText("SRH CinePass ticket QR code");
-    expect(qr).toHaveAttribute("src", "blob:test-qr");
+    const qrImages = await screen.findAllByAltText("SRH CinePass ticket QR code");
+    expect(qrImages.length).toBeGreaterThan(0);
+    qrImages.forEach((qr) => expect(qr).toHaveAttribute("src", "blob:test-qr"));
   });
 
   it("opens the browser print dialog for download / print", async () => {
@@ -86,8 +87,9 @@ describe("Digital ticket page", () => {
 
     renderTicket();
 
-    await screen.findByRole("heading", { name: "Interstellar" });
-    await screen.findByAltText("SRH CinePass ticket QR code");
+    const headings = await screen.findAllByRole("heading", { name: "Interstellar" });
+    expect(headings.length).toBeGreaterThan(0);
+    await screen.findAllByAltText("SRH CinePass ticket QR code");
 
     await user.click(
       screen.getByRole("button", { name: /download \/ print/i })
