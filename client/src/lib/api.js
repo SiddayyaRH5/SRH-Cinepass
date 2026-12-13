@@ -29,6 +29,7 @@ const PUBLIC_API_PATHS = [
   "/api/auth/signup/resend",
   "/api/auth/password-reset/request",
   "/api/auth/password-reset/verify",
+  "/api/auth/oauth/google",
 ];
 
 export async function apiFetch(path, options = {}) {
@@ -93,6 +94,13 @@ export async function apiFetch(path, options = {}) {
 
   return data;
 }
+
+// AUTH (social)
+export const loginWithGoogle = (payload) =>
+  apiFetch("/api/auth/oauth/google", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 
 // MOVIES
 export const getMovies = () => apiFetch("/api/movies");

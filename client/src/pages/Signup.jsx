@@ -572,7 +572,24 @@ export default function Signup() {
         </button>
       </form>
 
-      <AuthSocialButtons />
+      <AuthSocialButtons
+        disabled={submitting}
+        onAuthError={(message) => {
+          setError(message);
+          toast.error(message);
+        }}
+        onAuthSuccess={(response) => {
+          login({
+            token: response.token,
+            id: response.id,
+            name: response.name,
+            email: response.email,
+            role: response.role,
+          });
+          toast.success(`Welcome, ${response.name || "User"}!`);
+          navigate("/", { replace: true });
+        }}
+      />
 
       <p className="cine-auth-switch cine-auth-enter" style={{ "--enter-delay": "280ms" }}>
         Already have an account?
