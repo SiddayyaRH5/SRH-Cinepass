@@ -392,6 +392,19 @@ export default function Home() {
     }
   }, [featuredMovies.length, activeFeatured]);
 
+  // Automatically advance the featured hero carousel every 6 seconds.
+  // Recreate the timer when the available movie count changes and clean it
+  // up on unmount so navigation never leaves a stale interval behind.
+  React.useEffect(() => {
+    if (featuredMovies.length < 2) return undefined;
+
+    const rotationTimer = window.setInterval(() => {
+      setActiveFeatured((current) => (current + 1) % featuredMovies.length);
+    }, 6000);
+
+    return () => window.clearInterval(rotationTimer);
+  }, [featuredMovies.length]);
+
   React.useEffect(() => {
     if (!genreFilters.includes(activeGenre)) {
       setActiveGenre("All Movies");
