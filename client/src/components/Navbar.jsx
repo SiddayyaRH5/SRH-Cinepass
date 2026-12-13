@@ -219,6 +219,11 @@ export default function Navbar() {
                       label="My Reviews"
                       onClick={() => navigate("/my-reviews")}
                     />
+                    <MenuItem
+                      icon={User}
+                      label="My Profile"
+                      onClick={() => navigate("/profile")}
+                    />
                     {user?.role === "THEATRE_OWNER" && (
                       <MenuItem
                         icon={Building2}

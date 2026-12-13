@@ -13,6 +13,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AiChatbot from "./components/AiChatbot";
 import AuthLayout from "./components/AuthLayout";
+import MobileBottomNav from "./components/MobileBottomNav";
 import { isAuthRoute } from "./lib/routeVisibility";
 
 const Home = React.lazy(() => import("./pages/Home"));
@@ -21,6 +22,7 @@ const MovieDetails = React.lazy(() => import("./pages/MovieDetails"));
 const Trailers = React.lazy(() => import("./pages/Trailers"));
 const MyBookings = React.lazy(() => import("./pages/MyBookings"));
 const MyReviews = React.lazy(() => import("./pages/MyReviews"));
+const Profile = React.lazy(() => import("./pages/Profile"));
 const Ticket = React.lazy(() => import("./pages/Ticket"));
 const StaffScanner = React.lazy(() => import("./pages/Staff/StaffScanner"));
 const SeatLayout = React.lazy(() => import("./pages/SeatLayout"));
@@ -173,6 +175,15 @@ function Shell() {
 
   const auth = isAuthRoute(pathname);
 
+  const showMobileBottomNav =
+    !admin &&
+    !owner &&
+    !staff &&
+    !auth &&
+    !pathname.startsWith("/show/") &&
+    !pathname.startsWith("/ticket/") &&
+    !pathname.startsWith("/oauth2");
+
   return (
     <>
 
@@ -181,6 +192,7 @@ function Shell() {
       {!admin && !owner && !staff && !auth && <Navbar />}
 
 
+      <div className={showMobileBottomNav ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}>
       <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
       <Routes>
 
@@ -300,6 +312,15 @@ function Shell() {
           element={
             <ProtectedRoute>
               <MyReviews />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
             </ProtectedRoute>
           }
         />
@@ -521,10 +542,12 @@ function Shell() {
       </Routes>
       </Suspense>
 
-
       {/* CUSTOMER FOOTER — auth pages render the compact AuthFooter instead */}
 
       {!admin && !owner && !staff && !auth && <Footer />}
+      </div>
+
+      {!admin && !owner && !staff && !auth && showMobileBottomNav && <MobileBottomNav />}
 
       {/* CUSTOMER-FACING AI ASSISTANT — hidden on authentication routes */}
 

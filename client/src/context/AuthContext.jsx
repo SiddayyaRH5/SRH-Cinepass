@@ -108,6 +108,20 @@ export function AuthProvider({ children }) {
   };
 
   // ============================================================
+  // UPDATE STORED USER (after a profile save)
+  // ============================================================
+
+  const updateUser = (partial) => {
+    setUser((previous) => {
+      if (!previous) return previous;
+
+      const next = { ...previous, ...partial };
+      localStorage.setItem("cinepassUser", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  // ============================================================
   // AUTH STATE
   // ============================================================
 
@@ -122,6 +136,7 @@ export function AuthProvider({ children }) {
 
       login,
       logout,
+      updateUser,
     }),
     [token, user]
   );

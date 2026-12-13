@@ -124,6 +124,8 @@ public class SecurityConfig {
 
                                                 // Authenticated customer / theatre-owner endpoints.
                                                 .requestMatchers("/api/auth/me").authenticated()
+                                                .requestMatchers("/api/users/me", "/api/users/me/**")
+                                                .authenticated()
                                                 .requestMatchers(
                                                                 "/api/theatre-verification",
                                                                 "/api/theatre-verification/",

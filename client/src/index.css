@@ -1769,6 +1769,20 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 .cine-footer-contact:hover svg,
 .cine-footer-contact:focus-visible svg { color: var(--brand-hover); }
 
+/* Compact mobile footer: smaller brand lockup only below the md breakpoint. */
+@media (max-width: 767px) {
+  .cine-footer .cine-footer-logo .cine-logo-frame {
+    width: 132px;
+    border-radius: 0.65rem;
+    padding: 2px;
+  }
+
+  .cine-footer .cine-footer-logo img {
+    width: 126px;
+    max-height: 54px;
+  }
+}
+
 /* ============================================================
    PREMIUM CINEMATIC SEAT SELECTION
    Theme-aware: surfaces, text, borders and state colours resolve
@@ -6549,4 +6563,33 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
 @media (prefers-reduced-motion: reduce) {
   .cr-card, .cr-review, .cr-btn, .cr-input { transition: none !important; }
   .cr-btn--primary:hover:not(:disabled) { transform: none; }
+}
+/* Phase 24 mobile polish (additive, scoped) */
+@media (max-width: 767px) {
+  .premium-seat-page {
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  }
+  .premium-seat-shell {
+    gap: 1rem;
+  }
+  .premium-summary {
+    position: sticky;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    z-index: 20;
+    box-shadow: 0 16px 40px -24px rgba(0,0,0,0.65);
+  }
+  .ticket-card {
+    border-radius: 24px;
+  }
+  .ticket-entry-panel {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .premium-summary,
+  .premium-seat-page *,
+  .ticket-card * {
+    scroll-behavior: auto;
+  }
 }

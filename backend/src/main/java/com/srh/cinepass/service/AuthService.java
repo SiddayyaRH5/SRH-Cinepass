@@ -157,6 +157,14 @@ public class AuthService {
             );
         }
 
+        // A closed account is anonymised, but never authenticate it even if a
+        // stale row still matched the submitted identity.
+        if (user.getDeletedAt() != null) {
+            throw new RuntimeException(
+                "Invalid email or password"
+            );
+        }
+
         return issueSession(user);
     }
 }

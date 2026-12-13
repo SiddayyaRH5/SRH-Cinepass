@@ -1,11 +1,12 @@
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import MovieDetails from "../pages/MovieDetails";
+import { computeSevenDayDates } from "../lib/istCalendar";
 import { LocationProvider } from "../lib/LocationContext";
 import { AuthProvider } from "../context/AuthContext";
 
@@ -47,12 +48,17 @@ const MOVIE = {
   language: "English",
 };
 
+let activeClient;
+
 function renderMovie() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+  activeClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, refetchOnWindowFocus: false },
+      mutations: { retry: false },
+    },
   });
   return render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={activeClient}>
       <MemoryRouter initialEntries={["/movies/1"]}>
         <AuthProvider>
           <LocationProvider>
@@ -68,6 +74,12 @@ function renderMovie() {
 }
 
 describe("Movie details booking flow", () => {
+  afterEach(() => {
+    activeClient?.clear();
+    activeClient = undefined;
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
@@ -445,28 +457,30 @@ describe("Movie details booking flow", () => {
       })
     );
 
-    getMovieInteractionState
-      .mockResolvedValueOnce({
-        movieId: 1,
-        liked: false,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      })
-      .mockResolvedValue({
-        movieId: 1,
-        liked: true,
-        disliked: false,
-        inWatchlist: false,
-        viewCount: 2,
-      });
-
-    recordMovieInteraction.mockResolvedValue({
+    const state = {
       movieId: 1,
-      liked: true,
+      liked: false,
       disliked: false,
       inWatchlist: false,
       viewCount: 2,
+    };
+
+    getMovieInteractionState.mockImplementation(async () => ({ ...state }));
+
+    recordMovieInteraction.mockImplementation(async (payload) => {
+      if (payload.type === "VIEW") {
+        state.viewCount = Math.max(state.viewCount, 2);
+      } else if (payload.type === "LIKE") {
+        state.liked = !!payload.active;
+        if (state.liked) state.disliked = false;
+      } else if (payload.type === "DISLIKE") {
+        state.disliked = !!payload.active;
+        if (state.disliked) state.liked = false;
+      } else if (payload.type === "WATCHLIST") {
+        state.inWatchlist = !!payload.active;
+      }
+
+      return { ...state };
     });
 
     const user = userEvent.setup();
@@ -534,5 +548,201 @@ describe("Movie details booking flow", () => {
         name: /sign in to like, save and personalise/i,
       })
     ).toHaveAttribute("href", "/login");
+  });
+
+  it("offers only dates with showtimes and prefers one with bookable seats", async () => {
+    const [, soldOutDay, bookableDay] = computeSevenDayDates();
+
+    getMovieShowTimes.mockImplementation(async (_movieId, _theatreId, date) => {
+      if (date === bookableDay.dateStr) {
+        return [{
+          id: 71,
+          showDate: date,
+          showTime: "18:00:00",
+          ticketPrice: 200,
+          totalSeats: 50,
+          availableSeats: 10,
+        }];
+      }
+      if (date === soldOutDay.dateStr) {
+        return [{
+          id: 72,
+          showDate: date,
+          showTime: "12:00:00",
+          ticketPrice: 200,
+          totalSeats: 50,
+          availableSeats: 0,
+        }];
+      }
+      return [];
+    });
+
+    renderMovie();
+
+    const selector = await screen.findByRole("region", {
+      name: /Seven day date selector/i,
+    });
+    const labels = [...selector.querySelectorAll("button")].map((button) =>
+      button.getAttribute("aria-label")
+    );
+
+    expect(labels).toHaveLength(2);
+    expect(labels[0]).toContain(soldOutDay.dayNumber);
+    expect(labels[0]).toContain("0 bookable showtimes");
+    expect(labels[1]).toContain(bookableDay.dayNumber);
+    expect(labels[1]).toContain("1 bookable showtime");
+
+    expect(
+      selector.querySelector('[aria-pressed="true"]').getAttribute("aria-label")
+    ).toContain(bookableDay.dayNumber);
+  });
+
+  it("shows an empty state when no date has showtimes", async () => {
+    getMovieShowTimes.mockResolvedValue([]);
+
+    renderMovie();
+
+    expect(
+      await screen.findByText(/No showtimes are available for the next seven days/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: /Seven day date selector/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("recalculates dates when the theatre changes", async () => {
+    const user = userEvent.setup();
+
+    getMovieTheatres.mockResolvedValue([
+      { id: 20, name: "PVR Nexus", city: "Hyderabad", totalSeats: 120 },
+      { id: 21, name: "INOX City", city: "Hyderabad", totalSeats: 80 },
+    ]);
+    getMovieShowTimes.mockImplementation(async (_movieId, theatreId) =>
+      String(theatreId) === "20"
+        ? [{
+            id: 73,
+            showDate: "2026-12-01",
+            showTime: "10:00:00",
+            ticketPrice: 100,
+            totalSeats: 10,
+            availableSeats: 5,
+          }]
+        : []
+    );
+
+    renderMovie();
+
+    expect(
+      await screen.findByRole("region", { name: /Seven day date selector/i })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /INOX City/ }));
+
+    expect(
+      await screen.findByText(/No showtimes are available for the next seven days/i)
+    ).toBeInTheDocument();
+  });
+
+  it("drops a date that disappears after an availability refresh", async () => {
+    const [firstDay, secondDay] = computeSevenDayDates();
+    let openDates = [firstDay.dateStr, secondDay.dateStr];
+
+    getMovieShowTimes.mockImplementation(async (_movieId, _theatreId, date) =>
+      openDates.includes(date)
+        ? [{
+            id: 74,
+            showDate: date,
+            showTime: "11:00:00",
+            ticketPrice: 100,
+            totalSeats: 10,
+            availableSeats: 3,
+          }]
+        : []
+    );
+
+    renderMovie();
+
+    const selector = await screen.findByRole("region", {
+      name: /Seven day date selector/i,
+    });
+    expect(selector.querySelectorAll("button")).toHaveLength(2);
+
+    openDates = [secondDay.dateStr];
+    activeClient.invalidateQueries({ queryKey: ["movie-showtimes"] });
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole("region", { name: /Seven day date selector/i })
+          .querySelectorAll("button")
+      ).toHaveLength(1);
+    });
+  });
+
+  it("keeps the IST calendar day across the midnight boundary", () => {
+    vi.useFakeTimers();
+    try {
+      // 23:59 IST on 13 December.
+      vi.setSystemTime(new Date("2026-12-13T18:29:00Z"));
+      expect(computeSevenDayDates()[0]).toMatchObject({
+        dateStr: "2026-12-13",
+        isToday: true,
+        isPast: false,
+      });
+
+      // 00:01 IST on 14 December.
+      vi.setSystemTime(new Date("2026-12-13T18:31:00Z"));
+      expect(computeSevenDayDates()[0]).toMatchObject({
+        dateStr: "2026-12-14",
+        isToday: true,
+        isPast: false,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the previous theatre and availability when the city changes", async () => {
+    const user = userEvent.setup();
+
+    getMovieCities.mockResolvedValue([
+      { id: 10, city: "Hyderabad", state: "Telangana", country: "India" },
+      { id: 11, city: "Bengaluru", state: "Karnataka", country: "India" },
+    ]);
+    getMovieTheatres.mockImplementation(async (_movieId, cityId) =>
+      String(cityId) === "10"
+        ? [{ id: 20, name: "PVR Nexus", city: "Hyderabad", totalSeats: 120 }]
+        : [{ id: 21, name: "INOX Bengaluru", city: "Bengaluru", totalSeats: 90 }]
+    );
+    getMovieShowTimes.mockImplementation(async (_movieId, theatreId) =>
+      String(theatreId) === "20"
+        ? [{
+            id: 90,
+            showDate: "2026-12-01",
+            showTime: "10:00:00",
+            ticketPrice: 100,
+            totalSeats: 10,
+            availableSeats: 5,
+          }]
+        : []
+    );
+
+    renderMovie();
+
+    expect(
+      await screen.findByRole("region", { name: /Seven day date selector/i })
+    ).toBeInTheDocument();
+    expect(await screen.findByText("PVR Nexus")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bengaluru" }));
+
+    expect(await screen.findByText("INOX Bengaluru")).toBeInTheDocument();
+    expect(screen.queryByText("PVR Nexus")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/No showtimes are available for the next seven days/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: /Seven day date selector/i })
+    ).not.toBeInTheDocument();
   });
 });
