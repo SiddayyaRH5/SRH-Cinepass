@@ -23,6 +23,7 @@ const Trailers = React.lazy(() => import("./pages/Trailers"));
 const MyBookings = React.lazy(() => import("./pages/MyBookings"));
 const MyReviews = React.lazy(() => import("./pages/MyReviews"));
 const Profile = React.lazy(() => import("./pages/Profile"));
+const Notifications = React.lazy(() => import("./pages/Notifications"));
 const Ticket = React.lazy(() => import("./pages/Ticket"));
 const StaffScanner = React.lazy(() => import("./pages/Staff/StaffScanner"));
 const SeatLayout = React.lazy(() => import("./pages/SeatLayout"));
@@ -321,6 +322,15 @@ function Shell() {
           element={
             <ProtectedRoute>
               <Profile />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <Notifications />
             </ProtectedRoute>
           }
         />
