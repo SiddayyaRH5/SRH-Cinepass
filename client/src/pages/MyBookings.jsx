@@ -226,19 +226,19 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
 
   return (
     <article
-      className={`flex min-h-[500px] flex-col overflow-hidden rounded-[28px] border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] transition-[border-color,box-shadow] duration-300 motion-reduce:transition-none sm:min-h-0 ${
+      className={`flex min-h-[560px] flex-col overflow-hidden rounded-[28px] border bg-[linear-gradient(180deg,color-mix(in_srgb,var(--surface)_96%,#08111f),var(--surface))] transition-[border-color,box-shadow] duration-300 motion-reduce:transition-none md:min-h-0 md:h-[392px] lg:h-[408px] ${
         active
           ? "border-[color-mix(in_srgb,var(--brand)_55%,var(--border))] shadow-[0_30px_90px_-40px_rgba(8,185,245,0.45)]"
           : "border-[var(--border)] shadow-[0_16px_40px_-36px_rgba(0,0,0,0.75)]"
       }`}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >
-      <div className="grid md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 md:h-full md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
         <button
           type="button"
           onClick={(e) => { if (!active) { e.preventDefault(); e.stopPropagation(); onSelect?.(); return; } openTicket(); }}
           disabled={!canViewTicket && active}
-          className={`relative aspect-[4/3.8] w-full overflow-hidden text-left min-[390px]:aspect-[4/4] sm:aspect-[4/4.2] md:aspect-auto md:min-h-full ${(canViewTicket || !active) ? "cursor-pointer" : "cursor-default"}`}
+          className={`relative aspect-[4/3.8] w-full overflow-hidden text-left min-[390px]:aspect-[4/4] sm:aspect-[4/4.2] md:aspect-auto md:h-full md:min-h-0 ${(canViewTicket || !active) ? "cursor-pointer" : "cursor-default"}`}
           aria-label={active && canViewTicket ? `Open ticket for ${m.title || "movie"}` : !active ? `Select ticket for ${m.title || "movie"}` : undefined}
         >
           {m.posterUrl ? (
@@ -261,10 +261,10 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
           </div>
         </button>
 
-        <div className="relative min-w-0 p-3.5 sm:p-6 md:p-6">
+        <div className="relative flex min-h-0 min-w-0 flex-col p-3.5 sm:p-6 md:p-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-h-[28px] flex-wrap items-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${ticketStatus?.className || "bg-emerald-400/12 text-emerald-300 border border-emerald-400/20"}`}>
                   <CheckCircle2 size={12} />
                   {ticketStatus?.label || b.status || "CONFIRMED"}
@@ -276,10 +276,10 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
                 )}
               </div>
 
-              <h2 className="mt-2.5 text-[1.2rem] font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-2xl">
+              <h2 className="mt-2.5 line-clamp-2 min-h-[2.8em] text-[1.2rem] font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:min-h-[3.2rem] sm:text-2xl">
                 {m.title || "Movie"}
               </h2>
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
+              <p className="mt-1 flex min-h-[1.25rem] items-center gap-1.5 text-sm text-[var(--text-muted)]">
                 <MapPin size={14} className="shrink-0 text-[var(--brand-text)]" />
                 <span className="truncate">{t.name || "Theatre"}{loc.city ? ` · ${loc.city}` : ""}</span>
               </p>
@@ -294,17 +294,17 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
           <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-dashed border-[var(--border)] pt-3 sm:grid-cols-2 lg:grid-cols-4">
             <Info icon={CalendarDays} label="Date" value={formatDate(s.showDate)} />
             <Info icon={Clock3} label="Show time" value={formatTime(s.showTime)} />
-            <Info icon={Users} label="Seats" value={seats.length ? seatLabels(seats).join(", ") : "—"} />
+            <Info icon={Users} label="Seats" value={seats.length ? seatLabels(seats).join(", ") : "—"} clamp />
             <Info icon={Ticket} label="Screen / Qty" value={`${screenLabel || "Screen TBA"} · ${seats.length || b.seatCount || 0} ticket${(seats.length || b.seatCount || 0) === 1 ? "" : "s"}`} />
           </div>
 
-          <div className="mt-3 flex flex-col justify-between gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-end">
-            <div>
+          <div className="mt-auto flex flex-col justify-between gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-end">
+            <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--text-subtle)]">Booked on</p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">{formatDateTime(b.bookingDate)}</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex min-h-[40px] flex-wrap items-center gap-2 sm:gap-3">
               {confirmed && (
                 <button type="button" onClick={() => setCancelOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-red-400/30 hover:text-red-300">
                   <XCircle size={15} /> Cancel
@@ -334,7 +334,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
   );
 }
 
-function Info({ icon: Icon, label, value }) {
+function Info({ icon: Icon, label, value, clamp = false }) {
   return (
     <div className="flex min-w-0 gap-2.5">
       {Icon ? (
@@ -344,7 +344,7 @@ function Info({ icon: Icon, label, value }) {
       ) : null}
       <div className="min-w-0 flex-1">
         <p className="text-[10px] uppercase tracking-wider text-[var(--text-subtle)]">{label}</p>
-        <p className="mt-0.5 whitespace-normal break-normal text-[13px] leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere]">{value}</p>
+        <p className={`mt-0.5 whitespace-normal break-normal text-[13px] leading-snug text-[var(--text-primary)] [overflow-wrap:anywhere] ${clamp ? "line-clamp-2" : ""}`}>{value}</p>
       </div>
     </div>
   );
