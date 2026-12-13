@@ -100,4 +100,26 @@ describe("My Bookings ticket navigation", () => {
       screen.queryByRole("button", { name: /view ticket/i })
     ).not.toBeInTheDocument();
   });
+
+  it("renders mixed confirmed and cancelled bookings with consistent carousel controls", async () => {
+    const user = userEvent.setup();
+    getMyBookings.mockResolvedValue([
+      { ...BOOKING, id: 7, status: "CONFIRMED", show: { ...BOOKING.show, movie: { title: "Interstellar", posterUrl: null } } },
+      { ...BOOKING, id: 8, status: "CANCELLED", paymentStatus: "REFUNDED", show: { ...BOOKING.show, movie: { title: "Dunkirk", posterUrl: null } } },
+    ]);
+    getMyTickets.mockResolvedValue([
+      { ticketId: 42, bookingId: 7, status: "BOOKED", ticketReference: "SRH-ABCDEFGHJKLM" },
+      { ticketId: 43, bookingId: 8, status: "CANCELLED", ticketReference: "SRH-CANCELLED01" },
+    ]);
+
+    renderBookings();
+
+    expect(await screen.findByText("Interstellar")).toBeInTheDocument();
+    expect(screen.getByText("Dunkirk")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Booking tickets carousel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next ticket" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Next ticket" }));
+    expect(screen.getByRole("button", { name: "Previous ticket" })).toBeEnabled();
+  });
 });
