@@ -129,13 +129,14 @@ export default function AuthSocialButtons({ onAuthSuccess, onAuthError, disabled
         // Render official GIS button in an overlay host (kept transparent) so clicks
         // trigger the real Google flow while our branded button remains visible.
         googleButtonHostRef.current.innerHTML = "";
+        const width = Math.max(280, Math.floor(googleButtonHostRef.current.offsetWidth || 320));
         window.google.accounts.id.renderButton(googleButtonHostRef.current, {
           type: "standard",
           theme: "outline",
           size: "large",
           text: "continue_with",
           shape: "rectangular",
-          width: 320,
+          width,
           click_listener: () => {
             // prevent double-submit feel: busy state is handled by callback/loading
           },
