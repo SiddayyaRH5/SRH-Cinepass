@@ -105,6 +105,14 @@ export const loginWithGoogle = (payload) =>
 // MOVIES
 export const getMovies = () => apiFetch("/api/movies");
 
+/**
+ * Public featured-movie list for the login and signup brand panel.
+ *
+ * Served from a backend snapshot that a scheduler refreshes, so this request
+ * is cheap and never touches TMDB directly.
+ */
+export const getAuthShowcase = () => apiFetch("/api/showcase/featured");
+
 export const getMovie = (id) =>
   apiFetch(`/api/movies/${id}`);
 

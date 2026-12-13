@@ -67,7 +67,14 @@ class Phase33AInfrastructureTests {
                 "016_show_retention_index.sql",
                 "017_permanent_retention_snapshots.sql",
                 "018_email_otp_verification.sql",
-                "019_automation_run_retention_columns_repair.sql");
+                "019_automation_run_retention_columns_repair.sql",
+                "020_audience_reviews.sql",
+                "021_user_seat_preferences.sql",
+                "022_repair_review_moderation_history.sql",
+                "023_repair_user_seat_preferences.sql",
+                "024_user_profile_and_account_lifecycle.sql",
+                "025_user_social_identities.sql",
+                "026_notification_centre.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");

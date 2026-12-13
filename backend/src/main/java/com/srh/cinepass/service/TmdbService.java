@@ -216,9 +216,7 @@ public class TmdbService {
             return null;
         }
 
-        String path = text(node, "poster_path");
-
-        return path.isEmpty() ? null : IMAGE_BASE_POSTER + path;
+        return posterUrlFor(text(node, "poster_path"));
     }
 
     public String getBackdropUrl(JsonNode node) {
@@ -226,9 +224,33 @@ public class TmdbService {
             return null;
         }
 
-        String path = text(node, "backdrop_path");
+        return backdropUrlFor(text(node, "backdrop_path"));
+    }
 
-        return path.isEmpty() ? null : IMAGE_BASE_BACKDROP + path;
+    /**
+     * Resolves a TMDB relative poster path to the high-resolution CDN URL.
+     *
+     * @return {@code null} when the path is absent
+     */
+    public static String posterUrlFor(String path) {
+        return isBlank(path) || "null".equals(path)
+                ? null
+                : IMAGE_BASE_POSTER + path;
+    }
+
+    /**
+     * Resolves a TMDB relative backdrop path to the high-resolution CDN URL.
+     *
+     * @return {@code null} when the path is absent
+     */
+    public static String backdropUrlFor(String path) {
+        return isBlank(path) || "null".equals(path)
+                ? null
+                : IMAGE_BASE_BACKDROP + path;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     // ============================================================
@@ -251,6 +273,73 @@ public class TmdbService {
             return candidates == null || candidates.isEmpty();
         }
     }
+
+    /**
+     * One authenticated-page showcase candidate with every TMDB signal that
+     * the backend is allowed to rank on. Selection happens in
+     * {@code AuthShowcaseService}; this record only carries evidence.
+     *
+     * @param trendingRank position in the daily trending list, {@code -1}
+     *                     when the movie is not trending
+     */
+    public record ShowcaseCandidate(
+            long tmdbId,
+            String title,
+            String overview,
+            String posterPath,
+            String backdropPath,
+            String originalLanguage,
+            LocalDate releaseDate,
+            double rating,
+            int voteCount,
+            double popularity,
+            List<String> genres,
+            boolean trending,
+            int trendingRank,
+            boolean nowPlaying,
+            boolean upcoming,
+            boolean indianOrigin) {
+    }
+
+    /**
+     * The merged showcase pool and the non-fatal failures that occurred while
+     * reading it. An empty candidate list means the refresh must be treated
+     * as unsuccessful.
+     */
+    public record ShowcasePool(
+            List<ShowcaseCandidate> candidates,
+            List<String> errors) {
+
+        public boolean isEmpty() {
+            return candidates == null || candidates.isEmpty();
+        }
+    }
+
+    /** TMDB's standard movie genre identifiers. They are stable API data. */
+    private static final Map<Integer, String> GENRE_NAMES = Map.ofEntries(
+            Map.entry(28, "Action"),
+            Map.entry(12, "Adventure"),
+            Map.entry(16, "Animation"),
+            Map.entry(35, "Comedy"),
+            Map.entry(80, "Crime"),
+            Map.entry(99, "Documentary"),
+            Map.entry(18, "Drama"),
+            Map.entry(10751, "Family"),
+            Map.entry(14, "Fantasy"),
+            Map.entry(36, "History"),
+            Map.entry(27, "Horror"),
+            Map.entry(10402, "Music"),
+            Map.entry(9648, "Mystery"),
+            Map.entry(10749, "Romance"),
+            Map.entry(878, "Science Fiction"),
+            Map.entry(10770, "TV Movie"),
+            Map.entry(53, "Thriller"),
+            Map.entry(10752, "War"),
+            Map.entry(37, "Western"));
+
+    /** Languages used for Indian regional relevance. */
+    private static final Set<String> INDIAN_LANGUAGES = Set.of(
+            "hi", "ta", "te", "ml", "kn", "bn", "mr", "pa", "gu", "ur", "or", "as");
 
     /**
      * Reads the Indian "now playing" and "upcoming" lists.
@@ -352,6 +441,218 @@ public class TmdbService {
                 region);
 
         return result;
+    }
+
+    // ============================================================
+    // Authentication-page showcase pool
+    // ============================================================
+
+    /**
+     * Reads every TMDB list that contributes to the authentication-page
+     * showcase and merges them by TMDB identifier.
+     *
+     * <p>Signals collected, all from TMDB itself:</p>
+     * <ul>
+     *   <li>the daily trending list and each movie's rank in it,</li>
+     *   <li>Indian regional popularity ({@code region=IN}),</li>
+     *   <li>what is currently playing in Indian theatres,</li>
+     *   <li>what is releasing soon in India,</li>
+     *   <li>Indian-origin popular titles from discovery,</li>
+     *   <li>vote average, vote count, popularity and release date.</li>
+     * </ul>
+     *
+     * <p>TMDB's trending endpoint is global; Indian relevance is supplied by
+     * the regional lists and by the original language. No synthetic metric is
+     * invented here.</p>
+     *
+     * <p>A single failed list does not invalidate the whole pool. The caller
+     * decides whether the merged result is usable.</p>
+     */
+    public ShowcasePool fetchShowcaseCandidates() {
+
+        List<String> errors = new ArrayList<>();
+
+        if (!hasCredentials()) {
+            log.warn("TMDB showcase skipped: no access token is configured");
+            errors.add("tmdb access token is not configured");
+            return new ShowcasePool(List.of(), errors);
+        }
+
+        Map<Long, ShowcaseCandidate> merged = new LinkedHashMap<>();
+
+        readShowcaseList(
+                baseUrl + "/trending/movie/day?language=" + language,
+                merged,
+                errors,
+                true,
+                false,
+                false);
+
+        readShowcaseList(
+                baseUrl + "/movie/popular?region=" + region + "&language=" + language,
+                merged,
+                errors,
+                false,
+                false,
+                false);
+
+        readShowcaseList(
+                baseUrl + "/movie/now_playing?region=" + region + "&language=" + language,
+                merged,
+                errors,
+                false,
+                true,
+                false);
+
+        readShowcaseList(
+                baseUrl + "/movie/upcoming?region=" + region + "&language=" + language,
+                merged,
+                errors,
+                false,
+                false,
+                true);
+
+        readShowcaseList(
+                baseUrl + "/discover/movie?region=" + region
+                        + "&with_origin_country=IN&sort_by=popularity.desc"
+                        + "&vote_count.gte=20&language=" + language,
+                merged,
+                errors,
+                false,
+                false,
+                false);
+
+        List<ShowcaseCandidate> candidates = List.copyOf(merged.values());
+
+        log.info(
+                "TMDB showcase pool finished: {} candidate(s), {} error(s)",
+                candidates.size(),
+                errors.size());
+
+        return new ShowcasePool(candidates, errors);
+    }
+
+    private void readShowcaseList(
+            String url,
+            Map<Long, ShowcaseCandidate> merged,
+            List<String> errors,
+            boolean trending,
+            boolean nowPlaying,
+            boolean upcoming) {
+
+        JsonNode body = getJson(url);
+
+        if (body == null || body.isNull()) {
+            errors.add("unreadable showcase list " + url);
+            return;
+        }
+
+        JsonNode results = body.path("results");
+
+        if (!results.isArray() || results.isEmpty()) {
+            return;
+        }
+
+        int rank = 0;
+
+        for (JsonNode node : results) {
+            ShowcaseCandidate candidate =
+                    parseShowcaseCandidate(node, trending, rank, nowPlaying, upcoming);
+
+            if (candidate != null) {
+                mergeShowcaseCandidate(merged, candidate);
+            }
+
+            rank++;
+        }
+    }
+
+    private ShowcaseCandidate parseShowcaseCandidate(
+            JsonNode node,
+            boolean trending,
+            int trendingRank,
+            boolean nowPlaying,
+            boolean upcoming) {
+
+        long id = node.path("id").asLong(0);
+        String title = text(node, "title");
+
+        if (id <= 0 || title.isBlank()) {
+            return null;
+        }
+
+        String posterPath = text(node, "poster_path");
+        String backdropPath = text(node, "backdrop_path");
+
+        if (posterPath.isBlank() && backdropPath.isBlank()) {
+            return null;
+        }
+
+        String languageCode = text(node, "original_language");
+
+        return new ShowcaseCandidate(
+                id,
+                title,
+                text(node, "overview"),
+                posterPath,
+                backdropPath,
+                languageCode,
+                parseReleaseDate(text(node, "release_date")),
+                node.path("vote_average").asDouble(0.0),
+                node.path("vote_count").asInt(0),
+                node.path("popularity").asDouble(0.0),
+                parseGenreIds(node.path("genre_ids")),
+                trending,
+                trending ? trendingRank : -1,
+                nowPlaying,
+                upcoming,
+                INDIAN_LANGUAGES.contains(languageCode));
+    }
+
+    private static void mergeShowcaseCandidate(
+            Map<Long, ShowcaseCandidate> merged,
+            ShowcaseCandidate incoming) {
+
+        merged.merge(incoming.tmdbId(), incoming, (current, next) ->
+                new ShowcaseCandidate(
+                        current.tmdbId(),
+                        prefer(current.title(), next.title()),
+                        prefer(current.overview(), next.overview()),
+                        prefer(next.posterPath(), current.posterPath()),
+                        prefer(next.backdropPath(), current.backdropPath()),
+                        prefer(current.originalLanguage(), next.originalLanguage()),
+                        next.releaseDate() != null ? next.releaseDate() : current.releaseDate(),
+                        Math.max(current.rating(), next.rating()),
+                        Math.max(current.voteCount(), next.voteCount()),
+                        Math.max(current.popularity(), next.popularity()),
+                        !current.genres().isEmpty() ? current.genres() : next.genres(),
+                        current.trending() || next.trending(),
+                        current.trending() ? current.trendingRank() : next.trendingRank(),
+                        current.nowPlaying() || next.nowPlaying(),
+                        current.upcoming() || next.upcoming(),
+                        current.indianOrigin() || next.indianOrigin()));
+    }
+
+    private static String prefer(String first, String second) {
+        return isBlank(first) ? second : first;
+    }
+
+    private static List<String> parseGenreIds(JsonNode genreIds) {
+
+        if (genreIds == null || !genreIds.isArray()) {
+            return List.of();
+        }
+
+        List<String> names = new ArrayList<>();
+
+        for (JsonNode idNode : genreIds) {
+            String name = GENRE_NAMES.get(idNode.asInt(0));
+            if (name != null && !names.contains(name)) {
+                names.add(name);
+            }
+        }
+
+        return List.copyOf(names);
     }
 
     // ============================================================

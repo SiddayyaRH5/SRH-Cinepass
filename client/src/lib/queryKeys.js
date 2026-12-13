@@ -8,6 +8,9 @@ export const queryKeys = {
     detail: (id) => ["movies", "detail", id],
     recommendations: (id) => ["movies", "recommendations", id],
   },
+  showcase: {
+    featured: () => ["showcase", "featured"],
+  },
   theatres: {
     all: () => ["theatres"],
     detail: (id) => ["theatres", "detail", id],
