@@ -137,6 +137,71 @@ describe("notification centre", () => {
     expect(await screen.findByText("Notifications page opened")).toBeInTheDocument();
   });
 
+  it("anchors the panel inside narrow viewports and scrolls the list internally", async () => {
+    const user = userEvent.setup();
+    withClient(<NotificationBell />);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+
+    const panel = await screen.findByTestId("notification-panel");
+    // Responsive width must never exceed the viewport, and the panel itself
+    // (not just the inner list) owns the height cap so it cannot cover the page.
+    expect(panel.className).toContain("w-[min(340px,calc(100vw-24px))]");
+    expect(panel.className).toContain("max-h-[min(65vh,calc(100dvh-100px))]");
+    expect(panel.className).toContain("fixed");
+    expect(panel.className).toContain("right-3");
+    expect(panel.className).toContain("flex-col");
+    expect(panel.className).toContain("overflow-hidden");
+    // Desktop keeps the existing anchored popover geometry.
+    expect(panel.className).toContain("sm:absolute");
+    expect(panel.className).toContain("sm:right-0");
+
+    expect(screen.getByTestId("notification-panel-list")).toHaveClass("overflow-y-auto");
+  });
+
+  it("renders a compact empty state that still links to the full page", async () => {
+    getNotifications.mockResolvedValue({
+      notifications: [],
+      page: 0,
+      size: 5,
+      totalElements: 0,
+      totalPages: 0,
+      unreadCount: 0,
+    });
+    const user = userEvent.setup();
+    withClient(<NotificationBell />);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+
+    expect(await screen.findByText("You have no notifications yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view all notifications/i })).toHaveAttribute(
+      "href",
+      "/notifications"
+    );
+    // Exactly one shortcut when empty, so the empty state does not duplicate the footer.
+    expect(screen.getAllByRole("link", { name: /view all notifications/i })).toHaveLength(1);
+  });
+
+  it("closes on an outside tap and on Escape but not on interaction inside the panel", async () => {
+    const user = userEvent.setup();
+    withClient(<NotificationBell />);
+
+    await user.click(await screen.findByRole("button", { name: /notifications/i }));
+    const panel = await screen.findByTestId("notification-panel");
+
+    await user.click(panel);
+    expect(screen.getByTestId("notification-panel")).toBeInTheDocument();
+
+    await user.click(document.body);
+    await waitFor(() => expect(screen.queryByTestId("notification-panel")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /notifications/i }));
+    expect(await screen.findByTestId("notification-panel")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByTestId("notification-panel")).not.toBeInTheDocument());
+  });
+
   it("renders the notification page, filters by category and marks all read", async () => {
     const user = userEvent.setup();
     withClient(<Notifications />);
