@@ -78,6 +78,7 @@ public class SecurityConfig {
                                                                 "/api/movies/**",
                                                                 "/api/shows/**",
                                                                 "/api/locations/**",
+                                                                "/api/showcase/**",
                                                                 "/api/tmdb/search")
                                                 .permitAll()
 
