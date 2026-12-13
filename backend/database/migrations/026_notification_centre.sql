@@ -46,3 +46,10 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     CONSTRAINT fk_notification_pref_user FOREIGN KEY (user_id)
         REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The reminder scheduler ranges over shows.show_time; the existing indexes are
+-- keyed by movie/theatre, so add a dedicated range index when absent.
+SET @has_idx = (SELECT COUNT(*) FROM information_schema.statistics
+  WHERE table_schema=DATABASE() AND table_name='shows' AND index_name='idx_shows_show_time');
+SET @stmt = IF(@has_idx=0, 'ALTER TABLE shows ADD INDEX idx_shows_show_time (show_time)', 'SELECT 1');
+PREPARE repair_stmt FROM @stmt; EXECUTE repair_stmt; DEALLOCATE PREPARE repair_stmt;
