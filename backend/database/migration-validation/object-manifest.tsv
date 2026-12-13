@@ -664,3 +664,11 @@
 023	unique	user_seat_preferences	uk_user_seat_preferences_user	user_id	0	-	-	-	ALTER TABLE user_seat_preferences ADD UNIQUE KEY uk_user_seat_preferences_user (user_id);
 023	index	user_seat_preferences	idx_user_seat_preferences_user	user_id	1	-	-	-	ALTER TABLE user_seat_preferences ADD INDEX idx_user_seat_preferences_user (user_id);
 023	fk	user_seat_preferences	fk_user_seat_preferences_user	users	id	CASCADE	CASCADE	-	ALTER TABLE user_seat_preferences ADD CONSTRAINT fk_user_seat_preferences_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE;
+024	column	users	phone	varchar(20)	YES	-	-	-	ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL;
+024	column	users	address_line1	varchar(255)	YES	-	-	-	ALTER TABLE users ADD COLUMN address_line1 VARCHAR(255) NULL;
+024	column	users	address_line2	varchar(255)	YES	-	-	-	ALTER TABLE users ADD COLUMN address_line2 VARCHAR(255) NULL;
+024	column	users	city	varchar(100)	YES	-	-	-	ALTER TABLE users ADD COLUMN city VARCHAR(100) NULL;
+024	column	users	state	varchar(100)	YES	-	-	-	ALTER TABLE users ADD COLUMN state VARCHAR(100) NULL;
+024	column	users	postal_code	varchar(20)	YES	-	-	-	ALTER TABLE users ADD COLUMN postal_code VARCHAR(20) NULL;
+024	column	users	country	varchar(100)	YES	-	-	-	ALTER TABLE users ADD COLUMN country VARCHAR(100) NULL;
+024	column	users	deleted_at	datetime(6)	YES	-	-	-	ALTER TABLE users ADD COLUMN deleted_at DATETIME(6) NULL;
