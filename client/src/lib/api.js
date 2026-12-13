@@ -402,4 +402,36 @@ export const deleteMyAccount = (payload) =>
     body: JSON.stringify(payload),
   });
 
+// NOTIFICATIONS (always the signed-in customer)
+export const getNotifications = ({ page = 0, size = 20, category, unreadOnly } = {}) => {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (category) params.set("category", category);
+  if (unreadOnly) params.set("unreadOnly", "true");
+  return apiFetch(`/api/notifications?${params.toString()}`);
+};
+
+export const getUnreadNotificationCount = () =>
+  apiFetch("/api/notifications/unread-count");
+
+export const getNotificationPreferences = () =>
+  apiFetch("/api/notifications/preferences");
+
+export const updateNotificationPreferences = (payload) =>
+  apiFetch("/api/notifications/preferences", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+export const markNotificationRead = (id) =>
+  apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
+
+export const markAllNotificationsRead = () =>
+  apiFetch("/api/notifications/read-all", { method: "PATCH" });
+
+export const deleteNotification = (id) =>
+  apiFetch(`/api/notifications/${id}`, { method: "DELETE" });
+
+export const clearNotifications = () =>
+  apiFetch("/api/notifications", { method: "DELETE" });
+
 export { API_BASE };

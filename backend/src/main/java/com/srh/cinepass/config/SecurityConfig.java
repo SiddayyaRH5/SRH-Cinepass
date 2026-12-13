@@ -126,6 +126,8 @@ public class SecurityConfig {
                                                 .requestMatchers("/api/auth/me").authenticated()
                                                 .requestMatchers("/api/users/me", "/api/users/me/**")
                                                 .authenticated()
+                                                .requestMatchers("/api/notifications", "/api/notifications/**")
+                                                .authenticated()
                                                 .requestMatchers(
                                                                 "/api/theatre-verification",
                                                                 "/api/theatre-verification/",

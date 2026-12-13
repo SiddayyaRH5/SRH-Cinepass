@@ -21,6 +21,18 @@ public interface BookingRepository
 
     List<Booking> findByUserId(String userId);
 
+    /** Confirmed bookings whose show starts inside a reminder window. */
+    @Query("""
+            SELECT b
+            FROM Booking b
+            JOIN FETCH b.show s
+            WHERE b.status = 'CONFIRMED'
+              AND s.showTime BETWEEN :from AND :to
+            """)
+    List<Booking> findConfirmedBookingsStartingBetween(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
     @Query("""
             SELECT b
             FROM Booking b

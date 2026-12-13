@@ -64,8 +64,8 @@ if manifest_path and os.path.exists(manifest_path):
 if scenario.startswith('baseline') and not state:
     for f in sorted(glob.glob(os.path.join(migdir, '*.sql'))):
         name = os.path.basename(f)
-        if scenario == 'baseline_prefix' and name.startswith(
-                ('017_', '018_', '019_', '020_', '021_', '022_', '023_')):
+        # A truthful applied prefix: everything after 016 stays pending.
+        if scenario == 'baseline_prefix' and name[:3] >= '017':
             continue
         state[name] = hashlib.sha256(open(f, 'rb').read()).hexdigest()
 
@@ -242,8 +242,8 @@ run_verify_explicit_di() {
 
 echo '===== 1. Full schema: all FULLY VERIFIED ====='
 if run_verify full report "$TMP/out"; then pass 'full schema report exits 0'; else fail 'full schema report failed'; fi
-if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 22 ]; then
-  pass 'all 22 manifest migrations FULLY VERIFIED'
+if grep -q 'FULLY VERIFIED' "$TMP/report.tsv" && [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 24 ]; then
+  pass 'all 24 manifest migrations FULLY VERIFIED'
 else
   fail 'expected 22 FULLY VERIFIED rows'
 fi
@@ -283,7 +283,7 @@ if run_verify empty gate-repair "$TMP/out"; then
 else
   fail 'gate-repair rejected empty schema'
 fi
-if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 22 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
+if [ "$(grep -c 'MISSING' "$TMP/report.tsv")" -eq 24 ]; then pass 'all migrations classified MISSING'; else fail 'empty classification wrong'; fi
 
 echo '===== 5b. Migration 022 discovery and moderation-history detection ====='
 run_verify full report "$TMP/out"
@@ -409,7 +409,7 @@ run_verify pre_017 gate-complete "$TMP/out" && fail 'gate-complete accepted the 
 # Post-017 the same report must be fully verified, with the final shape
 # enforced by the explicit final-* rows rather than the historical rows.
 run_verify full gate-complete "$TMP/out" && pass 'post-017 final shape passes gate-complete' || fail 'post-017 final shape failed gate-complete'
-if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 22 ]; then
+if [ "$(grep -c 'FULLY VERIFIED' "$TMP/report.tsv")" -eq 24 ]; then
   pass 'post-017 final shape is fully verified'
 else
   fail 'post-017 final shape is not fully verified'

@@ -22,6 +22,7 @@ import {
 import BrandLogo from "./BrandLogo";
 import ThemeToggle from "./ThemeToggle";
 import LocationSelector from "./LocationSelector";
+import NotificationBell from "./NotificationBell";
 import { useAuth } from "../context/AuthContext";
 
 const links = [
@@ -118,6 +119,7 @@ export default function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <NotificationBell />
           <div className="hidden sm:block">
             <ThemeToggle />
           </div>

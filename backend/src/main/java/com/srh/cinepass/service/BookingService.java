@@ -48,6 +48,7 @@ public class BookingService {
         private final ShowAvailabilityPolicy showAvailabilityPolicy;
         private final Clock clock;
         private final RewardService rewardService;
+        private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
         public BookingService(
                         BookingRepository bookingRepository,
@@ -56,7 +57,8 @@ public class BookingService {
                         TicketService ticketService,
                         ShowAvailabilityPolicy showAvailabilityPolicy,
                         Clock clock,
-                        RewardService rewardService) {
+                        RewardService rewardService,
+                        org.springframework.context.ApplicationEventPublisher eventPublisher) {
 
                 this.bookingRepository = bookingRepository;
                 this.showRepository = showRepository;
@@ -65,6 +67,7 @@ public class BookingService {
                 this.showAvailabilityPolicy = showAvailabilityPolicy;
                 this.clock = clock;
                 this.rewardService = rewardService;
+                this.eventPublisher = eventPublisher;
         }
 
         // Create a pending booking and temporarily reserve its seats.
@@ -306,6 +309,11 @@ public class BookingService {
                 // Retained ticket history is invalidated, never deleted.
                 ticketService.cancelTicketsForBooking(booking.getId());
 
+                // AFTER_COMMIT listener creates the customer notification.
+                eventPublisher.publishEvent(
+                                new com.srh.cinepass.event.NotificationEvents.BookingCancelled(
+                                                booking.getId(), booking.getUserId()));
+
                 return booking;
         }
 
@@ -446,6 +454,12 @@ public class BookingService {
                 ticketService.issueForConfirmedBooking(saved);
                 ticketService.allocatePaymentAndSeats(
                         saved.getId(), capturedPaise, saved.getSeatNumbers());
+
+                // AFTER_COMMIT listeners create the confirmation and payment
+                // notifications, deduplicated by booking and payment identity.
+                eventPublisher.publishEvent(
+                                new com.srh.cinepass.event.NotificationEvents.BookingConfirmed(
+                                                saved.getId(), saved.getUserId(), paymentId));
 
                 return saved;
         }
