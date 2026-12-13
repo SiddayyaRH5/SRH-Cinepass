@@ -664,3 +664,18 @@
 023	unique	user_seat_preferences	uk_user_seat_preferences_user	user_id	0	-	-	-	ALTER TABLE user_seat_preferences ADD UNIQUE KEY uk_user_seat_preferences_user (user_id);
 023	index	user_seat_preferences	idx_user_seat_preferences_user	user_id	1	-	-	-	ALTER TABLE user_seat_preferences ADD INDEX idx_user_seat_preferences_user (user_id);
 023	fk	user_seat_preferences	fk_user_seat_preferences_user	users	id	CASCADE	CASCADE	-	ALTER TABLE user_seat_preferences ADD CONSTRAINT fk_user_seat_preferences_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE;
+025	table	user_social_identities	user_social_identities	InnoDB	utf8mb4	utf8mb4_unicode_ci	-	-	CREATE TABLE IF NOT EXISTS user_social_identities ( id BIGINT NOT NULL AUTO_INCREMENT, user_id BIGINT NOT NULL, provider VARCHAR(20) NOT NULL, provider_subject VARCHAR(191) NOT NULL, provider_email VARCHAR(320) NULL, email_verified BOOLEAN NOT NULL DEFAULT FALSE, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL, PRIMARY KEY (id), CONSTRAINT uk_user_social_provider_subject UNIQUE (provider, provider_subject), CONSTRAINT uk_user_social_user_provider UNIQUE (user_id, provider), CONSTRAINT fk_user_social_identity_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+025	column	user_social_identities	id	bigint	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN id BIGINT NOT NULL AUTO_INCREMENT;
+025	column	user_social_identities	user_id	bigint	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN user_id BIGINT NOT NULL;
+025	column	user_social_identities	provider	varchar(20)	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN provider VARCHAR(20) NOT NULL;
+025	column	user_social_identities	provider_subject	varchar(191)	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN provider_subject VARCHAR(191) NOT NULL;
+025	column	user_social_identities	provider_email	varchar(320)	YES	-	-	-	ALTER TABLE user_social_identities ADD COLUMN provider_email VARCHAR(320) NULL;
+025	column	user_social_identities	email_verified	tinyint(1)	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+025	column	user_social_identities	created_at	datetime(6)	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN created_at DATETIME(6) NOT NULL;
+025	column	user_social_identities	updated_at	datetime(6)	NO	-	-	-	ALTER TABLE user_social_identities ADD COLUMN updated_at DATETIME(6) NOT NULL;
+025	pk	user_social_identities	pk_user_social_identities	id	0	-	-	-	ALTER TABLE user_social_identities ADD PRIMARY KEY (id);
+025	unique	user_social_identities	uk_user_social_provider_subject	provider,provider_subject	0	-	-	-	ALTER TABLE user_social_identities ADD CONSTRAINT uk_user_social_provider_subject UNIQUE (provider, provider_subject);
+025	unique	user_social_identities	uk_user_social_user_provider	user_id,provider	0	-	-	-	ALTER TABLE user_social_identities ADD CONSTRAINT uk_user_social_user_provider UNIQUE (user_id, provider);
+025	index	user_social_identities	idx_user_social_identity_user	user_id	1	-	-	-	CREATE INDEX idx_user_social_identity_user ON user_social_identities (user_id);
+025	index	user_social_identities	idx_user_social_identity_provider_email	provider_email	1	-	-	-	CREATE INDEX idx_user_social_identity_provider_email ON user_social_identities (provider_email);
+025	fk	user_social_identities	fk_user_social_identity_user	users	id	CASCADE	CASCADE	-	ALTER TABLE user_social_identities ADD CONSTRAINT fk_user_social_identity_user FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE CASCADE ON DELETE CASCADE;

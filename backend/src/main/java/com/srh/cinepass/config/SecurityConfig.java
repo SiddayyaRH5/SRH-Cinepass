@@ -60,7 +60,9 @@ public class SecurityConfig {
                                                                 "/api/auth/signup/verify",
                                                                 "/api/auth/signup/resend",
                                                                 "/api/auth/password-reset/request",
-                                                                "/api/auth/password-reset/verify")
+                                                                "/api/auth/password-reset/verify",
+                                                                "/api/auth/oauth/google",
+                                                                "/api/auth/oauth/apple")
                                                 .permitAll()
 
                                                 /*

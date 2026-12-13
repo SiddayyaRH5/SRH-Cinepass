@@ -196,7 +196,25 @@ export default function Login() {
         </button>
       </form>
 
-      <AuthSocialButtons />
+      <AuthSocialButtons
+        disabled={loading}
+        onAuthError={(message) => {
+          setError(message);
+          toast.error(message);
+        }}
+        onAuthSuccess={(response) => {
+          login({
+            token: response.token,
+            id: response.id,
+            name: response.name,
+            email: response.email,
+            role: response.role,
+          });
+          toast.success(`Welcome back, ${response.name || "User"}!`);
+          const from = location.state?.from || "/";
+          navigate(from, { replace: true });
+        }}
+      />
 
       <p className="cine-auth-switch cine-auth-enter" style={{ "--enter-delay": "260ms" }}>
         Don&apos;t have an account?
