@@ -57,6 +57,7 @@ public class SocialAuthService {
 
     private final Map<String, CachedJwks> jwksCache = new ConcurrentHashMap<>();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public SocialAuthService(
             UserRepository userRepository,
             UserSocialIdentityRepository identityRepository,

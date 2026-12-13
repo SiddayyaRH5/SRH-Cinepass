@@ -192,7 +192,6 @@ public abstract class TicketTestSupport {
 
     @Autowired
     protected com.srh.cinepass.repository.MovieReviewRepository movieReviewRepository;
-
     @Autowired
     protected com.srh.cinepass.repository.MovieReviewVoteRepository movieReviewVoteRepository;
 
@@ -202,6 +201,13 @@ public abstract class TicketTestSupport {
     @Autowired
     protected com.srh.cinepass.repository.MovieReviewModerationHistoryRepository
             movieReviewModerationHistoryRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.UserNotificationRepository userNotificationRepository;
+
+    @Autowired
+    protected com.srh.cinepass.repository.NotificationPreferenceRepository
+            notificationPreferenceRepository;
 
     @Autowired
     protected MutableClock testClock;
@@ -216,6 +222,9 @@ public abstract class TicketTestSupport {
         movieReviewReportRepository.deleteAll();
         movieReviewVoteRepository.deleteAll();
         movieReviewRepository.deleteAll();
+        // Notifications reference users; clear them before users are deleted.
+        userNotificationRepository.deleteAll();
+        notificationPreferenceRepository.deleteAll();
 
         movieInteractionRepository.deleteAll();
         userPreferenceRepository.deleteAll();
