@@ -5,6 +5,8 @@ import com.srh.cinepass.dto.WebhookResult;
 import com.srh.cinepass.dto.WebhookResult.WebhookOutcome;
 import com.srh.cinepass.entity.Booking;
 import com.srh.cinepass.entity.Movie;
+import com.srh.cinepass.entity.RewardAccount;
+import com.srh.cinepass.entity.RewardTransaction;
 import com.srh.cinepass.entity.Seat;
 import com.srh.cinepass.entity.Show;
 import com.srh.cinepass.entity.Ticket;
@@ -35,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Phase 9B: real MySQL 8 / InnoDB transaction and locking tests.
@@ -470,6 +474,323 @@ class MySqlInnoDbTransactionTests extends TicketTestSupport {
     }
 
     // ------------------------------------------------------------------
+    // 5. Reward-account creation on the first paid confirmation
+    //
+    // Regression guard for the InnoDB gap-lock self-deadlock: a
+    // PESSIMISTIC_WRITE read of a missing reward account locked the gap that
+    // the REQUIRES_NEW initializer had to insert into, so confirmation died
+    // with "Lock wait timeout exceeded" after ~50s.
+    // ------------------------------------------------------------------
+
+    @Test
+    void firstPaymentConfirmationCreatesRewardAccountWithoutLockWait() {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        Booking booking = pendingBookingWithOrder("order_mysql_reward_first_1");
+        Long userId = Long.parseLong(booking.getUserId());
+
+        long startedAt = System.nanoTime();
+
+        Booking confirmed = bookingService.confirmPaidBooking(
+                "order_mysql_reward_first_1",
+                "pay_mysql_reward_first_1");
+
+        long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+
+        assertThat(confirmed.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(confirmed.getPaymentStatus()).isEqualTo("PAID");
+        assertThat(elapsedMillis)
+                .as("reward account creation must not wait for innodb_lock_wait_timeout")
+                .isLessThan(20_000L);
+
+        RewardAccount account = rewardAccountRepository
+                .findByUserId(userId)
+                .orElseThrow();
+
+        assertThat(account.getAvailablePoints()).isPositive();
+        assertThat(rewardTransactionRepository
+                .findByIdempotencyKey("EARN:BOOKING:" + confirmed.getId()))
+                .isPresent();
+    }
+
+    @Test
+    void concurrentFirstConfirmationsForTheSameCustomerCreditEachBookingOnce()
+            throws Exception {
+
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        User customer = createUser("MySQL Reward Race Customer", "USER");
+        Booking first = pendingBookingForUser(customer, "order_mysql_reward_race_a");
+        Booking second = pendingBookingForUser(customer, "order_mysql_reward_race_b");
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<Booking> firstResult = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return bookingService.confirmPaidBooking(
+                        "order_mysql_reward_race_a", "pay_mysql_reward_race_a");
+            });
+
+            Future<Booking> secondResult = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return bookingService.confirmPaidBooking(
+                        "order_mysql_reward_race_b", "pay_mysql_reward_race_b");
+            });
+
+            start.countDown();
+
+            assertThat(firstResult.get(60, TimeUnit.SECONDS).getStatus())
+                    .isEqualTo("CONFIRMED");
+            assertThat(secondResult.get(60, TimeUnit.SECONDS).getStatus())
+                    .isEqualTo("CONFIRMED");
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(rewardAccountRepository.findAll()).hasSize(1);
+
+        RewardAccount account = rewardAccountRepository
+                .findByUserId(customer.getId())
+                .orElseThrow();
+
+        List<RewardTransaction> earnings = rewardTransactionRepository.findAll().stream()
+                .filter(tx -> "EARN".equals(tx.getType()))
+                .toList();
+
+        assertThat(earnings)
+                .extracting(RewardTransaction::getIdempotencyKey)
+                .containsExactlyInAnyOrder(
+                        "EARN:BOOKING:" + first.getId(),
+                        "EARN:BOOKING:" + second.getId());
+
+        int expectedPoints = earnings.stream()
+                .mapToInt(RewardTransaction::getPoints)
+                .sum();
+
+        assertThat(account.getAvailablePoints()).isEqualTo(expectedPoints);
+    }
+
+    // ------------------------------------------------------------------
+    // 6. Seat-reservation lifecycle and lock release against real InnoDB
+    // ------------------------------------------------------------------
+
+    @Test
+    void expiredReservationCanBeReclaimedByAnotherCustomer() {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        User firstCustomer = createUser("MySQL Expiry First", "USER");
+        User secondCustomer = createUser("MySQL Expiry Second", "USER");
+        Movie movie = createMovie("MySQL Expiry Movie");
+        Show show = createShow(movie, showTimeWithinAdmissionWindow());
+        Seat seat = createSeat(show, "S1");
+
+        Booking first = bookingService.createPendingBooking(
+                bookingRequest(firstCustomer, show, seat.getId()));
+
+        assertThat(first.getStatus()).isEqualTo("PENDING");
+        assertThat(first.getReservationExpiresAt())
+                .isEqualTo(LocalDateTime.now(testClock).plusMinutes(10));
+
+        assertThatThrownBy(() -> bookingService.createPendingBooking(
+                bookingRequest(secondCustomer, show, seat.getId())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already booked or reserved");
+
+        // The 10-minute reservation window lapses.
+        testClock.set(LocalDateTime.now(testClock).plusMinutes(11));
+
+        Booking second = bookingService.createPendingBooking(
+                bookingRequest(secondCustomer, show, seat.getId()));
+
+        Seat reclaimed = seatRepository.findById(seat.getId()).orElseThrow();
+
+        assertThat(reclaimed.isPermanentlyBooked()).isFalse();
+        assertThat(reclaimed.getReservedByBookingId()).isEqualTo(second.getId());
+        assertThat(reclaimed.getReservedUntil()).isEqualTo(second.getReservationExpiresAt());
+        assertThat(bookingRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void rejectedBookingRollsBackAndReleasesItsLocks() {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        User firstCustomer = createUser("MySQL Rollback First", "USER");
+        User secondCustomer = createUser("MySQL Rollback Second", "USER");
+        Movie movie = createMovie("MySQL Rollback Movie");
+        Show show = createShow(movie, showTimeWithinAdmissionWindow());
+        Seat seat = createSeat(show, "S1");
+
+        Booking first = bookingService.createPendingBooking(
+                bookingRequest(firstCustomer, show, seat.getId()));
+
+        assertThatThrownBy(() -> bookingService.createPendingBooking(
+                bookingRequest(secondCustomer, show, seat.getId())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already booked or reserved");
+
+        // The rejected attempt left no booking row and no half-applied seat
+        // reservation behind, and it did not keep the seat row locked.
+        assertThat(bookingRepository.findAll()).hasSize(1);
+        assertThat(seatRepository.findById(seat.getId()).orElseThrow()
+                .getReservedByBookingId()).isEqualTo(first.getId());
+
+        bookingService.cancelPendingBooking(first.getId());
+
+        Booking second = bookingService.createPendingBooking(
+                bookingRequest(secondCustomer, show, seat.getId()));
+
+        assertThat(seatRepository.findById(seat.getId()).orElseThrow()
+                .getReservedByBookingId()).isEqualTo(second.getId());
+    }
+
+    @Test
+    void differentCustomersReserveDifferentSeatsConcurrently() throws Exception {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        User firstCustomer = createUser("MySQL Parallel First", "USER");
+        User secondCustomer = createUser("MySQL Parallel Second", "USER");
+        Movie movie = createMovie("MySQL Parallel Movie");
+        Show show = createShow(movie, showTimeWithinAdmissionWindow());
+        Seat firstSeat = createSeat(show, "S1");
+        Seat secondSeat = createSeat(show, "S2");
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<Booking> firstResult = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return bookingService.createPendingBooking(
+                        bookingRequest(firstCustomer, show, firstSeat.getId()));
+            });
+
+            Future<Booking> secondResult = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return bookingService.createPendingBooking(
+                        bookingRequest(secondCustomer, show, secondSeat.getId()));
+            });
+
+            start.countDown();
+
+            Booking first = firstResult.get(60, TimeUnit.SECONDS);
+            Booking second = secondResult.get(60, TimeUnit.SECONDS);
+
+            assertThat(first.getStatus()).isEqualTo("PENDING");
+            assertThat(second.getStatus()).isEqualTo("PENDING");
+            assertThat(seatRepository.findById(firstSeat.getId()).orElseThrow()
+                    .getReservedByBookingId()).isEqualTo(first.getId());
+            assertThat(seatRepository.findById(secondSeat.getId()).orElseThrow()
+                    .getReservedByBookingId()).isEqualTo(second.getId());
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(bookingRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void concurrentMultiSeatReservationsInOppositeOrderDoNotDeadlock() throws Exception {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        User firstCustomer = createUser("MySQL Opposite First", "USER");
+        User secondCustomer = createUser("MySQL Opposite Second", "USER");
+        Movie movie = createMovie("MySQL Opposite Movie");
+        Show show = createShow(movie, showTimeWithinAdmissionWindow());
+        Seat firstSeat = createSeat(show, "S1");
+        Seat secondSeat = createSeat(show, "S2");
+        Seat thirdSeat = createSeat(show, "S3");
+
+        // Deliberately opposite request order: the service must sort seat IDs
+        // ascending before locking so the two transactions cannot deadlock.
+        BookingRequest firstRequest = bookingRequest(firstCustomer, show,
+                List.of(thirdSeat.getId(), firstSeat.getId()));
+        BookingRequest secondRequest = bookingRequest(secondCustomer, show,
+                List.of(firstSeat.getId(), thirdSeat.getId()));
+
+        AtomicInteger successes = new AtomicInteger();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        long startedAt = System.nanoTime();
+
+        try {
+            for (BookingRequest request : List.of(firstRequest, secondRequest)) {
+                executor.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    try {
+                        bookingService.createPendingBooking(request);
+                        successes.incrementAndGet();
+                    } catch (Throwable throwable) {
+                        failure.set(throwable);
+                    }
+                    return null;
+                });
+            }
+
+            start.countDown();
+
+            // Wait for both attempts to finish rather than for a result, so a
+            // deadlock would show up as a timeout instead of a silent pass.
+            executor.shutdown();
+            assertThat(executor.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            executor.shutdownNow();
+        }
+
+        long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
+
+        assertThat(successes.get()).isEqualTo(1);
+        assertThat(failure.get()).isInstanceOf(IllegalArgumentException.class);
+        assertThat(elapsedMillis)
+                .as("ascending seat locking must not deadlock")
+                .isLessThan(45_000L);
+
+        List<Seat> seats = seatRepository.findByShowIdOrderByIdAsc(show.getId());
+        Set<Long> reservedBy = new java.util.HashSet<>();
+
+        for (Seat seat : seats) {
+            if (seat.getReservedByBookingId() != null) {
+                reservedBy.add(seat.getReservedByBookingId());
+            }
+        }
+
+        assertThat(reservedBy).hasSize(1);
+        assertThat(bookingRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void repeatedCapturedPaymentConfirmationCreditsRewardsOnlyOnce() {
+        testClock.set(LocalDateTime.of(2026, 11, 15, 17, 0));
+
+        Booking booking = pendingBookingWithOrder("order_mysql_reward_dup_1");
+        Long userId = Long.parseLong(booking.getUserId());
+
+        bookingService.confirmPaidBooking(
+                "order_mysql_reward_dup_1", "pay_mysql_reward_dup_1");
+
+        int pointsAfterFirst = rewardAccountRepository
+                .findByUserId(userId)
+                .orElseThrow()
+                .getAvailablePoints();
+
+        Booking duplicate = bookingService.confirmPaidBooking(
+                "order_mysql_reward_dup_1", "pay_mysql_reward_dup_1");
+
+        assertThat(pointsAfterFirst).isPositive();
+        assertThat(duplicate.getStatus()).isEqualTo("CONFIRMED");
+        assertThat(ticketRepository.count()).isEqualTo(1);
+        assertThat(rewardTransactionRepository.findAll()).hasSize(1);
+        assertThat(rewardAccountRepository
+                .findByUserId(userId)
+                .orElseThrow()
+                .getAvailablePoints()).isEqualTo(pointsAfterFirst);
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
@@ -512,13 +833,40 @@ class MySqlInnoDbTransactionTests extends TicketTestSupport {
     }
 
     private BookingRequest bookingRequest(User user, Show show, Long seatId) {
+        return bookingRequest(user, show, List.of(seatId));
+    }
+
+    private BookingRequest bookingRequest(User user, Show show, List<Long> seatIds) {
         BookingRequest request = new BookingRequest();
         request.setUserId(String.valueOf(user.getId()));
         request.setUserEmail(user.getEmail());
         request.setShowId(show.getId());
-        request.setSeatIds(List.of(seatId));
+        request.setSeatIds(seatIds);
 
         return request;
+    }
+
+    private Seat createSeat(Show show, String seatNumber) {
+        Seat seat = new Seat();
+        seat.setSeatNumber(seatNumber);
+        seat.setShow(show);
+
+        return seatRepository.saveAndFlush(seat);
+    }
+
+    /**
+     * A pending booking for an existing customer on its own show, so parallel
+     * confirmations for the same user do not contend for the same seat rows.
+     */
+    private Booking pendingBookingForUser(User customer, String orderId) {
+        Movie movie = createMovie("MySQL Reward Race Movie " + orderId);
+        Show show = createShow(movie, showTimeWithinAdmissionWindow());
+
+        Booking booking = createBooking(customer, show, "PENDING", "PENDING");
+        booking.setRazorpayOrderId(orderId);
+        bookingRepository.saveAndFlush(booking);
+
+        return reserveSeatsForPayment(booking);
     }
 
     private Booking reserveExistingSeatsFor(Booking booking) {

@@ -45,8 +45,11 @@ COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/database/migrations ./database/migrations
 COPY --from=build /app/database/migration-validation ./database/migration-validation
 
-# Normalise the copied file mode (the build context originates on Windows).
-RUN chmod 755 ./scripts/run-migrations.sh
+# Normalise line endings and file mode: the build context can originate on
+# Windows, where a CRLF checkout would make bash reject `set -o pipefail` and
+# abort every migration.
+RUN find ./scripts -name '*.sh' -exec sed -i 's/\r$//' {} + \
+    && chmod 755 ./scripts/run-migrations.sh
 
 EXPOSE 8080
 

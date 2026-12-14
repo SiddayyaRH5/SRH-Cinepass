@@ -14,6 +14,14 @@ import java.util.Optional;
 public interface RewardAccountRepository extends JpaRepository<RewardAccount, Long> {
     Optional<RewardAccount> findByUserId(Long userId);
 
+    /**
+     * Scalar existence check that does not load the entity into the
+     * persistence context. Callers use it before taking the pessimistic lock
+     * so the later locking read cannot be served from a stale first-level
+     * cache entry.
+     */
+    boolean existsByUserId(Long userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM RewardAccount a WHERE a.userId = :userId")
     Optional<RewardAccount> findByUserIdForUpdate(@Param("userId") Long userId);

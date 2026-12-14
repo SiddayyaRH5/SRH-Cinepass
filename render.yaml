@@ -9,7 +9,10 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /health
+    # Probe the readiness endpoint, not the static /health banner: it executes
+    # SELECT 1 and returns 503 when the Aiven connection is unavailable, so a
+    # deployment cannot be marked live while database-backed requests fail.
+    healthCheckPath: /api/health/ready
     preDeployCommand: bash ./scripts/verify-deployment-schema.sh
     envVars:
       - key: DB_URL

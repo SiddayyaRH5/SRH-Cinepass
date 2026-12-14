@@ -124,8 +124,37 @@ public class RewardService {
         if (userId == null) {
             throw new IllegalArgumentException("Authentication is required");
         }
+        /*
+         * Create the account BEFORE taking the pessimistic row lock.
+         *
+         * A PESSIMISTIC_WRITE read of a row that does not exist yet makes
+         * InnoDB lock the gap around the missing user_id value instead. The
+         * initializer inserts in its own REQUIRES_NEW transaction, so its
+         * INSERT needs an insert-intention lock inside that very gap: it
+         * waits for the outer transaction to commit while the outer
+         * transaction is blocked waiting for the initializer. On MySQL that
+         * self-deadlock is only reported after innodb_lock_wait_timeout
+         * (50s by default) and fails the payment confirmation.
+         *
+         * Looking the account up (and creating it) first means the locking
+         * read always targets an existing, committed row, so it takes a
+         * plain record lock. The account row is still locked for the rest of
+         * the caller's transaction, so concurrent credits/redemptions for the
+         * same user remain serialized exactly as before.
+         *
+         * The check is a scalar exists query on purpose: loading the entity
+         * here would populate Hibernate's first-level cache, and the locking
+         * query below would then hand back that possibly stale instance
+         * instead of the row it locked (two concurrent redemptions could both
+         * see the old balance).
+         */
+        if (!accountRepository.existsByUserId(userId)) {
+            rewardAccountInitializer.initialize(userId);
+        }
+
         return accountRepository.findByUserIdForUpdate(userId)
-                .orElseGet(() -> rewardAccountInitializer.initialize(userId));
+                .orElseThrow(() -> new IllegalStateException(
+                        "Reward account could not be locked for user " + userId));
     }
 
     private String generateReferralCode(Long userId) {
