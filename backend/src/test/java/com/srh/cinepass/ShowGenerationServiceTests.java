@@ -163,8 +163,13 @@ class ShowGenerationServiceTests extends TicketTestSupport {
 
             start.countDown();
 
-            first.get(30, TimeUnit.SECONDS);
-            second.get(30, TimeUnit.SECONDS);
+            ShowGenerationService.GenerationReport firstReport =
+                    first.get(30, TimeUnit.SECONDS);
+            ShowGenerationService.GenerationReport secondReport =
+                    second.get(30, TimeUnit.SECONDS);
+
+            assertThat(firstReport.failed() + secondReport.failed()).isZero();
+            assertThat(firstReport.created() + secondReport.created()).isEqualTo(4);
 
         } finally {
             executor.shutdownNow();
