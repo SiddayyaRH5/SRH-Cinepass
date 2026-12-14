@@ -107,7 +107,16 @@ public class MovieCatalogueSyncService {
      * <p>Never throws for a single movie failure: one bad TMDB record must
      * not stop the rest of the catalogue from being synchronised.</p>
      */
-    public SyncReport synchronize() {
+    public synchronized SyncReport synchronizeFresh() {
+        tmdbService.clearResponseCaches();
+        return synchronizeInternal(true);
+    }
+
+    public synchronized SyncReport synchronize() {
+        return synchronizeInternal(false);
+    }
+
+    private SyncReport synchronizeInternal(boolean refreshTrailers) {
 
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
@@ -130,7 +139,7 @@ public class MovieCatalogueSyncService {
         for (TmdbMovieCandidate candidate : discovery.candidates()) {
 
             try {
-                Outcome outcome = syncCandidate(candidate, today, now);
+                Outcome outcome = syncCandidate(candidate, today, now, refreshTrailers);
 
                 switch (outcome) {
                     case INSERTED -> inserted++;
@@ -172,7 +181,8 @@ public class MovieCatalogueSyncService {
     private Outcome syncCandidate(
             TmdbMovieCandidate candidate,
             LocalDate today,
-            LocalDateTime now) {
+            LocalDateTime now,
+            boolean refreshTrailers) {
 
         /*
          * A permanently retired movie is never recreated from the discovery
@@ -201,7 +211,7 @@ public class MovieCatalogueSyncService {
                 || existing.get().getCastJson() == null
                 || existing.get().getCastJson().isBlank();
 
-        boolean needsTrailer = existing.isEmpty()
+        boolean needsTrailer = refreshTrailers || existing.isEmpty()
                 || existing.get().getTrailerKey() == null
                 || existing.get().getTrailerKey().isBlank();
 
@@ -209,8 +219,11 @@ public class MovieCatalogueSyncService {
                 ? tmdbService.fetchCredits(candidate.tmdbId())
                 : List.of();
 
-        String trailerKey = needsTrailer
+        String fetchedTrailerKey = needsTrailer
                 ? tmdbService.fetchTrailerKey(candidate.tmdbId())
+                : null;
+        String trailerKey = fetchedTrailerKey != null && !fetchedTrailerKey.isBlank()
+                ? fetchedTrailerKey
                 : existing.map(Movie::getTrailerKey).orElse(null);
 
         TmdbMovieDetails movieDetails = new TmdbMovieDetails(

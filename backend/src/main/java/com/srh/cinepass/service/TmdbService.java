@@ -141,6 +141,14 @@ public class TmdbService {
                 .build();
     }
 
+    /** Clears in-memory TMDB response caches before an explicit refresh. */
+    public void clearResponseCaches() {
+        discoveryCache.invalidateAll();
+        detailsCache.invalidateAll();
+        creditsCache.invalidateAll();
+        videosCache.invalidateAll();
+    }
+
     // ============================================================
     // Existing API (unchanged public contract)
     // ============================================================
