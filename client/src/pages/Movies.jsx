@@ -22,6 +22,23 @@ const RATING_OPTIONS = [
   { value: 8, label: "8+ stars" },
 ];
 
+const LANGUAGE_NAMES = {
+  ar: "Arabic", bn: "Bengali", zh: "Chinese", cs: "Czech", da: "Danish",
+  nl: "Dutch", en: "English", fi: "Finnish", fr: "French", de: "German",
+  el: "Greek", gu: "Gujarati", he: "Hebrew", hi: "Hindi", hu: "Hungarian",
+  id: "Indonesian", it: "Italian", ja: "Japanese", kn: "Kannada",
+  ko: "Korean", ml: "Malayalam", mr: "Marathi", ne: "Nepali",
+  no: "Norwegian", fa: "Persian", pl: "Polish", pa: "Punjabi",
+  pt: "Portuguese", ro: "Romanian", ru: "Russian", es: "Spanish",
+  sv: "Swedish", ta: "Tamil", te: "Telugu", th: "Thai", tr: "Turkish",
+  uk: "Ukrainian", ur: "Urdu", vi: "Vietnamese",
+};
+
+function languageLabel(value) {
+  const normalized = String(value || "").trim();
+  return LANGUAGE_NAMES[normalized.toLowerCase()] || normalized;
+}
+
 const AVAILABILITY_OPTIONS = [
   { value: "all", label: "All" },
   { value: "released", label: "Released" },
@@ -207,7 +224,7 @@ export default function Movies() {
   const activeChips = [];
   if (query) activeChips.push({ label: `Search: ${query}`, clear: () => setQuery("") });
   if (genre !== "All") activeChips.push({ label: `Genre: ${genre}`, clear: () => setGenre("All") });
-  if (language !== "All") activeChips.push({ label: `Language: ${language}`, clear: () => setLanguage("All") });
+  if (language !== "All") activeChips.push({ label: `Language: ${languageLabel(language)}`, clear: () => setLanguage("All") });
   if (year !== "All") activeChips.push({ label: `Year: ${year}`, clear: () => setYear("All") });
   if (minRating > 0) activeChips.push({ label: `Rating: ${minRating}+`, clear: () => setMinRating(0) });
   if (availability !== "all") {
@@ -239,7 +256,7 @@ export default function Movies() {
         label="Language"
         value={language}
         onChange={setLanguage}
-        options={languages.map((l) => ({ value: l, label: l }))}
+        options={languages.map((l) => ({ value: l, label: languageLabel(l) }))}
       />
       <CompactSelect
         label="Year"

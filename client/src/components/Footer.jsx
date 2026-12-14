@@ -17,6 +17,7 @@ import BrandLogo from "./BrandLogo";
 const exploreLinks = [
   ["Home", "/"],
   ["Movies", "/movies"],
+  ["Trailers", "/trailers"],
   ["Theatres", "/theaters"],
   ["Watchlist", "/favorite"],
   ["My Bookings", "/My-Bookings"],
