@@ -70,6 +70,7 @@ describe("CinePass Vibe", () => {
     renderVibe();
 
     expect(await screen.findByText("CinePass Vibe")).toBeInTheDocument();
+    expect(await screen.findByText("Audience Vibe Distribution")).toBeInTheDocument();
     expect(screen.getByText("0", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in to vote" })).toBeInTheDocument();
     expect(getMovieVibe).toHaveBeenCalledWith("42");
@@ -80,7 +81,19 @@ describe("CinePass Vibe", () => {
     const user = userEvent.setup();
     renderVibe();
 
+    const updatedSummary = {
+      ...emptySummary,
+      totalVotes: 1,
+      myVerdict: "GO_FOR_IT",
+      breakdown: [
+        { verdict: "SKIP", votes: 0, percentage: 0 },
+        { verdict: "TIMEPASS", votes: 0, percentage: 0 },
+        { verdict: "GO_FOR_IT", votes: 1, percentage: 100 },
+        { verdict: "PERFECTION", votes: 0, percentage: 0 },
+      ],
+    };
     await user.click(await screen.findByRole("button", { name: /Go for it/i }));
+    getMovieVibe.mockResolvedValue(updatedSummary);
     await waitFor(() => expect(submitMovieVibe).toHaveBeenCalledWith("42", {
       verdict: "GO_FOR_IT",
       bookingId: 7,
