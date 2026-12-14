@@ -83,7 +83,7 @@ export function ManageShows({ navigate }) {
         setSelectedTheatre(myTheatres[0].id);
       }
     }
-  }, [myTheatres]);
+  }, [myTheatres, selectedTheatre]);
 
   const handleNewShowChange = (e) => {
     const { name, value } = e.target;
