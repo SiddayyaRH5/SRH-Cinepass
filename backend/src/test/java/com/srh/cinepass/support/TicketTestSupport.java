@@ -191,6 +191,9 @@ public abstract class TicketTestSupport {
             retiredMovieRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.MovieVibeVoteRepository movieVibeVoteRepository;
+
+    @Autowired
     protected com.srh.cinepass.repository.MovieReviewRepository movieReviewRepository;
     @Autowired
     protected com.srh.cinepass.repository.MovieReviewVoteRepository movieReviewVoteRepository;
@@ -219,6 +222,7 @@ public abstract class TicketTestSupport {
         // Reviews reference users, movies and bookings, so they are cleared
         // first; otherwise a review left by another test breaks this reset.
         movieReviewModerationHistoryRepository.deleteAll();
+        movieVibeVoteRepository.deleteAll();
         movieReviewReportRepository.deleteAll();
         movieReviewVoteRepository.deleteAll();
         movieReviewRepository.deleteAll();
