@@ -117,27 +117,13 @@ public class MovieReviewService {
         requireUser(user);
         requireMovie(movieId);
 
-        List<Booking> candidates = bookingRepository.findPaidConfirmedBookingsForReview(
-                String.valueOf(user.getId()), movieId);
-        List<Booking> matching = candidates.stream()
-                .filter(this::bookingMayBeReviewed)
-                .toList();
-        if (matching.isEmpty()) return List.of();
-
-        List<Long> bookingIds = matching.stream().map(Booking::getId).toList();
-        Map<Long, List<TicketAdmission>> admissionsByBooking = admissionRepository
-                .findAllWithTicketMatchingBookingIds(bookingIds).stream()
-                .collect(Collectors.groupingBy(TicketAdmission::getBookingId));
-        Map<Long, List<BookingCancellationUnit>> unitsByBooking = cancellationUnitRepository
-                .findAllByBookingIdIn(bookingIds).stream()
-                .collect(Collectors.groupingBy(BookingCancellationUnit::getBookingId));
+        // A paid, confirmed, non-cancelled ticket is sufficient. Attendance
+        // scanning is deliberately not required: eligibility begins once the
+        // booked show's scheduled end time has passed.
         LocalDateTime now = LocalDateTime.now(clock);
-
-        return matching.stream()
-                .filter(booking -> hasActiveAdmission(
-                        booking,
-                        admissionsByBooking.getOrDefault(booking.getId(), List.of()),
-                        unitsByBooking.getOrDefault(booking.getId(), List.of())))
+        return bookingRepository.findPaidConfirmedBookingsForReview(
+                        String.valueOf(user.getId()), movieId).stream()
+                .filter(this::bookingMayBeReviewed)
                 .map(booking -> eligibilityView(booking, now))
                 .filter(Objects::nonNull)
                 .toList();
