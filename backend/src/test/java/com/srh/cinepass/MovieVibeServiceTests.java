@@ -110,7 +110,7 @@ class MovieVibeServiceTests extends TicketTestSupport {
         mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
                         .header("Authorization", bearer(customer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\\"bookingId\\":" + booking.getId() + ",\\"verdict\\":\\"TIMEPASS\\"}"))
+                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"TIMEPASS\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalVotes").value(1))
                 .andExpect(jsonPath("$.myVerdict").value("TIMEPASS"));
