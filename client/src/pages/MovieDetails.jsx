@@ -31,7 +31,7 @@ import {
   recordMovieInteraction,
 } from "../lib/api";
 import Loading from "../components/Loading";
-import MovieReviews from "../components/MovieReviews";
+import CinePassVibe from "../components/CinePassVibe";
 import RecommendationCarousel from "../components/RecommendationCarousel";
 import MovieGallery from "../components/MovieGallery";
 import TrailerModal from "../components/TrailerModal";
@@ -1552,7 +1552,7 @@ export default function MovieDetails() {
       ===================================================== */}
       {!archived && (
         <section id="reviews" className="cine-detail-section">
-          <MovieReviews movieId={id} />
+          <CinePassVibe movieId={id} />
         </section>
       )}
 
