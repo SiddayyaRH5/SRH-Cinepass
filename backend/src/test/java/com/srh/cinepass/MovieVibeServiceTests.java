@@ -47,6 +47,18 @@ class MovieVibeServiceTests extends TicketTestSupport {
     }
 
     @Test
+    void invalidVerdictAndMissingBookingAreRejectedByRequestValidation() throws Exception {
+        User customer = createUser("Vibe Invalid Request Customer", "USER");
+        Movie movie = createMovie("CinePass Vibe Invalid Request Movie");
+
+        mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\\"bookingId\\":0,\\"verdict\\":\\"NOT_A_VERDICT\\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void verifiedViewerCanVoteAndChangeVerdictWithoutCreatingDuplicateVotes() throws Exception {
         testClock.set(NOW);
         User customer = createUser("Vibe Verified Customer", "USER");
