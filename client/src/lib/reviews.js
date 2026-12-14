@@ -65,3 +65,13 @@ export const resolveMovieReviewReport = (reportId, status) =>
     method: "PATCH",
     body: JSON.stringify({ status }),
   });
+
+
+export const getMovieVibe = (movieId) =>
+  apiFetch(`/api/vibes/movies/${encodeURIComponent(movieId)}`);
+
+export const submitMovieVibe = (movieId, payload) =>
+  apiFetch(`/api/vibes/movies/${encodeURIComponent(movieId)}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
