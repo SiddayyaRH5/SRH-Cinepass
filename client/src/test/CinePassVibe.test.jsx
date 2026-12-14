@@ -79,8 +79,6 @@ describe("CinePass Vibe", () => {
 
   it("lets an eligible customer submit a verdict", async () => {
     const user = userEvent.setup();
-    renderVibe();
-
     const updatedSummary = {
       ...emptySummary,
       totalVotes: 1,
@@ -92,8 +90,11 @@ describe("CinePass Vibe", () => {
         { verdict: "PERFECTION", votes: 0, percentage: 0 },
       ],
     };
+    getMovieVibe.mockResolvedValueOnce(emptySummary).mockResolvedValue(updatedSummary);
+    submitMovieVibe.mockResolvedValue(updatedSummary);
+    renderVibe();
+
     await user.click(await screen.findByRole("button", { name: /Go for it/i }));
-    getMovieVibe.mockResolvedValue(updatedSummary);
     await waitFor(() => expect(submitMovieVibe).toHaveBeenCalledWith("42", {
       verdict: "GO_FOR_IT",
       bookingId: 7,
