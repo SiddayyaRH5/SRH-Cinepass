@@ -85,7 +85,7 @@ describe("CinePass Vibe", () => {
       verdict: "GO_FOR_IT",
       bookingId: 7,
     }));
-    expect(await screen.findByText("100.0%")).toBeInTheDocument();
+    expect(await screen.findByText("100%")).toBeInTheDocument();
   });
 
   it("does not offer voting when no completed eligible booking exists", async () => {
