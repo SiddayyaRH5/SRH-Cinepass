@@ -225,8 +225,7 @@ export function ManageShows({ navigate }) {
 
         {/* Shows List */}
 
-        {selectedTheatre && (
-          <div className="mb-8">
+        <div className="mb-8" hidden={!selectedTheatre}>
             <h2 className="text-xl font-semibold mb-3">
               Shows ({shows.length})
             </h2>
@@ -415,7 +414,6 @@ export function ManageShows({ navigate }) {
                 </form>
               </div>
             )}
-          )}
         </div>
 
         {/* Back button */}
