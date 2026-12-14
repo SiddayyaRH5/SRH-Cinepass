@@ -44,7 +44,8 @@ class Phase30FMigrationInventoryTests {
                 "023_repair_user_seat_preferences.sql",
                 "024_user_profile_and_account_lifecycle.sql",
                 "025_user_social_identities.sql",
-                "026_notification_centre.sql");
+                "026_notification_centre.sql",
+                "027_movie_vibe_votes.sql");
     }
 
     @Test
