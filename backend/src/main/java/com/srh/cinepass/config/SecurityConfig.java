@@ -88,8 +88,9 @@ public class SecurityConfig {
                                                                 "/api/reviews/movies/*/mine",
                                                                 "/api/reviews/eligibility/**")
                                                 .authenticated()
-                                                .requestMatchers(HttpMethod.GET, "/api/reviews/movies/**")
+                                                .requestMatchers(HttpMethod.GET, "/api/reviews/movies/**", "/api/vibes/movies/**")
                                                 .permitAll()
+                                                .requestMatchers("/api/vibes/**").authenticated()
                                                 .requestMatchers("/api/reviews/**")
                                                 .authenticated()
 
