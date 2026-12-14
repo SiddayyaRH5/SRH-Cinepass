@@ -60,7 +60,7 @@ export default function OwnerDashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [activeSection, setActiveSection] = useState("Overview");
-  const [selectedTheatre, setSelectedTheatre] = useState("");
+  const [selectedTheatre] = useState("");
   const [editingTheatre, setEditingTheatre] = useState(null);
   const [editingShow, setEditingShow] = useState(null);
   const [showForm, setShowForm] = useState({

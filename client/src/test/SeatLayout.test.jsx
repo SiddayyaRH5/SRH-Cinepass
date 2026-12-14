@@ -200,6 +200,50 @@ describe("SeatLayout rewards", () => {
     expect(screen.getByRole("button", { name: /Seat A1, available, AI recommended/i })).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("supports five-seat recommendations and selects every suggested seat", async () => {
+    const fiveSeats = Array.from({ length: 5 }, (_, index) => ({
+      id: index + 1,
+      seatNumber: `S${index + 1}`,
+      booked: false,
+    }));
+    getSeats.mockResolvedValue(fiveSeats);
+    getShowAvailability.mockResolvedValue({ bookable: true, availableSeats: 5 });
+    getSeatRecommendations.mockResolvedValue({
+      recommendationType: "BEST_FOR_GROUPS",
+      matchScore: 91,
+      seats: fiveSeats.map((seat, index) => ({
+        seatId: seat.id,
+        seatNumber: seat.seatNumber,
+        seatLabel: `A${index + 1}`,
+        rowLabel: "A",
+        columnNumber: index + 1,
+        price: 250,
+        category: "STANDARD",
+      })),
+      totalPrice: 1250,
+      currency: "INR",
+      explanation: "Five available seats in one row.",
+      matchingPreferences: [],
+      limitations: [],
+      availabilityVersion: "1:5",
+    });
+
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Find My Best Seats" }));
+    await user.click(await screen.findByRole("button", { name: "5" }));
+    await user.click(screen.getByRole("button", { name: /Refresh suggestions/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: /AI recommended/i })).toHaveLength(5);
+    });
+
+    await user.click(screen.getByRole("button", { name: /Select highlighted seats/i }));
+    expect(screen.getByText("5/5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A1, A2, A3, A4, A5");
+  });
+
   it("shows the real ticket price tier and disables payment with no seats", async () => {
     renderSeatLayout(true);
 

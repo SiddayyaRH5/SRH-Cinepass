@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAlert } from "../components/Alert";
 
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
-import { Select } from "../components/Select";
 import { getMyTheatres, getShowsByTheatre, addShow, updateShow, deleteShow } from "../../lib/api";
 
 export function ManageShows({ navigate }) {
@@ -25,7 +23,6 @@ export function ManageShows({ navigate }) {
     ticketPrice: "",
   });
   const [editingShow, setEditingShow] = useState(null);
-  const [formErrors, setFormErrors] = useState({});
   const { showError, showSuccess, clearError } = useAlert();
 
   // Fetch theatres owned by this user
@@ -60,7 +57,7 @@ export function ManageShows({ navigate }) {
   }, [myTheatres]);
 
   // Fetch shows for the selected theatre
-  const { data: theatreShows, isLoading: loadingShows } = useQuery(
+  const { data: theatreShows, isLoading: loadingShows, isError } = useQuery(
     ["shows", selectedTheatre],
     () => selectedTheatre ? getShowsByTheatre(selectedTheatre) : [],
     {
@@ -68,6 +65,15 @@ export function ManageShows({ navigate }) {
       staleTime: 1000 * 60 * 3,
     }
   );
+
+  useEffect(() => {
+    setShows(Array.isArray(theatreShows) ? theatreShows : []);
+  }, [theatreShows]);
+
+  const clearForm = () => {
+    setNewShow({ movieId: "", theatreId: selectedTheatre || "", showDate: "", showTime: "", ticketPrice: "" });
+    setEditingShow(null);
+  };
 
   // Load theatres on mount
   useEffect(() => {
@@ -88,7 +94,7 @@ export function ManageShows({ navigate }) {
     e.preventDefault();
     clearError();
 
-    if (!newShow.movieId || !newShow.theatreId || !newShow.showDate || !newShow.showTime || !newShow.ticketPrice) {
+    if (!newShow.movieId || !selectedTheatre || !newShow.showDate || !newShow.showTime || !newShow.ticketPrice) {
       showError("All fields are required");
       return;
     }
@@ -96,7 +102,7 @@ export function ManageShows({ navigate }) {
     try {
       const response = await addShow({
         movie: { id: newShow.movieId },
-        theatre: { id: newShow.theatreId },
+        theatre: { id: selectedTheatre },
         showDate: newShow.showDate,
         showTime: newShow.showTime,
         ticketPrice: parseFloat(newShow.ticketPrice),
@@ -158,9 +164,7 @@ export function ManageShows({ navigate }) {
     }
 
     try {
-      // Use deleteShow which marks as CANCELLED instead of physical deletion
-      // We need to figure out the API - let me check if there's an endpoint
-      // For now, just remove from local state
+      await deleteShow(showId);
       setShows(prev => prev.filter(s => s.id !== showId));
       showSuccess("Show cancelled");
     } catch (err) {
@@ -168,7 +172,7 @@ export function ManageShows({ navigate }) {
     }
   };
 
-  if (isLoading) {
+  if (loadingTheatres || loadingShows) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
@@ -221,14 +225,12 @@ export function ManageShows({ navigate }) {
 
         {/* Shows List */}
 
-        {selectedTheatre && (
-          <div className="mb-8">
+        <div className="mb-8" hidden={!selectedTheatre}>
             <h2 className="text-xl font-semibold mb-3">
               Shows ({shows.length})
             </h2>
 
-            {isLoading
-              ? <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
+            {loadingShows ? <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
               : shows.length === 0
               ? <p className="text-gray-500 no-shows-yet">No shows yet. Create your first show above.</p>
               : (
@@ -287,10 +289,7 @@ export function ManageShows({ navigate }) {
                 </div>
               )}
 
-              {shows.length === 0 && !isLoading && (
-                <p className="text-gray-500 no-shows-yet">No shows yet. Create your first show above.</p>
-              )}
-            )
+
 
             {/* Add New Show Form */}
 
@@ -415,10 +414,9 @@ export function ManageShows({ navigate }) {
                 </form>
               </div>
             )}
-          )}
         </div>
 
-        // Back button
+        {/* Back button */}
 
         {!selectedTheatre && (
           <Button
@@ -431,9 +429,4 @@ export function ManageShows({ navigate }) {
       </div>
     </div>
   );
-}
-
-// Helper to clear form state
-function clearForm() {
-  // Reset form state
 }

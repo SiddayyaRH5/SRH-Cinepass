@@ -714,7 +714,7 @@ export default function SeatLayout() {
               <div className="premium-ai__pref-group">
                 <p className="premium-ai__label">Number of seats</p>
                 <div className="premium-ai__count">
-                  {[2, 3, 4].map((n) => (
+                  {[1, 2, 3, 4, 5].map((n) => (
                     <button
                       type="button"
                       key={n}
