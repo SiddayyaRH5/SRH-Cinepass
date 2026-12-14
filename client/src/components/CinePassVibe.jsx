@@ -143,7 +143,7 @@ export default function CinePassVibe({ movieId }) {
               ) : eligibilityQuery.isLoading ? (
                 <span className="inline-flex min-h-10 items-center gap-2 text-xs text-[var(--text-muted)]" role="status"><Loader2 size={14} className="animate-spin" /> Checking your booking…</span>
               ) : eligibility.length === 0 ? (
-                <span className="inline-flex min-h-10 items-center gap-2 text-[10px] font-medium text-[var(--text-muted)]"><ShieldCheck size={14} /> Vote after attending this movie.</span>
+                <span className="inline-flex min-h-10 items-center gap-2 text-[10px] font-medium text-[var(--text-muted)]"><ShieldCheck size={14} /> Vote after attending a CinePass theatre show.</span>
               ) : (
                 <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-[210px]">
                   {eligibility.length > 1 && <label className="text-[10px] font-semibold text-[var(--text-secondary)]">Select attended booking
