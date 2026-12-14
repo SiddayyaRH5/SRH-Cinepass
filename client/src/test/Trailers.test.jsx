@@ -7,6 +7,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import Trailers from "../pages/Trailers";
 
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({ isAuthenticated: false, user: null }),
+}));
+
 vi.mock("../lib/api", async () => {
   const actual = await vi.importActual("../lib/api");
 
