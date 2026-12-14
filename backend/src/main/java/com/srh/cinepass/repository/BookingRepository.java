@@ -21,6 +21,15 @@ public interface BookingRepository
 
     List<Booking> findByUserId(String userId);
 
+    @Query("""
+        SELECT DISTINCT b
+        FROM Booking b
+        LEFT JOIN FETCH b.show s
+        LEFT JOIN FETCH s.theatre t
+        WHERE t.owner.id = :userId
+        """)
+    List<Booking> findByTheatreOwner(String userId);
+
     /** Confirmed bookings whose show starts inside a reminder window. */
     @Query("""
             SELECT b

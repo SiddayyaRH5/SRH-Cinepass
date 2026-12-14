@@ -240,6 +240,9 @@ export const updateSeatPreferences = (payload) =>
 export const getMyBookings = () =>
   apiFetch("/api/bookings/me");
 
+export const getOwnerBookings = () =>
+  apiFetch("/api/bookings/owner/me");
+
 export const getAllBookings = () =>
   apiFetch("/api/bookings");
 
