@@ -32,7 +32,8 @@ class ReviewSchemaContractTests {
             "MovieReview.java",
             "MovieReviewVote.java",
             "MovieReviewReport.java",
-            "MovieReviewModerationHistory.java");
+            "MovieReviewModerationHistory.java",
+            "MovieVibeVote.java");
 
     private static final List<String> SEAT_PREFERENCE_ENTITIES = List.of(
             "UserSeatPreference.java");
