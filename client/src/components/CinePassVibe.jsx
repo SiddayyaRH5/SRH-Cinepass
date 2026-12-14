@@ -41,7 +41,7 @@ export default function CinePassVibe({ movieId }) {
 
   const mutation = useMutation({
     mutationFn: (verdict) => submitMovieVibe(movieId, { verdict, bookingId: Number(bookingId), reviewText: reviewText.trim() }),
-    onSuccess: (data, verdict, context) => {
+    onSuccess: (data) => {
       queryClient.setQueryData(vibeQueryKey, data);
       queryClient.invalidateQueries({ queryKey: vibeQueryKey });
       setSelectedVerdict("");
@@ -196,7 +196,7 @@ export default function CinePassVibe({ movieId }) {
             </div>
             <figure className="mt-4 rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/[.07] via-violet-500/[.05] to-cyan-400/[.06] px-4 py-5 text-center sm:px-6">
               <blockquote className="mx-auto max-w-3xl text-sm font-semibold italic leading-6 text-[var(--text-primary)] sm:text-base">“In star ratings, you run a math formula in your head — 6.5 or 7? Why? Cinema is an art.”</blockquote>
-            </figure>   </figure>
+            </figure>
 
           </>
         )}
