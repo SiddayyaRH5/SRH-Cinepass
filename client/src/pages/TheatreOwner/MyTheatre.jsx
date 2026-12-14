@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "../components/Button";
@@ -26,7 +25,6 @@ export function MyTheatre({ navigate }) {
 
   const [theatre, setTheatre] = useState(null);
   const [editing, setEditing] = useState(false);
-  const [formErrors, setFormErrors] = useState({});
   const { showError, showSuccess, clearError } = useAlert();
 
   useEffect(() => {

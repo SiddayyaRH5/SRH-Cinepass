@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -369,7 +369,7 @@ export default function Trailers() {
               </span>
             )}
           </div>
-        </div>
+        )}
 
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
