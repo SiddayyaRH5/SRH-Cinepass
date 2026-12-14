@@ -24,7 +24,15 @@ directory:
 016_show_retention_index.sql
 017_permanent_retention_snapshots.sql
 018_email_otp_verification.sql
+019_automation_run_retention_columns_repair.sql
 020_audience_reviews.sql
+021_user_seat_preferences.sql
+022_repair_review_moderation_history.sql
+023_repair_user_seat_preferences.sql
+024_user_profile_and_account_lifecycle.sql
+025_user_social_identities.sql
+026_notification_centre.sql
+027_movie_vibe_votes.sql
 ```
 
 `000` is mandatory on a fresh database: older migrations reference `bookings`,
@@ -44,7 +52,7 @@ GROUP BY booking_id
 HAVING c > 1;
 ```
 
-All 20 files above are discovered by `backend/scripts/run-migrations.sh` in
+All migration files above are discovered by `backend/scripts/run-migrations.sh` in
 filename order. The runner records a SHA-256 checksum per filename in
 `schema_migrations` and refuses to continue if a recorded checksum changes.
 It holds the `cinepass_schema_migrations` advisory lock on one persistent
