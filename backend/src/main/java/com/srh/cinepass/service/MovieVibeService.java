@@ -65,6 +65,7 @@ public class MovieVibeService {
         vote.setUser(user);
         vote.setBooking(booking);
         vote.setVerdict(verdict);
+        vote.setReviewText(request.reviewText().trim());
         try {
             voteRepository.saveAndFlush(vote);
         } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
@@ -72,6 +73,17 @@ public class MovieVibeService {
                     "Your CinePass Vibe was submitted from another session. Refresh and try again.");
         }
         return summary(movieId, user);
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<MyVibeReview> myReviews(User user) {
+        if (user == null || user.getId() == null)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to view your reviews.");
+        return voteRepository.findAllByUserIdOrderByUpdatedAtDesc(user.getId()).stream()
+                .map(vote -> new MyVibeReview(vote.getId(), vote.getMovieId(), vote.getVerdict(),
+                        vote.getReviewText(), vote.getCreatedAt(), vote.getUpdatedAt()))
+                .toList();
     }
 
     private void requireMovie(Long movieId) {
