@@ -116,56 +116,56 @@ export default function CinePassVibe({ movieId }) {
           {selected && <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-1 text-[10px] font-semibold text-[var(--text-secondary)]"><CheckCircle2 size={12} className="text-emerald-500" /> Your vote: {selected.label}</span>}
         </div>
 
-        <div className="mt-4 rounded-2xl border border-violet-400/20 bg-gradient-to-r from-violet-500/[.06] to-cyan-500/[.05] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <MessageSquareText size={18} className="text-violet-500" />
-              <div>
-                <p className="text-sm font-bold text-[var(--text-primary)]">Write a movie review</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Share your thoughts with the CinePass community.</p>
+        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3 sm:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><MessageSquareText size={19} /></span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[var(--text-primary)]">{existingReview ? "Your review" : "Enjoyed the movie? Share a review"}</p>
+                <p className="text-xs text-[var(--text-muted)]">Anyone signed in can review. No ticket required.</p>
               </div>
             </div>
             {!isAuthenticated ? (
-              <Link to="/login" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500">Sign in to write a review</Link>
+              <Link to="/login" className="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 sm:w-auto">Sign in to review</Link>
             ) : (
-              <button type="button" onClick={() => setReviewOpen((open) => !open)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 text-xs font-bold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-200">
-                <MessageSquareText size={14} /> {reviewOpen ? "Close review form" : existingReview ? "Edit your review" : "Write a review"}
+              <button type="button" onClick={() => setReviewOpen((open) => !open)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 sm:w-auto">
+                <MessageSquareText size={14} /> {reviewOpen ? "Close" : existingReview ? "Edit review" : "Write a review"}
               </button>
             )}
           </div>
-          {isAuthenticated && myReviewQuery.isLoading && <p className="mt-3 text-xs text-[var(--text-muted)]">Checking your existing review…</p>}
-          {isAuthenticated && myReviewQuery.isError && <p role="alert" className="mt-3 text-xs text-rose-500">Could not check your previous review. Please retry before submitting.</p>}
+          {isAuthenticated && myReviewQuery.isLoading && <p className="mt-3 text-xs text-[var(--text-muted)]">Loading your review…</p>}
+          {isAuthenticated && myReviewQuery.isError && <p role="alert" className="mt-3 text-xs text-rose-500">Could not load your review. Please retry.</p>}
           {reviewOpen && isAuthenticated && (
-            <form className="mt-4 space-y-3 border-t border-[var(--border)] pt-4" onSubmit={(event) => { event.preventDefault(); if (!reviewText.trim()) { toast.error("Please write your review first."); return; } if (reviewText.trim().length > 2000) { toast.error("Your review must be 2,000 characters or fewer."); return; } reviewMutation.mutate(); }}>
+            <form className="mt-3 space-y-3 border-t border-[var(--border)] pt-3" onSubmit={(event) => { event.preventDefault(); if (!reviewText.trim()) { toast.error("Please write a few words about the movie."); return; } reviewMutation.mutate(); }}>
               <fieldset>
-                <legend className="mb-2 text-xs font-semibold text-[var(--text-primary)]">Your movie rating</legend>
-                <div className="flex items-center gap-1.5" role="group" aria-label="Choose a rating from one to five stars">
+                <legend className="mb-1.5 text-xs font-semibold text-[var(--text-primary)]">Your rating</legend>
+                <div className="flex items-center gap-1" role="group" aria-label="Choose a rating from one to five stars">
                   {[1, 2, 3, 4, 5].map((rating) => (
                     <button key={rating} type="button" onClick={() => setReviewRating(rating)} aria-label={`Rate ${rating} out of 5`} aria-pressed={reviewRating === rating} className="rounded-lg p-1.5 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
-                      <Star size={23} fill={rating <= reviewRating ? "currentColor" : "none"} className={rating <= reviewRating ? "text-amber-400" : "text-[var(--text-muted)]"} />
+                      <Star size={22} fill={rating <= reviewRating ? "currentColor" : "none"} className={rating <= reviewRating ? "text-amber-400" : "text-[var(--text-muted)]"} />
                     </button>
                   ))}
-                  <span className="ml-2 text-xs font-semibold text-[var(--text-secondary)]">{reviewRating}/5</span>
+                  <span className="ml-1 text-xs font-semibold text-[var(--text-secondary)]">{reviewRating}/5</span>
                 </div>
               </fieldset>
-              <label className="block text-xs font-semibold text-[var(--text-primary)]" htmlFor={`cinepass-review-${movieId}`}>Your review
-                <textarea id={`cinepass-review-${movieId}`} value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={2000} rows={5} placeholder="What did you think about the story, performances, music, visuals, or overall experience?" className="mt-2 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20" required />
+              <label className="block text-xs font-semibold text-[var(--text-primary)]" htmlFor={`cinepass-review-${movieId}`}>Your thoughts
+                <textarea id={`cinepass-review-${movieId}`} value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={2000} rows={3} placeholder="What did you like or dislike?" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20" required />
               </label>
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={reviewSpoiler} onChange={(event) => setReviewSpoiler(event.target.checked)} className="h-4 w-4 accent-violet-500" /> Contains spoilers</label>
                 <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{reviewText.length}/2000</span>
               </div>
-              <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">Reviews are submitted for moderation before public display. A theatre booking is not required to share a general audience review. Verified-attendance status is assigned only by the server.</p>
-              <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={() => setReviewOpen(false)} className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-soft)]">Cancel</button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setReviewOpen(false)} className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface)]">Cancel</button>
                 <button type="submit" disabled={reviewMutation.isPending || !reviewText.trim() || myReviewQuery.isLoading || myReviewQuery.isError} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">
                   {reviewMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                  {reviewMutation.isPending ? "Submitting…" : existingReview ? "Update review" : "Submit review"}
+                  {reviewMutation.isPending ? "Submitting…" : existingReview ? "Update review" : "Post review"}
                 </button>
               </div>
+              <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">Reviews are checked by moderation before appearing publicly. Ticket verification is not needed to review.</p>
             </form>
           )}
-          {existingReview && !reviewOpen && <p className="mt-3 text-[11px] text-[var(--text-muted)]">Your review status: <span className="font-semibold text-[var(--text-secondary)]">{existingReview.status || "Submitted"}</span>. You can edit it while signed in.</p>}
+          {existingReview && !reviewOpen && <p className="mt-2 text-[11px] text-[var(--text-muted)]">Your review: <span className="font-semibold text-[var(--text-secondary)]">{existingReview.status || "Submitted"}</span></p>}
         </div>
 
         {vibeQuery.isLoading ? (
