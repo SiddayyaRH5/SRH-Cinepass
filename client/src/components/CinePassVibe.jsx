@@ -184,7 +184,7 @@ export default function CinePassVibe({ movieId }) {
                   <button
                     key={value}
                     type="button"
-                    disabled={!isAuthenticated || !eligibility.length || mutation.isPending || eligibilityQuery.isLoading}
+                    disabled={!isAuthenticated || !eligibility.length || !bookingId || mutation.isPending || eligibilityQuery.isLoading || eligibilityQuery.isError}
                     onClick={() => mutation.mutate(value)}
                     aria-pressed={isSelected}
                     aria-label={`${label}. ${hint}`}
@@ -232,6 +232,8 @@ export default function CinePassVibe({ movieId }) {
               <div><p className="text-xs font-bold text-[var(--text-primary)]">Your vote helps the next moviegoer.</p><p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">One vote per movie. Update your verdict anytime after an eligible visit.</p></div>
               {!isAuthenticated ? (
                 <Link to="/login" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 text-xs font-bold text-white shadow-lg shadow-violet-600/20 transition hover:-translate-y-0.5">Sign in to vote</Link>
+              ) : eligibilityQuery.isError ? (
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-rose-500" role="alert"><span>Could not verify your booking eligibility.</span><button type="button" onClick={() => eligibilityQuery.refetch()} className="font-bold underline">Retry</button></div>
               ) : eligibilityQuery.isLoading ? (
                 <span className="inline-flex min-h-10 items-center gap-2 text-xs text-[var(--text-muted)]" role="status"><Loader2 size={14} className="animate-spin" /> Checking your booking…</span>
               ) : eligibility.length === 0 ? (
