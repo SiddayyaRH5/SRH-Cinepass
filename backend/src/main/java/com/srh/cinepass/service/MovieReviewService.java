@@ -432,6 +432,16 @@ public class MovieReviewService {
         });
     }
 
+    /** Shared server-side eligibility gate for verified audience verdicts. */
+    public Booking requireEligibleBookingForVibe(Long movieId, Long bookingId, User user) {
+        requireUser(user);
+        requireMovie(movieId);
+        if (bookingId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A completed eligible booking is required.");
+        }
+        return requestedEligibleBooking(movieId, bookingId, user);
+    }
+
     private Booking requestedEligibleBooking(Long movieId, Long bookingId, User user) {
         if (bookingId == null) return null;
         return eligibility(movieId, user).stream()
