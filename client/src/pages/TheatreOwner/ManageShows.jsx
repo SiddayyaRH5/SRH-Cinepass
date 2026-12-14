@@ -433,8 +433,3 @@ export function ManageShows({ navigate }) {
     </div>
   );
 }
-
-// Helper to clear form state
-function clearForm() {
-  // Reset form state
-}
