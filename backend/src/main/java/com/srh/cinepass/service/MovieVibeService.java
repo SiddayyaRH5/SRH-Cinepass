@@ -50,11 +50,15 @@ public class MovieVibeService {
         if (user == null || user.getId() == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to share your CinePass Vibe.");
         requireMovie(movieId);
-        rateLimiter.checkReview(user.getId());
+        if (request == null || request.verdict() == null || request.verdict().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a CinePass Vibe verdict.");
+        }
         String verdict = request.verdict().trim().toUpperCase(Locale.ROOT);
         if (!VERDICTS.contains(verdict))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid CinePass Vibe.");
         Booking booking = reviewService.requireEligibleBookingForVibe(movieId, request.bookingId(), user);
+        // Only eligible, valid submissions consume the review-action rate limit.
+        rateLimiter.checkReview(user.getId());
         Optional<MovieVibeVote> existing = voteRepository.findByMovieAndUserForUpdate(movieId, user.getId());
         MovieVibeVote vote = existing.orElseGet(MovieVibeVote::new);
         vote.setMovieId(movieId);
