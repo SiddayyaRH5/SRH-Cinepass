@@ -3,25 +3,33 @@ package com.srh.cinepass.phase33a;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Behavioural tests for scripts/run-migrations.sh using a streaming fake mysql
- * client. Skipped on hosts without a working bash (the local Windows shell
- * here cannot execute bash), never substituted with H2 or a fabricated pass.
+ * client. The shell is resolved by {@link BashEnvironment}, which probes for a
+ * real POSIX bash that shares the host filesystem instead of trusting whichever
+ * {@code bash} happens to be first on {@code PATH}: WSL (a real Linux kernel)
+ * or Git Bash on Windows, {@code /bin/bash} on Linux. The script is copied with
+ * Unix line endings, exactly as a Linux checkout has it. When no usable bash
+ * exists the tests are skipped; they are never substituted with H2 or a
+ * fabricated pass.
  */
 class Phase33AMigrationRunnerRuntimeTests {
+
+    private static final Duration CHMOD_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration RUNNER_TIMEOUT = Duration.ofSeconds(60);
+
+    private static final Optional<BashEnvironment> BASH = BashEnvironment.locate();
 
     private record MigrationFile(String name, String sql) {
     }
@@ -30,28 +38,8 @@ class Phase33AMigrationRunnerRuntimeTests {
                           String releaseLog, String sessionLog) {
     }
 
-    private static String bashBinary() {
-        String configured = System.getenv("CINEPASS_BASH");
-        return configured == null || configured.isEmpty() ? "bash" : configured;
-    }
-
-    /** Convert a host path to the POSIX form expected by Git Bash/MSYS2. */
-    private static String bashPath(Path path) {
-        String value = path.toAbsolutePath().toString().replace('\\', '/');
-        if (value.length() >= 2 && Character.isLetter(value.charAt(0))
-                && value.charAt(1) == ':') {
-            value = "/" + Character.toLowerCase(value.charAt(0)) + value.substring(2);
-        }
-        return value;
-    }
-
     private static boolean bashAvailable() {
-        try {
-            Process probe = new ProcessBuilder(bashBinary(), "-c", "exit 0").start();
-            return probe.waitFor(5, TimeUnit.SECONDS) && probe.exitValue() == 0;
-        } catch (Exception e) {
-            return false;
-        }
+        return BASH.isPresent();
     }
 
     private static List<MigrationFile> realMigrations() throws IOException {
@@ -73,13 +61,26 @@ class Phase33AMigrationRunnerRuntimeTests {
 
     private static Result runRunner(List<MigrationFile> migrations,
                                     Map<String, String> extraEnv) throws Exception {
-        Path root = Files.createTempDirectory("p33a-runner-");
+        BashEnvironment shell = BASH.orElseThrow();
+
+        try (BashEnvironment.Workspace workspace = BashEnvironment.Workspace.create("p33a-runner-")) {
+            return runRunner(shell, workspace, migrations, extraEnv);
+        }
+    }
+
+    private static Result runRunner(BashEnvironment shell,
+                                    BashEnvironment.Workspace workspace,
+                                    List<MigrationFile> migrations,
+                                    Map<String, String> extraEnv) throws Exception {
+        Path root = workspace.root();
         Path scripts = Files.createDirectories(root.resolve("scripts"));
         Path migrationDir = Files.createDirectories(root.resolve("database/migrations"));
         Path bin = Files.createDirectories(root.resolve("bin"));
+        Path tmp = Files.createDirectories(root.resolve("tmp"));
 
-        Files.writeString(scripts.resolve("run-migrations.sh"),
-                Files.readString(Path.of("scripts", "run-migrations.sh")));
+        shell.copyScriptWithUnixLineEndings(
+                Path.of("scripts", "run-migrations.sh"),
+                scripts.resolve("run-migrations.sh"));
         for (MigrationFile migration : migrations) {
             Files.writeString(migrationDir.resolve(migration.name()), migration.sql());
         }
@@ -113,35 +114,31 @@ class Phase33AMigrationRunnerRuntimeTests {
                 done
                 """);
         assertThat(fakeMysql.toFile().setExecutable(true)).isTrue();
-        Process chmod = new ProcessBuilder(bashBinary(), "-c",
-                "chmod +x '" + bashPath(fakeMysql) + "'").start();
-        assertThat(chmod.waitFor(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(chmod.exitValue()).isEqualTo(0);
+        BashEnvironment.ExecutionResult chmod = shell.run(
+                        "chmod +x " + BashEnvironment.quote(shell.toShellPath(fakeMysql)),
+                        CHMOD_TIMEOUT)
+                .orElseThrow();
+        assertThat(chmod.timedOut()).isFalse();
+        assertThat(chmod.exitCode()).isEqualTo(0);
 
         Path invocationLog = root.resolve("invocations.log");
         Path releaseLog = root.resolve("release.log");
         Path sessionLog = root.resolve("session.log");
 
-        Map<String, String> environment = new HashMap<>(System.getenv());
-        environment.put("PATH", bin + File.pathSeparator
-                + environment.getOrDefault("PATH", ""));
+        Map<String, String> environment = new java.util.HashMap<>(
+                shell.environment(bin, tmp));
         environment.put("MIGRATION_DB_URL", "jdbc:mysql://fake-host:3306/fake_db");
         environment.put("MIGRATION_DB_USER", "fake-user");
         environment.put("MIGRATION_DB_PASSWORD", "fake-password");
-        environment.put("MIGRATION_MYSQL_BIN", bashPath(fakeMysql));
-        environment.put("FAKE_MYSQL_LOG", bashPath(invocationLog));
-        environment.put("FAKE_RELEASE_LOG", bashPath(releaseLog));
-        environment.put("FAKE_SESSION_LOG", bashPath(sessionLog));
+        environment.put("MIGRATION_MYSQL_BIN", shell.toShellPath(fakeMysql));
+        environment.put("FAKE_MYSQL_LOG", shell.toShellPath(invocationLog));
+        environment.put("FAKE_RELEASE_LOG", shell.toShellPath(releaseLog));
+        environment.put("FAKE_SESSION_LOG", shell.toShellPath(sessionLog));
         environment.putAll(extraEnv);
 
-        ProcessBuilder builder = new ProcessBuilder(
-                bashBinary(), bashPath(scripts.resolve("run-migrations.sh")));
-        builder.environment().putAll(environment);
-        builder.redirectErrorStream(true);
-        Process process = builder.start();
-        String output = new String(
-                process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
+        BashEnvironment.ExecutionResult run = shell.runScript(
+                scripts.resolve("run-migrations.sh"), environment, RUNNER_TIMEOUT);
+        assertThat(run.timedOut()).isFalse();
 
         List<String> invocations = Files.exists(invocationLog)
                 ? Files.readAllLines(invocationLog) : List.of();
@@ -149,7 +146,7 @@ class Phase33AMigrationRunnerRuntimeTests {
                 ? Files.readString(releaseLog) : "";
         String session = Files.exists(sessionLog)
                 ? Files.readString(sessionLog) : "";
-        return new Result(process.exitValue(), output, invocations, released, session);
+        return new Result(run.exitCode(), run.output(), invocations, released, session);
     }
 
     @Test
