@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Creates the daily show grid.
@@ -54,6 +55,10 @@ public class ShowGenerationService {
 
     private static final Logger log =
             LoggerFactory.getLogger(ShowGenerationService.class);
+
+    /** Serializes concurrent scheduler calls within this JVM; the DB lease
+     * remains the cross-instance coordination mechanism. */
+    private static final ReentrantLock LOCAL_GENERATION_LOCK = new ReentrantLock();
 
     private static final List<LocalTime> DEFAULT_SLOTS = List.of(
             LocalTime.of(10, 0),
@@ -117,19 +122,24 @@ public class ShowGenerationService {
      */
     public GenerationReport generateUpcomingShows() {
 
-        leaseService.ensureLeaseRow();
-
-        String owner = instanceId();
-
-        if (!leaseService.tryAcquire(owner)) {
-            log.info("Show generation skipped: another instance holds the lease");
-            return GenerationReport.leaseNotAcquired();
-        }
-
+        LOCAL_GENERATION_LOCK.lock();
         try {
-            return generate();
+            leaseService.ensureLeaseRow();
+
+            String owner = instanceId();
+
+            if (!leaseService.tryAcquire(owner)) {
+                log.info("Show generation skipped: another instance holds the lease");
+                return GenerationReport.leaseNotAcquired();
+            }
+
+            try {
+                return generate();
+            } finally {
+                leaseService.release(owner);
+            }
         } finally {
-            leaseService.release(owner);
+            LOCAL_GENERATION_LOCK.unlock();
         }
     }
 
