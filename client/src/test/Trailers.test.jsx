@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import Trailers from "../pages/Trailers";
+import { AuthProvider } from "../context/AuthContext";
 
 vi.mock("../lib/api", async () => {
   const actual = await vi.importActual("../lib/api");
@@ -72,7 +73,9 @@ function renderTrailers(entry = "/trailers") {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
-        <Trailers />
+        <AuthProvider>
+          <Trailers />
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );
