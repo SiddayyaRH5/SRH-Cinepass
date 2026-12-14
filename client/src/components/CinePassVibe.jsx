@@ -107,7 +107,7 @@ export default function CinePassVibe({ movieId }) {
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-right">
             <p className="text-lg font-extrabold leading-5 tabular-nums text-[var(--text-primary)] sm:text-xl">{total.toLocaleString("en-IN")}</p>
-            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[.14em] text-[var(--text-muted)]">Verified votes</p>
+            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[.14em] text-[var(--text-muted)]">Eligible ticket votes</p>
           </div>
         </header>
 
@@ -188,7 +188,7 @@ export default function CinePassVibe({ movieId }) {
                     onClick={() => mutation.mutate(value)}
                     aria-pressed={isSelected}
                     aria-label={`${label}. ${hint}`}
-                    title={!isAuthenticated ? "Sign in to vote" : !eligibility.length ? "Vote after attending a CinePass show" : hint}
+                    title={!isAuthenticated ? "Sign in to vote" : !eligibility.length ? "Vote after your booked show has ended" : hint}
                     style={{ "--vibe-color": color, animationDelay: `${index * 70}ms` }}
                     className={`group relative flex min-h-[116px] flex-col items-center justify-center overflow-hidden rounded-2xl border p-3 text-center opacity-0 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] disabled:cursor-default disabled:opacity-100 disabled:hover:translate-y-0 sm:min-h-[132px] sm:rounded-[20px] sm:p-4 cine-vibe-enter ${TONES[tone]} ${isSelected ? "border-[var(--vibe-color)] bg-[var(--vibe-color)]/15 ring-1 ring-[var(--vibe-color)]/40 shadow-lg" : ""}`}
                   >
@@ -204,7 +204,7 @@ export default function CinePassVibe({ movieId }) {
 
             <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/80 p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div><p className="text-sm font-bold text-[var(--text-primary)]">Audience Vibe Distribution</p><p className="mt-0.5 text-[10px] text-[var(--text-muted)]">A live snapshot of verified moviegoers</p></div>
+                <div><p className="text-sm font-bold text-[var(--text-primary)]">Audience Vibe Distribution</p><p className="mt-0.5 text-[10px] text-[var(--text-muted)]">A live snapshot of eligible ticket holders</p></div>
                 <span className="text-xs font-bold tabular-nums text-[var(--text-secondary)]">{total.toLocaleString("en-IN")} {total === 1 ? "vote" : "votes"}</span>
               </div>
               <div className="space-y-2.5" aria-label="Audience vote distribution">
@@ -223,13 +223,13 @@ export default function CinePassVibe({ movieId }) {
                 })}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">{total < 10 ? "Early audience pulse — results grow more representative as verified viewers vote." : "Only completed, paid theatre bookings contribute to this audience pulse."}</p>
+                <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">{total < 10 ? "Early audience pulse — results grow more representative as verified viewers vote." : "Only paid, confirmed tickets for shows that have ended can vote."}</p>
                 <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"><ShieldCheck size={12} /> Verified audience</span>
               </div>
             </div>
 
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-violet-400/20 bg-gradient-to-r from-violet-500/[.07] via-transparent to-cyan-500/[.06] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-              <div><p className="text-xs font-bold text-[var(--text-primary)]">Your vote helps the next moviegoer.</p><p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">One vote per movie. Update your verdict anytime after an eligible visit.</p></div>
+              <div><p className="text-xs font-bold text-[var(--text-primary)]">Your vote helps the next moviegoer.</p><p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">One vote per movie. One vote per movie. Update your verdict anytime after your booked show has ended.</p></div>
               {!isAuthenticated ? (
                 <Link to="/login" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 text-xs font-bold text-white shadow-lg shadow-violet-600/20 transition hover:-translate-y-0.5">Sign in to vote</Link>
               ) : eligibilityQuery.isError ? (
@@ -237,7 +237,7 @@ export default function CinePassVibe({ movieId }) {
               ) : eligibilityQuery.isLoading ? (
                 <span className="inline-flex min-h-10 items-center gap-2 text-xs text-[var(--text-muted)]" role="status"><Loader2 size={14} className="animate-spin" /> Checking your booking…</span>
               ) : eligibility.length === 0 ? (
-                <span className="inline-flex min-h-10 items-center gap-2 text-[10px] font-medium text-[var(--text-muted)]"><ShieldCheck size={14} /> Vote after attending a CinePass theatre show.</span>
+                <span className="inline-flex min-h-10 items-center gap-2 text-[10px] font-medium text-[var(--text-muted)]"><ShieldCheck size={14} /> Vote after your booked show has ended.</span>
               ) : (
                 <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-[210px]">
                   {eligibility.length > 1 && <label className="text-[10px] font-semibold text-[var(--text-secondary)]">Select attended booking
