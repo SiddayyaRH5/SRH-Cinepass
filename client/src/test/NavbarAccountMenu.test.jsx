@@ -38,6 +38,7 @@ function renderNavbar(role = "USER") {
             <MemoryRouter initialEntries={["/"]}>
               <Routes>
                 <Route path="/" element={<Navbar />} />
+                <Route path="/ai-recommender" element={<div>AI recommender route opened</div>} />
                 <Route path="/profile" element={<div>Profile route opened</div>} />
                 <Route path="/My-Bookings" element={<div>Bookings route opened</div>} />
                 <Route path="/my-reviews" element={<div>Reviews route opened</div>} />
@@ -53,6 +54,16 @@ function renderNavbar(role = "USER") {
 describe("account menu navigation", () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it("shows AI Picks in the signed-in main navigation", async () => {
+    const user = userEvent.setup();
+    renderNavbar("USER");
+
+    const aiPicksLink = screen.getByRole("link", { name: "AI Picks" });
+    expect(aiPicksLink).toHaveAttribute("href", "/ai-recommender");
+    await user.click(aiPicksLink);
+    expect(await screen.findByText("AI recommender route opened")).toBeInTheDocument();
   });
 
   it("opens My Profile from the account menu for a regular user", async () => {
