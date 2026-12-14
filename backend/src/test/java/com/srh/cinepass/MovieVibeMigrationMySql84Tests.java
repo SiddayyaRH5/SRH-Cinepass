@@ -58,13 +58,14 @@ class MovieVibeMigrationMySql84Tests {
             // The migration is intentionally idempotent for safe reruns.
             executeStatements(statement, migration);
 
-            assertThat(statement.executeQuery(
+            var tableInfo = statement.executeQuery(
                     "SELECT ENGINE FROM information_schema.TABLES "
-                            + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'movie_vibe_votes'")
-                    .next()).isTrue();
+                            + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'movie_vibe_votes'");
+            assertThat(tableInfo.next()).isTrue();
+            assertThat(tableInfo.getString("ENGINE")).isEqualToIgnoringCase("InnoDB");
 
             statement.execute("INSERT INTO movie (id) VALUES (101)");
-            statement.execute("INSERT INTO users (id) VALUES (201)");
+            statement.execute("INSERT INTO users (id) VALUES (201), (202), (203)");
             statement.execute("INSERT INTO bookings (id) VALUES (301)");
             statement.execute("""
                     INSERT INTO movie_vibe_votes
@@ -72,9 +73,10 @@ class MovieVibeMigrationMySql84Tests {
                     VALUES (101, 201, 301, 'GO_FOR_IT', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
                     """);
 
-            assertThat(statement.executeQuery(
-                    "SELECT COUNT(*) FROM movie_vibe_votes WHERE verdict = 'GO_FOR_IT'")
-                    .next()).isTrue();
+            var voteCount = statement.executeQuery(
+                    "SELECT COUNT(*) FROM movie_vibe_votes WHERE verdict = 'GO_FOR_IT'");
+            assertThat(voteCount.next()).isTrue();
+            assertThat(voteCount.getLong(1)).isEqualTo(1L);
 
             assertThrows(SQLException.class, () -> statement.execute("""
                     INSERT INTO movie_vibe_votes
@@ -93,6 +95,12 @@ class MovieVibeMigrationMySql84Tests {
                     (movie_id, user_id, booking_id, verdict, created_at, updated_at)
                     VALUES (999, 203, 301, 'SKIP', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
                     """), "votes must reference an existing movie");
+
+            assertThrows(SQLException.class, () -> statement.execute("""
+                    INSERT INTO movie_vibe_votes
+                    (movie_id, user_id, booking_id, verdict, created_at, updated_at)
+                    VALUES (101, 202, 999, 'SKIP', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
+                    """), "votes must reference an existing booking");
         }
     }
 
