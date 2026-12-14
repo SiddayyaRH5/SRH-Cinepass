@@ -14,10 +14,11 @@ const OPTIONS = [
 ];
 
 export default function CinePassVibe({ movieId }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const vibeQueryKey = ["movie-vibe", movieId, isAuthenticated ? user?.id : "anonymous"];
   const queryClient = useQueryClient();
   const vibeQuery = useQuery({
-    queryKey: ["movie-vibe", movieId],
+    queryKey: vibeQueryKey,
     queryFn: () => getMovieVibe(movieId),
     enabled: Boolean(movieId),
     staleTime: 60_000,
@@ -31,14 +32,14 @@ export default function CinePassVibe({ movieId }) {
   const eligibility = eligibilityQuery.data || [];
   const [bookingId, setBookingId] = React.useState("");
   React.useEffect(() => {
-    if (!bookingId && eligibility.length) setBookingId(String(eligibility[0].bookingId));
-  }, [bookingId, eligibility]);
+    setBookingId(eligibility.length ? String(eligibility[0].bookingId) : "");
+  }, [movieId, eligibility]);
 
   const mutation = useMutation({
     mutationFn: (verdict) => submitMovieVibe(movieId, { verdict, bookingId: Number(bookingId) }),
     onSuccess: (data) => {
-      queryClient.setQueryData(["movie-vibe", movieId], data);
-      queryClient.invalidateQueries({ queryKey: ["movie-vibe", movieId] });
+      queryClient.setQueryData(vibeQueryKey, data);
+      queryClient.invalidateQueries({ queryKey: vibeQueryKey });
       toast.success("Your CinePass Vibe has been saved.");
     },
     onError: (error) => toast.error(error.message || "Unable to save your vibe."),
