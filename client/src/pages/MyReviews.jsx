@@ -22,6 +22,7 @@ import { formatDate, formatDateTime, formatDuration, formatLanguage } from "../l
 import { deleteMovieReview, getMyReviews } from "../lib/reviews";
 
 const PAGE_SIZE = 10;
+const SHOW_LEGACY_NUMERICAL_REVIEWS = false;
 
 const REVIEW_STATUS = {
   PENDING: "Pending moderation",
@@ -100,26 +101,33 @@ function MyReviewCard({ review, deleting, onRemove }) {
             )}
           </div>
 
-          <p className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-amber-200">
-            <Star size={15} fill="currentColor" />
-            Overall rating: {review.overallRating}/5
-          </p>
-
-          {categoryRatings.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {categoryRatings.map(([label, rating]) => (
-                <span
-                  key={label}
-                  className="rounded-full border border-white/[.08] px-2.5 py-1 text-[11px] text-white/50"
-                >
-                  {label}: {rating}/5
-                </span>
-              ))}
-            </div>
+          {SHOW_LEGACY_NUMERICAL_REVIEWS && (
+            <>
+              <p className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-amber-200">
+                <Star size={15} fill="currentColor" />
+                Overall rating: {review.overallRating}/5
+              </p>
+              {categoryRatings.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {categoryRatings.map(([label, rating]) => (
+                    <span
+                      key={label}
+                      className="rounded-full border border-white/[.08] px-2.5 py-1 text-[11px] text-white/50"
+                    >
+                      {label}: {rating}/5
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           <div className="mt-3 break-words whitespace-pre-wrap text-sm leading-6 text-white/70">
-            {review.reviewText || <span className="italic text-white/35">Rating only review.</span>}
+            {review.reviewText || (
+              <span className="italic text-white/35">
+                This legacy review contains no written feedback. Its numerical rating remains stored but is currently disabled.
+              </span>
+            )}
           </div>
 
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/40">
@@ -136,7 +144,7 @@ function MyReviewCard({ review, deleting, onRemove }) {
               to={`/movie/${encodeURIComponent(review.movieId)}#audience-reviews`}
               className="rounded-full bg-cyan-300 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
             >
-              Edit review
+              View CinePass Vibe
             </Link>
             <button
               type="button"
