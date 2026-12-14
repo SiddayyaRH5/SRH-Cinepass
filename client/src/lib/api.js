@@ -289,6 +289,9 @@ export const getAdminImportedMovies = () =>
 export const getAdminSyncStatus = () =>
   apiFetch("/api/admin/movies/sync-status");
 
+export const refreshMovieCatalogueFromTmdb = () =>
+  apiFetch("/api/admin/movies/refresh", { method: "POST" });
+
 export const excludeMovie = (id, excluded, reason) =>
   apiFetch(`/api/admin/movies/${id}/exclude`, {
     method: "POST",

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 
-import { getMovies } from "../lib/api";
+import { getMovies, refreshMovieCatalogueFromTmdb } from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import TrailerCard from "../components/TrailerCard";
 import TrailerModal from "../components/TrailerModal";
 import {
@@ -85,6 +86,9 @@ function SkeletonGrid() {
 }
 
 export default function Trailers() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const isAdmin = user?.role === "ADMIN";
   const [searchParams, setSearchParams] = useSearchParams();
   const featuredId = searchParams.get("movie");
 
@@ -169,13 +173,18 @@ export default function Trailers() {
     setRefreshError("");
 
     try {
-      // Refetch with a timestamp to bypass server-side cache
-      await refetch();
-      setRefreshSuccess(true);
+      if (isAdmin) {
+        const report = await refreshMovieCatalogueFromTmdb();
+        await queryClient.invalidateQueries({ queryKey: ["movies"] });
+        setRefreshSuccess(`${report?.inserted ?? 0} added, ${report?.updated ?? 0} updated, ${report?.skipped ?? 0} skipped`);
+        setRefreshError(Array.isArray(report?.errors) && report.errors.length
+          ? report.errors.slice(0, 2).join("; ") : "");
+      } else {
+        await refetch();
+        setRefreshSuccess("Trailer catalogue reloaded.");
+      }
     } catch (err) {
-      setRefreshError(
-        err instanceof Error ? err.message : "Failed to refresh trailers"
-      );
+      setRefreshError(err instanceof Error ? err.message : "Failed to refresh trailers");
     } finally {
       setIsRefreshing(false);
     }
@@ -346,7 +355,7 @@ export default function Trailers() {
                   size={14}
                   className={isRefreshing ? "animate-spin" : ""}
                 />
-                {isRefreshing ? "Refreshing..." : "Refresh"}
+                {isRefreshing ? "Refreshing..." : isAdmin ? "Refresh from TMDB" : "Reload"}
               </button>
             </div>
           )}
