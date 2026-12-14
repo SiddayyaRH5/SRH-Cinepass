@@ -73,7 +73,7 @@ class MovieVibeServiceTests extends TicketTestSupport {
         mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
                         .header("Authorization", bearer(customer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"GO_FOR_IT\"}"))
+                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"GO_FOR_IT\",\"reviewText\":\"Worth watching.\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalVotes").value(1))
                 .andExpect(jsonPath("$.myVerdict").value("GO_FOR_IT"));
@@ -81,7 +81,7 @@ class MovieVibeServiceTests extends TicketTestSupport {
         mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
                         .header("Authorization", bearer(customer))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"PERFECTION\"}"))
+                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"PERFECTION\",\"reviewText\":\"A memorable film.\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalVotes").value(1))
                 .andExpect(jsonPath("$.myVerdict").value("PERFECTION"))
@@ -104,7 +104,7 @@ class MovieVibeServiceTests extends TicketTestSupport {
         mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
                         .header("Authorization", bearer(stranger))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"SKIP\"}"))
+                        .content("{\"bookingId\":" + booking.getId() + ",\"verdict\":\"SKIP\",\"reviewText\":\"Not for me.\"}"))
                 .andExpect(status().isForbidden());
     }
 
