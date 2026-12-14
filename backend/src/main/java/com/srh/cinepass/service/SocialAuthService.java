@@ -144,7 +144,7 @@ public class SocialAuthService {
             User user = new User();
             user.setName(displayName);
             user.setEmail(email);
-            user.setPassword(passwordEncoder.encode(UUID.randomUUID() + ":" + UUID.randomUUID()));
+            user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
             user.setRole("USER"); // never allow social login to assign privileged roles
             user.setTokenVersion(0L);
             User saved = userRepository.saveAndFlush(user);

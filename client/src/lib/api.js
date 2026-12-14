@@ -157,6 +157,9 @@ export const getShows = () =>
 export const getShow = (id) =>
   apiFetch(`/api/shows/${id}`);
 
+export const getShowsByTheatre = (theatreId) =>
+  apiFetch(`/api/shows/theatre/${theatreId}`);
+
 // Archived shows are retained for history and inspected separately.
 export const getArchivedShows = () =>
   apiFetch("/api/admin/shows/archived");

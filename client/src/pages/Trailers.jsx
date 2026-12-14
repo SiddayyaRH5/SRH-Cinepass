@@ -352,24 +352,29 @@ export default function Trailers() {
           )}
         </div>
 
-        {isRefreshing || refreshSuccess || (refreshError && !isRefreshing) && (
+        {(isRefreshing || refreshSuccess || Boolean(refreshError)) && (
           <div
             className="cine-trailers-refresh-status"
             role="status"
             aria-live="polite"
           >
-            {refreshSuccess && (
+            {isRefreshing && (
+              <span className="cine-trailers-refresh-status__success">
+                <RefreshCw size={12} className="me-2 animate-spin" /> Refreshing trailers…
+              </span>
+            )}
+            {!isRefreshing && refreshSuccess && (
               <span className="cine-trailers-refresh-status__success">
                 <RefreshCw size={12} className="me-2" /> Trailers refreshed successfully
               </span>
             )}
-            {refreshError && !isRefreshing && (
+            {!isRefreshing && refreshError && (
               <span className="cine-trailers-refresh-status__error">
                 <AlertCircle size={12} className="me-2" /> {refreshError}
               </span>
             )}
           </div>
-        </div>
+        )}
 
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>

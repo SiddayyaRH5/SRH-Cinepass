@@ -83,6 +83,10 @@ class SocialAuthServiceTest {
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(userCaptor.capture());
         assertThat(userCaptor.getValue().getRole()).isEqualTo("USER");
+        ArgumentCaptor<String> rawPasswordCaptor = ArgumentCaptor.forClass(String.class);
+        verify(passwordEncoder).encode(rawPasswordCaptor.capture());
+        assertThat(rawPasswordCaptor.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+                .isLessThanOrEqualTo(72);
         assertThat(userCaptor.getValue().getEmail()).isEqualTo("user@example.com");
         ArgumentCaptor<UserSocialIdentity> idCaptor = ArgumentCaptor.forClass(UserSocialIdentity.class);
         verify(identityRepository).saveAndFlush(idCaptor.capture());
