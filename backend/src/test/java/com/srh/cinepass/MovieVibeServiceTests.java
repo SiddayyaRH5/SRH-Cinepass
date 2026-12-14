@@ -96,6 +96,32 @@ class MovieVibeServiceTests extends TicketTestSupport {
     }
 
     @Test
+    void eligibleViewerCanSubmitVerdictWithoutReviewTextAndItIsNotListedAsAReview() throws Exception {
+        testClock.set(NOW);
+        User customer = createUser("Vibe Vote Only Customer", "USER");
+        User staff = createUser("Vibe Vote Only Staff", "STAFF");
+        Movie movie = createMovie("CinePass Vibe Vote Only Movie");
+        Show show = createShow(movie, NOW.minusMinutes(90));
+        Booking booking = createConfirmedBooking(customer, show);
+        Ticket ticket = issueTicket(booking);
+        saveAdmission(booking, ticket, show, staff, "S1");
+        testClock.set(NOW.plusMinutes(31));
+
+        mockMvc.perform(post("/api/vibes/movies/{movieId}", movie.getId())
+                        .header("Authorization", bearer(customer))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\\"bookingId\\":" + booking.getId() + ",\\"verdict\\":\\"TIMEPASS\\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalVotes").value(1))
+                .andExpect(jsonPath("$.myVerdict").value("TIMEPASS"));
+
+        mockMvc.perform(get("/api/vibes/movies/mine")
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void anotherCustomersBookingCannotBeUsedToCastAVibeVote() throws Exception {
         testClock.set(NOW);
         User owner = createUser("Vibe Booking Owner", "USER");
