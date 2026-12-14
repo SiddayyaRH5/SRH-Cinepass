@@ -47,7 +47,6 @@ export default function AiMovieRecommender() {
 
   const handleGenerate = async () => {
     try {
-      await queryClient.invalidateQueries({ queryKey: ["recommendations"] });
       await refetch();
       setGenerated(true);
       toast.success("Your movie recommendations are refreshed.");
