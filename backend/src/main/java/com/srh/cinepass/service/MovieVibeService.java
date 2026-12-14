@@ -65,7 +65,7 @@ public class MovieVibeService {
         vote.setUser(user);
         vote.setBooking(booking);
         vote.setVerdict(verdict);
-        vote.setReviewText(request.reviewText().trim());
+        vote.setReviewText(request.reviewText() == null ? "" : request.reviewText().trim());
         try {
             voteRepository.saveAndFlush(vote);
         } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {

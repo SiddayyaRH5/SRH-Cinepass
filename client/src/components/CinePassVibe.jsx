@@ -48,7 +48,7 @@ export default function CinePassVibe({ movieId }) {
       setReviewText("");
       setEligibilityNotice("");
       queryClient.invalidateQueries({ queryKey: ["my-vibe-reviews"] });
-      toast.success("Your CinePass Vibe and written review have been saved.");
+      toast.success(reviewText.trim() ? "Your verdict and review have been saved." : "Your CinePass Vibe vote has been saved.");
     },
     onError: (error) => toast.error(error.message || "Unable to save your vibe."),
   });
@@ -125,22 +125,22 @@ export default function CinePassVibe({ movieId }) {
               </div>
             )}
             {selectedVerdict && (
-              <form className="mt-3 rounded-2xl border border-violet-400/25 bg-violet-500/[.05] p-3 sm:p-4" onSubmit={(event) => { event.preventDefault(); if (!reviewText.trim()) { toast.error("Write your review before saving your vote."); return; } mutation.mutate(selectedVerdict); }}>
+              <form className="mt-3 rounded-2xl border border-violet-400/25 bg-violet-500/[.05] p-3 sm:p-4" onSubmit={(event) => { event.preventDefault(); mutation.mutate(selectedVerdict); }}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-[var(--text-primary)]">Your {OPTIONS.find((option) => option.value === selectedVerdict)?.label} review</p>
-                    <p className="text-[11px] text-[var(--text-muted)]">Your verdict is saved only with written feedback.</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Writing a review is optional. You can submit just your verdict.</p>
                   </div>
                   <button type="button" onClick={() => { setSelectedVerdict(""); setReviewText(""); }} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">Cancel</button>
                 </div>
-                <label className="mt-3 block text-xs font-semibold text-[var(--text-primary)]" htmlFor={`vibe-review-${movieId}`}>Tell other moviegoers what you thought
-                  <textarea id={`vibe-review-${movieId}`} value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={2000} rows={3} required placeholder="Write your review here…" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20" />
+                <label className="mt-3 block text-xs font-semibold text-[var(--text-primary)]" htmlFor={`vibe-review-${movieId}`}>Your review (optional)
+                  <textarea id={`vibe-review-${movieId}`} value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={2000} rows={3} placeholder="Share more if you like, or leave this blank…" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20" />
                 </label>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{reviewText.length}/2000</span>
-                  <button type="submit" disabled={!reviewText.trim() || mutation.isPending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">
+                  <button type="submit" disabled={mutation.isPending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">
                     {mutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    {mutation.isPending ? "Saving…" : "Save verdict & review"}
+                    {mutation.isPending ? "Saving…" : reviewText.trim() ? "Submit verdict & review" : "Submit verdict"}
                   </button>
                 </div>
               </form>
@@ -194,10 +194,8 @@ export default function CinePassVibe({ movieId }) {
                 </div>
               )}
             </div>
-            <figure className="mt-4 rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/[.07] via-violet-500/[.05] to-cyan-400/[.06] px-4 py-4 text-center sm:px-6">
+            <figure className="mt-4 rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/[.07] via-violet-500/[.05] to-cyan-400/[.06] px-4 py-5 text-center sm:px-6">
               <blockquote className="mx-auto max-w-3xl text-sm font-semibold italic leading-6 text-[var(--text-primary)] sm:text-base">“In star ratings, you run a math formula in your head — 6.5 or 7? Why? Cinema is an art.”</blockquote>
-              <p className="mt-2 text-xs font-semibold leading-5 text-cyan-300">“You’ll find masterpieces at a 7 next to average films. So we deleted that entire conversion.”</p>
-              <figcaption className="mt-2 text-[9px] font-semibold uppercase tracking-[.14em] text-[var(--text-muted)]">Badal Yadav (BNFTV) to ThePrint · Nov 28, 2026</figcaption>
             </figure>
 
           </>

@@ -95,15 +95,31 @@ describe("CinePass Vibe", () => {
     renderVibe();
 
     await user.click(await screen.findByRole("button", { name: /Go for it/i }));
-    const reviewBox = await screen.findByRole("textbox", { name: /Tell other moviegoers what you thought/i });
+    const reviewBox = await screen.findByRole("textbox", { name: /Your review \(optional\)/i });
     await user.type(reviewBox, "Worth watching on the big screen.");
-    await user.click(screen.getByRole("button", { name: /Save verdict & review/i }));
+    await user.click(screen.getByRole("button", { name: /Submit verdict & review/i }));
     await waitFor(() => expect(submitMovieVibe).toHaveBeenCalledWith("42", {
       verdict: "GO_FOR_IT",
       bookingId: 7,
       reviewText: "Worth watching on the big screen.",
     }));
     expect(await screen.findByText("100%")).toBeInTheDocument();
+  });
+
+  it("allows an eligible customer to submit a verdict without writing a review", async () => {
+    const user = userEvent.setup();
+    renderVibe();
+
+    await user.click(await screen.findByRole("button", { name: /Timepass/i }));
+    expect(await screen.findByText(/Writing a review is optional/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit verdict" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Submit verdict" }));
+
+    await waitFor(() => expect(submitMovieVibe).toHaveBeenCalledWith("42", {
+      verdict: "TIMEPASS",
+      bookingId: 7,
+      reviewText: "",
+    }));
   });
 
   it("does not offer voting when no completed eligible booking exists", async () => {
