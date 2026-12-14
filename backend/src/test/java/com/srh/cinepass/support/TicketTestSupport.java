@@ -191,6 +191,9 @@ public abstract class TicketTestSupport {
             retiredMovieRepository;
 
     @Autowired
+    protected com.srh.cinepass.repository.MovieVibeVoteRepository movieVibeVoteRepository;
+
+    @Autowired
     protected com.srh.cinepass.repository.MovieReviewRepository movieReviewRepository;
     @Autowired
     protected com.srh.cinepass.repository.MovieReviewVoteRepository movieReviewVoteRepository;
@@ -216,6 +219,8 @@ public abstract class TicketTestSupport {
     void resetDatabase() {
         testClock.setInstant(Instant.now());
 
+        // Vibe votes reference users, movies and bookings, so clear them before those parents.
+        movieVibeVoteRepository.deleteAll();
         // Reviews reference users, movies and bookings, so they are cleared
         // first; otherwise a review left by another test breaks this reset.
         movieReviewModerationHistoryRepository.deleteAll();
