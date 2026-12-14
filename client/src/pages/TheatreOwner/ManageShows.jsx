@@ -231,8 +231,7 @@ export function ManageShows({ navigate }) {
               Shows ({shows.length})
             </h2>
 
-            {isLoading
-              ? <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
+            {loadingShows ? <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
               : shows.length === 0
               ? <p className="text-gray-500 no-shows-yet">No shows yet. Create your first show above.</p>
               : (
