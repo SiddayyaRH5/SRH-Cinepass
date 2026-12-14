@@ -81,6 +81,7 @@ public class MovieVibeService {
         if (user == null || user.getId() == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to view your reviews.");
         return voteRepository.findAllByUserIdOrderByUpdatedAtDesc(user.getId()).stream()
+                .filter(vote -> vote.getReviewText() != null && !vote.getReviewText().isBlank())
                 .map(vote -> new MyVibeReview(vote.getId(), vote.getMovieId(), vote.getVerdict(),
                         vote.getReviewText(), vote.getCreatedAt(), vote.getUpdatedAt()))
                 .toList();
