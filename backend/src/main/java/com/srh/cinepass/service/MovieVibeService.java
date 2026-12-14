@@ -61,7 +61,12 @@ public class MovieVibeService {
         vote.setUser(user);
         vote.setBooking(booking);
         vote.setVerdict(verdict);
-        voteRepository.saveAndFlush(vote);
+        try {
+            voteRepository.saveAndFlush(vote);
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Your CinePass Vibe was submitted from another session. Refresh and try again.");
+        }
         return summary(movieId, user);
     }
 
