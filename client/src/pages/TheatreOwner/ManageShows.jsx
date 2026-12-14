@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAlert } from "../components/Alert";
 
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
-import { Select } from "../components/Select";
-import { getMyTheatres, getShowsByTheatre, addShow, updateShow, deleteShow } from "../../lib/api";
+import { getMyTheatres, addShow, updateShow } from "../../lib/api";
 
 export function ManageShows({ navigate }) {
 
@@ -25,7 +23,6 @@ export function ManageShows({ navigate }) {
     ticketPrice: "",
   });
   const [editingShow, setEditingShow] = useState(null);
-  const [formErrors, setFormErrors] = useState({});
   const { showError, showSuccess, clearError } = useAlert();
 
   // Fetch theatres owned by this user
@@ -39,7 +36,7 @@ export function ManageShows({ navigate }) {
     }
   }, [user?.id]);
 
-  const { data: myTheatres, isLoading: loadingTheatres } = useQuery(
+  const { data: myTheatres, isLoading: loadingTheatres, isError: theatresError } = useQuery(
     ["my-theatres", user?.id],
     () => {
       // Try to get theatres by owner
@@ -58,16 +55,6 @@ export function ManageShows({ navigate }) {
       // Fallback: we'll just enable the show creation with theatre selection
     }
   }, [myTheatres]);
-
-  // Fetch shows for the selected theatre
-  const { data: theatreShows, isLoading: loadingShows } = useQuery(
-    ["shows", selectedTheatre],
-    () => selectedTheatre ? getShowsByTheatre(selectedTheatre) : [],
-    {
-      enabled: !!selectedTheatre,
-      staleTime: 1000 * 60 * 3,
-    }
-  );
 
   // Load theatres on mount
   useEffect(() => {
@@ -168,7 +155,7 @@ export function ManageShows({ navigate }) {
     }
   };
 
-  if (isLoading) {
+  if (loadingTheatres) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
@@ -176,7 +163,7 @@ export function ManageShows({ navigate }) {
     );
   }
 
-  if (isError) {
+  if (theatresError) {
     return (
       <div className="min-h-screen p-8 text-red-400">
         <p>Error loading shows data</p>
@@ -227,7 +214,7 @@ export function ManageShows({ navigate }) {
               Shows ({shows.length})
             </h2>
 
-            {isLoading
+            {loadingTheatres
               ? <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500" />
               : shows.length === 0
               ? <p className="text-gray-500 no-shows-yet">No shows yet. Create your first show above.</p>
@@ -287,10 +274,9 @@ export function ManageShows({ navigate }) {
                 </div>
               )}
 
-              {shows.length === 0 && !isLoading && (
+              {shows.length === 0 && !loadingTheatres && (
                 <p className="text-gray-500 no-shows-yet">No shows yet. Create your first show above.</p>
               )}
-            )
 
             {/* Add New Show Form */}
 
@@ -415,10 +401,10 @@ export function ManageShows({ navigate }) {
                 </form>
               </div>
             )}
-          )}
-        </div>
+          </div>
+        )}
 
-        // Back button
+        {/* Back button */}
 
         {!selectedTheatre && (
           <Button

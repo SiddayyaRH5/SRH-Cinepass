@@ -3,14 +3,6 @@ import { useAuth } from "../../context/AuthContext";
 
 import { BarChart3, Building2, CalendarDays, Clapperboard, IndianRupee, LayoutDashboard, Ticket, TrendingUp, Users } from "lucide-react";
 
-import { MyTheatre } from "../TheatreOwner/MyTheatre";
-import { ManageShows } from "../TheatreOwner/ManageShows";
-import { Bookings } from "../TheatreOwner/Bookings";
-import { Analytics } from "../TheatreOwner/Analytics";
-import { BusinessPerformance } from "../TheatreOwner/BusinessPerformance";
-import { ShowSchedule } from "../TheatreOwner/ShowSchedule";
-import { ActionCard } from "../components/ActionCard";
-
 export default function OwnerDashboard() {
 
   const { user } = useAuth();
