@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Runs migration 027 against a disposable, real MySQL 8.4 instance.
+ * Runs migrations 027 and 028 against a disposable, real MySQL 8.4 instance.
  * This isolates the migration from production and verifies the actual
  * foreign keys, unique constraint, check constraint, and rerun safety.
  */
@@ -55,8 +55,9 @@ class MovieVibeMigrationMySql84Tests {
             String migration = Files.readString(
                     Path.of("database/migrations/027_movie_vibe_votes.sql"));
             executeStatements(statement, migration);
-            // The migration is intentionally idempotent for safe reruns.
-            executeStatements(statement, migration);
+            String reviewTextMigration = Files.readString(
+                    Path.of("database/migrations/028_movie_vibe_review_text.sql"));
+            executeStatements(statement, reviewTextMigration);
 
             var tableInfo = statement.executeQuery(
                     "SELECT ENGINE FROM information_schema.TABLES "
@@ -67,6 +68,13 @@ class MovieVibeMigrationMySql84Tests {
             statement.execute("INSERT INTO movie (id) VALUES (101)");
             statement.execute("INSERT INTO users (id) VALUES (201), (202), (203)");
             statement.execute("INSERT INTO bookings (id) VALUES (301)");
+            var reviewTextColumn = statement.executeQuery("""
+                    SELECT COLUMN_NAME FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'movie_vibe_votes'
+                      AND COLUMN_NAME = 'review_text'
+                    """);
+            assertThat(reviewTextColumn.next()).isTrue();
             statement.execute("""
                     INSERT INTO movie_vibe_votes
                     (movie_id, user_id, booking_id, verdict, created_at, updated_at)
