@@ -437,10 +437,14 @@ class MovieReviewServiceTests extends TicketTestSupport {
         ticket.setVerifiedAt(NOW);
         ticketRepository.saveAndFlush(ticket);
 
+        // The booking is not eligible before the scheduled show end.
         assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
 
         testClock.set(NOW.plusMinutes(31));
-        assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
+        // A completed paid booking qualifies without relying on scan state.
+        assertThat(reviewService.eligibility(movie.getId(), customer))
+                .singleElement()
+                .satisfies(item -> assertThat(item.bookingId()).isEqualTo(booking.getId()));
     }
 
     @Test
