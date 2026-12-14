@@ -32,7 +32,7 @@ export default function CinePassVibe({ movieId }) {
     enabled: Boolean(movieId) && isAuthenticated,
     staleTime: 30_000,
   });
-  const eligibility = eligibilityQuery.data || [];
+  const eligibility = React.useMemo(() => eligibilityQuery.data || [], [eligibilityQuery.data]);
   const [bookingId, setBookingId] = React.useState("");
   React.useEffect(() => setBookingId(eligibility.length ? String(eligibility[0].bookingId) : ""), [movieId, eligibility]);
 
@@ -117,7 +117,6 @@ export default function CinePassVibe({ movieId }) {
               <div className="space-y-2.5" aria-label="Audience vote distribution">
                 {OPTIONS.map((option) => {
                   const item = summary?.breakdown?.find((entry) => entry.verdict === option.value);
-                  const count = Number(item?.votes || 0);
                   const percentage = Math.min(100, Math.max(0, Number(item?.percentage || 0)));
                   return (
                     <div key={option.value} className="grid grid-cols-[76px_minmax(0,1fr)_42px] items-center gap-2 sm:grid-cols-[92px_minmax(0,1fr)_52px] sm:gap-3">
