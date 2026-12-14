@@ -1,7 +1,6 @@
 package com.srh.cinepass.dto;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -12,7 +11,7 @@ public final class MovieVibeDtos {
     public record VibeVoteRequest(
             @NotNull @Positive Long bookingId,
             @NotNull @Pattern(regexp = "SKIP|TIMEPASS|GO_FOR_IT|PERFECTION") String verdict,
-            @NotBlank @Size(max = 2000) String reviewText) {}
+            @Size(max = 2000) String reviewText) {}
     public record MyVibeReview(Long id, Long movieId, String verdict, String reviewText,
             java.time.LocalDateTime createdAt, java.time.LocalDateTime updatedAt) {}
     public record VibeBreakdown(String verdict, long votes, double percentage) {}
