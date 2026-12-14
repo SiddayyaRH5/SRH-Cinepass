@@ -76,4 +76,4 @@ export const submitMovieVibe = (movieId, payload) =>
     body: JSON.stringify(payload),
   });
 
-export const getMyVibeReviews = () => apiFetch("/api/vibes/mine");
+export const getMyVibeReviews = () => apiFetch("/api/vibes/movies/mine");
