@@ -7,6 +7,7 @@ import com.srh.cinepass.entity.User;
 import com.srh.cinepass.repository.BookingRepository;
 import com.srh.cinepass.service.BookingService;
 import com.srh.cinepass.service.OwnerAuthorizationService;
+import com.srh.cinepass.service.RazorpayService;
 
 import org.json.JSONObject;
 
