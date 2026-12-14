@@ -24,6 +24,8 @@ public class MovieVibeVote {
     private Booking booking;
     @Column(nullable = false, length = 20)
     private String verdict;
+    @Column(name = "review_text", nullable = false, length = 2000)
+    private String reviewText;
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -42,6 +44,8 @@ public class MovieVibeVote {
     public void setUser(User user) { this.user = user; }
     public Booking getBooking() { return booking; }
     public void setBooking(Booking booking) { this.booking = booking; }
+    public String getReviewText() { return reviewText; }
+    public void setReviewText(String reviewText) { this.reviewText = reviewText; }
     public String getVerdict() { return verdict; }
     public void setVerdict(String verdict) { this.verdict = verdict; }
     public LocalDateTime getCreatedAt() { return createdAt; }

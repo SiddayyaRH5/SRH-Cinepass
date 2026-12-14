@@ -1,6 +1,7 @@
 package com.srh.cinepass.controller;
 
 import com.srh.cinepass.dto.MovieVibeDtos.*;
+import java.util.List;
 import com.srh.cinepass.entity.User;
 import com.srh.cinepass.service.MovieVibeService;
 import jakarta.validation.Valid;
@@ -16,6 +17,11 @@ public class MovieVibeController {
     @GetMapping("/{movieId}")
     public VibeSummary summary(@PathVariable Long movieId, @AuthenticationPrincipal User viewer) {
         return vibeService.summary(movieId, viewer);
+    }
+
+    @GetMapping("/mine")
+    public List<MyVibeReview> myReviews(@AuthenticationPrincipal User user) {
+        return vibeService.myReviews(user);
     }
 
     @PostMapping("/{movieId}")

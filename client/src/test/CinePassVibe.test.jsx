@@ -95,9 +95,13 @@ describe("CinePass Vibe", () => {
     renderVibe();
 
     await user.click(await screen.findByRole("button", { name: /Go for it/i }));
+    const reviewBox = await screen.findByRole("textbox", { name: /Tell other moviegoers what you thought/i });
+    await user.type(reviewBox, "Worth watching on the big screen.");
+    await user.click(screen.getByRole("button", { name: /Save verdict & review/i }));
     await waitFor(() => expect(submitMovieVibe).toHaveBeenCalledWith("42", {
       verdict: "GO_FOR_IT",
       bookingId: 7,
+      reviewText: "Worth watching on the big screen.",
     }));
     expect(await screen.findByText("100%")).toBeInTheDocument();
   });
@@ -106,7 +110,11 @@ describe("CinePass Vibe", () => {
     getReviewEligibility.mockResolvedValue([]);
     renderVibe();
 
-    expect(await screen.findByText(/Vote after attending a CinePass theatre show/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Go for it/i })).toBeDisabled();
+    const goForIt = await screen.findByRole("button", { name: /Go for it/i });
+    expect(goForIt).toBeEnabled();
+    await userEvent.setup().click(goForIt);
+    expect(await screen.findByText(/You haven’t booked a ticket for this movie yet, or your show hasn’t ended/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save verdict & review/i })).not.toBeInTheDocument();
+    expect(submitMovieVibe).not.toHaveBeenCalled();
   });
 });

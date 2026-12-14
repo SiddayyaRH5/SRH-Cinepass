@@ -19,7 +19,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { getMovie } from "../lib/api";
 import { formatDate, formatDateTime, formatDuration, formatLanguage } from "../lib/formatters";
-import { deleteMovieReview, getMyReviews } from "../lib/reviews";
+import { deleteMovieReview, getMyReviews, getMyVibeReviews } from "../lib/reviews";
 
 const PAGE_SIZE = 10;
 const SHOW_LEGACY_NUMERICAL_REVIEWS = false;
@@ -162,10 +162,42 @@ function MyReviewCard({ review, deleting, onRemove }) {
   );
 }
 
+function MyVibeReviewCard({ review }) {
+  const movieQuery = useQuery({
+    queryKey: ["movies", "detail", review.movieId],
+    queryFn: () => getMovie(review.movieId),
+    enabled: Boolean(review.movieId),
+  });
+  const movie = movieQuery.data;
+  const labels = { SKIP: "Skip", TIMEPASS: "Timepass", GO_FOR_IT: "Go For It", PERFECTION: "Perfection" };
+  return (
+    <article className="rounded-2xl border border-violet-300/20 bg-violet-300/[.035] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-white">{movie?.title || (movieQuery.isLoading ? "Loading movie…" : "Movie review")}</p>
+          <p className="mt-1 text-[11px] text-white/45">CinePass Vibe · {labels[review.verdict] || review.verdict}</p>
+        </div>
+        <span className="rounded-full border border-violet-300/20 bg-violet-300/10 px-3 py-1 text-[10px] font-semibold text-violet-100">Ticket verified</span>
+      </div>
+      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-white/75">{review.reviewText}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-white/40">
+        <span>Updated {formatDateTime(review.updatedAt)}</span>
+        <Link to={`/movie/${encodeURIComponent(review.movieId)}#reviews`} className="font-semibold text-cyan-200 hover:text-cyan-100">View movie</Link>
+      </div>
+    </article>
+  );
+}
+
 export default function MyReviews() {
   const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const [page, setPage] = React.useState(0);
+
+  const vibeReviewsQuery = useQuery({
+    queryKey: ["my-vibe-reviews"],
+    queryFn: getMyVibeReviews,
+    enabled: isAuthenticated,
+  });
 
   const reviewsQuery = useQuery({
     queryKey: ["my-reviews", page],
@@ -228,6 +260,25 @@ export default function MyReviews() {
             Refresh
           </button>
         </header>
+
+        <section className="mb-7">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">CinePass Vibe reviews</h2>
+              <p className="mt-1 text-xs text-white/45">Your ticket-verified verdicts with written feedback.</p>
+            </div>
+            <span className="text-xs text-white/45">{vibeReviewsQuery.data?.length || 0} saved</span>
+          </div>
+          {vibeReviewsQuery.isLoading ? (
+            <p className="py-4 text-xs text-white/45">Loading your Vibe reviews…</p>
+          ) : vibeReviewsQuery.isError ? (
+            <p role="alert" className="rounded-xl border border-rose-300/20 p-3 text-xs text-rose-100">Could not load your Vibe reviews.</p>
+          ) : (vibeReviewsQuery.data || []).length ? (
+            <div className="grid gap-3">{vibeReviewsQuery.data.map((review) => <MyVibeReviewCard key={review.id} review={review} />)}</div>
+          ) : (
+            <p className="rounded-xl border border-white/10 bg-white/[.02] p-4 text-xs text-white/45">You haven’t saved a Vibe review yet. Book a ticket, wait until the show ends, choose a verdict and write your thoughts.</p>
+          )}
+        </section>
 
         {reviewsQuery.isLoading ? (
           <div role="status" className="flex min-h-52 items-center justify-center gap-2 text-sm text-white/45">

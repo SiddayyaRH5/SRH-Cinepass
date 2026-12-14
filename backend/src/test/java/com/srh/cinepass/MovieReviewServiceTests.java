@@ -401,28 +401,26 @@ class MovieReviewServiceTests extends TicketTestSupport {
     }
 
     @Test
-    void eligibilityRequiresAdmissionForTheBookingTicketAndOneOfItsSeats() {
+    void eligibilityRequiresOwnedPaidBookingAndEndedShowButNotAdmissionScanning() {
         testClock.set(NOW.plusMinutes(31));
         User customer = createUser("Admission Link Customer", "USER");
         Movie movie = createMovie("Admission Link Movie");
         Show show = createShow(movie, NOW.minusHours(4));
         Booking booking = createConfirmedBooking(customer, show);
-        Ticket ticket = issueTicket(booking);
+        issueTicket(booking);
 
         Show otherShow = createShow(movie, NOW.minusHours(5));
         Booking otherBooking = createConfirmedBooking(customer, otherShow);
-        Ticket otherTicket = issueTicket(otherBooking);
+        issueTicket(otherBooking);
 
-        saveAdmission(booking, otherTicket, show, customer, "S2");
-        assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
-
-        saveAdmission(booking, ticket, show, customer, "S99");
-        assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
-
-        saveAdmission(booking, ticket, show, customer, "S1");
+        // A booked ticket is enough once its scheduled show has ended.
+        // QR admission scans are deliberately not required for a Vibe vote.
         assertThat(reviewService.eligibility(movie.getId(), customer))
                 .extracting(item -> item.bookingId())
-                .containsExactly(booking.getId());
+                .containsExactlyInAnyOrder(booking.getId(), otherBooking.getId());
+
+        User other = createUser("Different Moviegoer", "USER");
+        assertThat(reviewService.eligibility(movie.getId(), other)).isEmpty();
     }
 
     @Test
@@ -439,10 +437,14 @@ class MovieReviewServiceTests extends TicketTestSupport {
         ticket.setVerifiedAt(NOW);
         ticketRepository.saveAndFlush(ticket);
 
+        // The booking is not eligible before the scheduled show end.
         assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
 
         testClock.set(NOW.plusMinutes(31));
-        assertThat(reviewService.eligibility(movie.getId(), customer)).isEmpty();
+        // A completed paid booking qualifies without relying on scan state.
+        assertThat(reviewService.eligibility(movie.getId(), customer))
+                .singleElement()
+                .satisfies(item -> assertThat(item.bookingId()).isEqualTo(booking.getId()));
     }
 
     @Test
