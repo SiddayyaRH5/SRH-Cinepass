@@ -93,6 +93,6 @@ describe("CinePass Vibe", () => {
     renderVibe();
 
     expect(await screen.findByText(/Vote after attending a CinePass theatre show/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Go for it/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Go for it/i })).toBeDisabled();
   });
 });
