@@ -44,7 +44,7 @@ GROUP BY booking_id
 HAVING c > 1;
 ```
 
-All 20 files above are discovered by `backend/scripts/run-migrations.sh` in
+All migration files above are discovered by `backend/scripts/run-migrations.sh` in
 filename order. The runner records a SHA-256 checksum per filename in
 `schema_migrations` and refuses to continue if a recorded checksum changes.
 It holds the `cinepass_schema_migrations` advisory lock on one persistent
