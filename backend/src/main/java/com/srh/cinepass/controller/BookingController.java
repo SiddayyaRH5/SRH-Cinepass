@@ -4,8 +4,9 @@ package com.srh.cinepass.controller;
 import com.srh.cinepass.dto.BookingRequest;
 import com.srh.cinepass.entity.Booking;
 import com.srh.cinepass.entity.User;
+import com.srh.cinepass.repository.BookingRepository;
 import com.srh.cinepass.service.BookingService;
-import com.srh.cinepass.service.RazorpayService;
+import com.srh.cinepass.service.OwnerAuthorizationService;
 
 import org.json.JSONObject;
 
@@ -26,13 +27,19 @@ public class BookingController {
 
     private final BookingService bookingService;
     private final RazorpayService razorpayService;
+    private final OwnerAuthorizationService ownerAuthorizationService;
+    private final BookingRepository bookingRepository;
 
     public BookingController(
             BookingService bookingService,
-            RazorpayService razorpayService) {
+            RazorpayService razorpayService,
+            OwnerAuthorizationService ownerAuthorizationService,
+            BookingRepository bookingRepository) {
 
         this.bookingService = bookingService;
         this.razorpayService = razorpayService;
+        this.ownerAuthorizationService = ownerAuthorizationService;
+        this.bookingRepository = bookingRepository;
     }
 
     // STEP 1: Create a pending booking and Razorpay order.
@@ -266,6 +273,22 @@ public class BookingController {
 
         return ResponseEntity.ok(
                 bookingService.getBookingsByUser(String.valueOf(user.getId())));
+    }
+
+    // Theatre owner: get bookings for their theatre's shows
+    @GetMapping("/owner/me")
+    public ResponseEntity<List<Booking>> getOwnerBookings(
+            Authentication authentication) {
+
+        User user = getLoggedInUser(authentication);
+
+        // Only approved theatre owners can access this endpoint
+        if (!ownerAuthorizationService.isApprovedOwner(user.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        List<Booking> bookings = bookingRepository.findByTheatreOwner(String.valueOf(user.getId()));
+        return ResponseEntity.ok(bookings);
     }
 
     // Legacy user lookup: owner or admin only.
