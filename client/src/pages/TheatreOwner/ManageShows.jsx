@@ -54,7 +54,7 @@ export function ManageShows({ navigate }) {
     if (!myTheatres || myTheatres.length === 0) {
       // Fallback: we'll just enable the show creation with theatre selection
     }
-  }, [myTheatres]);
+  }, [myTheatres, selectedTheatre]);
 
   // Fetch shows for the selected theatre
   const { data: theatreShows, isLoading: loadingShows, isError } = useQuery(
