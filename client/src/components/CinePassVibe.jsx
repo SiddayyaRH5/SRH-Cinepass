@@ -1,0 +1,167 @@
+import React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Armchair, Check, CheckCircle2, Clapperboard, Loader2, Rocket, ShieldCheck, Sparkles, Star, ThumbsDown } from "lucide-react";
+import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { getMovieVibe, getReviewEligibility, submitMovieVibe } from "../lib/reviews";
+
+const OPTIONS = [
+  { value: "SKIP", label: "Skip", short: "Not worth it", hint: "Not worth the cinema trip", Icon: ThumbsDown, color: "#fb7185", tone: "rose" },
+  { value: "TIMEPASS", label: "Timepass", short: "Okay watch", hint: "An easy, casual watch", Icon: Armchair, color: "#fbbf24", tone: "amber" },
+  { value: "GO_FOR_IT", label: "Go For It", short: "Definitely worth it", hint: "Worth it on the big screen", Icon: Rocket, color: "#22d3ee", tone: "cyan" },
+  { value: "PERFECTION", label: "Perfection", short: "Memorable experience", hint: "A truly memorable experience", Icon: Star, color: "#c084fc", tone: "violet" },
+];
+
+const TONES = {
+  rose: "border-rose-400/35 bg-rose-500/[.06] text-rose-700 dark:text-rose-300 hover:border-rose-400/80 hover:bg-rose-500/[.12]",
+  amber: "border-amber-400/35 bg-amber-500/[.06] text-amber-700 dark:text-amber-300 hover:border-amber-400/80 hover:bg-amber-500/[.12]",
+  cyan: "border-cyan-400/35 bg-cyan-500/[.06] text-cyan-700 dark:text-cyan-300 hover:border-cyan-400/80 hover:bg-cyan-500/[.12]",
+  violet: "border-violet-400/35 bg-violet-500/[.06] text-violet-700 dark:text-violet-300 hover:border-violet-400/80 hover:bg-violet-500/[.12]",
+};
+
+export default function CinePassVibe({ movieId }) {
+  const { isAuthenticated, user } = useAuth();
+  const viewerKey = isAuthenticated ? user?.id ?? "signed-in" : "anonymous";
+  const vibeQueryKey = ["movie-vibe", movieId, viewerKey];
+  const queryClient = useQueryClient();
+  const vibeQuery = useQuery({ queryKey: vibeQueryKey, queryFn: () => getMovieVibe(movieId), enabled: Boolean(movieId), staleTime: 30_000 });
+  const eligibilityQuery = useQuery({
+    queryKey: ["review-eligibility", movieId, viewerKey],
+    queryFn: () => getReviewEligibility(movieId),
+    enabled: Boolean(movieId) && isAuthenticated,
+    staleTime: 30_000,
+  });
+  const eligibility = React.useMemo(() => eligibilityQuery.data || [], [eligibilityQuery.data]);
+  const [bookingId, setBookingId] = React.useState("");
+  React.useEffect(() => setBookingId(eligibility.length ? String(eligibility[0].bookingId) : ""), [movieId, eligibility]);
+
+  const mutation = useMutation({
+    mutationFn: (verdict) => submitMovieVibe(movieId, { verdict, bookingId: Number(bookingId) }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(vibeQueryKey, data);
+      queryClient.invalidateQueries({ queryKey: vibeQueryKey });
+      toast.success("Your CinePass Vibe has been saved.");
+    },
+    onError: (error) => toast.error(error.message || "Unable to save your vibe."),
+  });
+
+  const summary = vibeQuery.data;
+  const total = Number(summary?.totalVotes || 0);
+  const selected = OPTIONS.find((option) => option.value === summary?.myVerdict);
+
+  return (
+    <section className="mx-auto mt-8 w-full max-w-[1200px] px-4 sm:mt-10 sm:px-6 lg:px-8" aria-labelledby="cinepass-vibe-title">
+      <div className="relative isolate overflow-hidden rounded-[24px] border border-violet-400/25 bg-[var(--surface)] p-4 shadow-[0_20px_70px_-42px_rgba(139,92,246,.5)] sm:rounded-[28px] sm:p-6 lg:p-7">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 left-1/3 -z-10 h-56 w-56 rounded-full bg-cyan-400/[.08] blur-3xl" />
+
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-violet-400/30 bg-gradient-to-br from-violet-500/20 to-fuchsia-500/10 text-violet-600 dark:text-violet-300"><Clapperboard size={20} /></span>
+            <div>
+              <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.2em] text-violet-600 dark:text-violet-300"><Sparkles size={12} /> Community verdict</p>
+              <h2 id="cinepass-vibe-title" className="mt-0.5 text-xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-2xl">CinePass Vibe</h2>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-right">
+            <p className="text-lg font-extrabold leading-5 tabular-nums text-[var(--text-primary)] sm:text-xl">{total.toLocaleString("en-IN")}</p>
+            <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[.14em] text-[var(--text-muted)]">Verified votes</p>
+          </div>
+        </header>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">What did you feel about this movie?</p>
+          {selected && <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-1 text-[10px] font-semibold text-[var(--text-secondary)]"><CheckCircle2 size={12} className="text-emerald-500" /> Your vote: {selected.label}</span>}
+        </div>
+
+        {vibeQuery.isLoading ? (
+          <div className="mt-5 flex min-h-32 items-center justify-center gap-2 text-sm text-[var(--text-muted)]" role="status"><Loader2 size={17} className="animate-spin" /> Loading audience vibe…</div>
+        ) : vibeQuery.isError ? (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-sm text-[var(--text-secondary)]" role="alert">
+            <span>Audience vibe is temporarily unavailable.</span>
+            <button type="button" onClick={() => vibeQuery.refetch()} className="rounded-lg px-3 py-2 font-semibold text-[var(--brand-text)] transition hover:bg-[var(--brand-subtle)]">Try again</button>
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+              {OPTIONS.map(({ value, label, short, hint, Icon, color, tone }, index) => {
+                const isSelected = summary?.myVerdict === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={!isAuthenticated || !eligibility.length || mutation.isPending || eligibilityQuery.isLoading}
+                    onClick={() => mutation.mutate(value)}
+                    aria-pressed={isSelected}
+                    aria-label={`${label}. ${hint}`}
+                    title={!isAuthenticated ? "Sign in to vote" : !eligibility.length ? "Vote after attending a CinePass show" : hint}
+                    style={{ "--vibe-color": color, animationDelay: `${index * 70}ms` }}
+                    className={`group relative flex min-h-[116px] flex-col items-center justify-center overflow-hidden rounded-2xl border p-3 text-center opacity-0 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] disabled:cursor-default disabled:opacity-100 disabled:hover:translate-y-0 sm:min-h-[132px] sm:rounded-[20px] sm:p-4 cine-vibe-enter ${TONES[tone]} ${isSelected ? "border-[var(--vibe-color)] bg-[var(--vibe-color)]/15 ring-1 ring-[var(--vibe-color)]/40 shadow-lg" : ""}`}
+                  >
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[var(--vibe-color)] to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                    <span className="mb-2 grid h-9 w-9 place-items-center rounded-xl bg-[var(--vibe-color)]/10 transition-transform duration-300 group-hover:scale-110 sm:h-10 sm:w-10"><Icon size={22} strokeWidth={1.9} style={{ color }} /></span>
+                    <span className="text-xs font-extrabold leading-tight sm:text-sm">{label}</span>
+                    <span className="mt-1 text-[10px] leading-snug opacity-75 sm:text-[11px]">{short}</span>
+                    {isSelected && <span className="absolute right-2 top-2"><Check size={13} strokeWidth={3} /></span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/80 p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+                <div><p className="text-sm font-bold text-[var(--text-primary)]">Audience Vibe Distribution</p><p className="mt-0.5 text-[10px] text-[var(--text-muted)]">A live snapshot of verified moviegoers</p></div>
+                <span className="text-xs font-bold tabular-nums text-[var(--text-secondary)]">{total.toLocaleString("en-IN")} {total === 1 ? "vote" : "votes"}</span>
+              </div>
+              <div className="space-y-2.5" aria-label="Audience vote distribution">
+                {OPTIONS.map((option) => {
+                  const item = summary?.breakdown?.find((entry) => entry.verdict === option.value);
+                  const percentage = Math.min(100, Math.max(0, Number(item?.percentage || 0)));
+                  return (
+                    <div key={option.value} className="grid grid-cols-[76px_minmax(0,1fr)_42px] items-center gap-2 sm:grid-cols-[92px_minmax(0,1fr)_52px] sm:gap-3">
+                      <span className="truncate text-[10px] font-semibold text-[var(--text-secondary)] sm:text-xs">{option.label}</span>
+                      <div className="h-2.5 overflow-hidden rounded-full bg-[var(--border)]/70 sm:h-3" role="progressbar" aria-label={`${option.label} votes`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
+                        <div className="h-full rounded-full transition-[width] duration-1000 ease-out" style={{ width: `${percentage}%`, background: `linear-gradient(90deg, ${option.color}bb, ${option.color})`, boxShadow: `0 0 12px ${option.color}55` }} />
+                      </div>
+                      <span className="text-right text-[10px] font-bold tabular-nums text-[var(--text-primary)] sm:text-xs">{Math.round(percentage)}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">{total < 10 ? "Early audience pulse — results grow more representative as verified viewers vote." : "Only completed, paid theatre bookings contribute to this audience pulse."}</p>
+                <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"><ShieldCheck size={12} /> Verified audience</span>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-violet-400/20 bg-gradient-to-r from-violet-500/[.07] via-transparent to-cyan-500/[.06] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+              <div><p className="text-xs font-bold text-[var(--text-primary)]">Your vote helps the next moviegoer.</p><p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-muted)]">One vote per movie. Update your verdict anytime after an eligible visit.</p></div>
+              {!isAuthenticated ? (
+                <Link to="/login" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 text-xs font-bold text-white shadow-lg shadow-violet-600/20 transition hover:-translate-y-0.5">Sign in to vote</Link>
+              ) : eligibilityQuery.isLoading ? (
+                <span className="inline-flex min-h-10 items-center gap-2 text-xs text-[var(--text-muted)]" role="status"><Loader2 size={14} className="animate-spin" /> Checking your booking…</span>
+              ) : eligibility.length === 0 ? (
+                <span className="inline-flex min-h-10 items-center gap-2 text-[10px] font-medium text-[var(--text-muted)]"><ShieldCheck size={14} /> Vote after attending a CinePass theatre show.</span>
+              ) : (
+                <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:min-w-[210px]">
+                  {eligibility.length > 1 && <label className="text-[10px] font-semibold text-[var(--text-secondary)]">Select attended booking
+                    <select value={bookingId} onChange={(event) => setBookingId(event.target.value)} className="mt-1 min-h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-xs text-[var(--text-primary)]">
+                      {eligibility.map((booking) => <option key={booking.bookingId} value={booking.bookingId}>{booking.theatreName || "Theatre"} · {new Date(booking.showTime).toLocaleDateString("en-IN")}</option>)}
+                    </select>
+                  </label>}
+                  <span className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/[.07] px-3 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">{mutation.isPending ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}{mutation.isPending ? "Saving your vibe…" : "Eligible to vote"}</span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      <style>{`
+        @keyframes cine-vibe-enter { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        .cine-vibe-enter { animation: cine-vibe-enter .5s ease both; }
+        @media (prefers-reduced-motion: reduce) { .cine-vibe-enter { animation: none; opacity: 1; } }
+      `}</style>
+    </section>
+  );
+}

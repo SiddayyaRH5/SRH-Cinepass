@@ -57,7 +57,7 @@ export default function ListShows() {
   const [editTime, setEditTime] = React.useState("");
   const [editPrice, setEditPrice] = React.useState("");
 
-  const loadShows = async () => {
+  const loadShows = React.useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -73,7 +73,7 @@ export default function ListShows() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [includeArchived]);
 
   const loadInitialData = async () => {
     try {
@@ -99,7 +99,7 @@ export default function ListShows() {
 
   React.useEffect(() => {
     loadShows();
-  }, [includeArchived]);
+  }, [loadShows]);
 
   React.useEffect(() => {
     loadInitialData();

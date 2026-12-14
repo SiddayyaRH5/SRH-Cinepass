@@ -6,6 +6,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import MovieDetails from "../pages/MovieDetails";
+
+vi.mock("../components/CinePassVibe", () => ({
+  default: ({ movieId }) => React.createElement("div", { "data-testid": "cinepass-vibe" }, `CinePass Vibe ${movieId}`),
+}));
 import { computeSevenDayDates } from "../lib/istCalendar";
 import { LocationProvider } from "../lib/LocationContext";
 import { AuthProvider } from "../context/AuthContext";
@@ -118,6 +122,15 @@ describe("Movie details booking flow", () => {
       inWatchlist: false,
       viewCount: 1,
     });
+  });
+
+  it("shows CinePass Vibe and keeps the legacy numerical review interface disabled", async () => {
+    renderMovie();
+
+    expect(await screen.findByTestId("cinepass-vibe")).toHaveTextContent("CinePass Vibe 1");
+    expect(screen.getByRole("button", { name: "CinePass Vibe" })).toBeInTheDocument();
+    expect(screen.queryByText("What audiences think")).not.toBeInTheDocument();
+    expect(screen.queryByText("Overall audience")).not.toBeInTheDocument();
   });
 
   it("walks city -> theatre -> date -> showtime and opens the seat map", async () => {

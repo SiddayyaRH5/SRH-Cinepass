@@ -93,14 +93,14 @@ describe("My Reviews page", () => {
     expect(screen.getByText("Verified theatre review")).toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
     expect(screen.getByText("Contains spoilers")).toBeInTheDocument();
-    expect(screen.getByText("Overall rating: 5/5")).toBeInTheDocument();
-    expect(screen.getByText("Story: 4/5")).toBeInTheDocument();
+    expect(screen.queryByText("Overall rating: 5/5")).not.toBeInTheDocument();
+    expect(screen.queryByText("Story: 4/5")).not.toBeInTheDocument();
     expect(screen.getByText("An atmospheric story.")).toBeInTheDocument();
     expect(screen.getByText(/Created/)).toBeInTheDocument();
     expect(screen.getByText(/Updated/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Edit review" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View CinePass Vibe" })).toHaveAttribute(
       "href",
-      "/movie/42#audience-reviews"
+      "/movie/42#reviews"
     );
     expect(screen.queryByText("829")).not.toBeInTheDocument();
   });

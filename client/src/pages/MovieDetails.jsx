@@ -31,7 +31,7 @@ import {
   recordMovieInteraction,
 } from "../lib/api";
 import Loading from "../components/Loading";
-import MovieReviews from "../components/MovieReviews";
+import CinePassVibe from "../components/CinePassVibe";
 import RecommendationCarousel from "../components/RecommendationCarousel";
 import MovieGallery from "../components/MovieGallery";
 import TrailerModal from "../components/TrailerModal";
@@ -638,7 +638,7 @@ export default function MovieDetails() {
 
     if (!archived) list.push({ id: "showtimes", label: "Showtimes" });
     if (cast.length) list.push({ id: "cast", label: "Cast & Crew" });
-    if (!archived) list.push({ id: "reviews", label: "Reviews" });
+    if (!archived) list.push({ id: "reviews", label: "CinePass Vibe" });
     if (!archived) list.push({ id: "similar", label: "Similar Movies" });
 
     return list;
@@ -1548,11 +1548,11 @@ export default function MovieDetails() {
       )}
 
       {/* =====================================================
-          REVIEWS
+          CINEPASS VIBE
       ===================================================== */}
       {!archived && (
         <section id="reviews" className="cine-detail-section">
-          <MovieReviews movieId={id} />
+          <CinePassVibe movieId={id} />
         </section>
       )}
 
