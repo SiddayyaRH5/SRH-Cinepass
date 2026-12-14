@@ -18,6 +18,7 @@ import { isAuthRoute } from "./lib/routeVisibility";
 
 const Home = React.lazy(() => import("./pages/Home"));
 const Movies = React.lazy(() => import("./pages/Movies"));
+const AiMovieRecommender = React.lazy(() => import("./pages/AiMovieRecommender"));
 const MovieDetails = React.lazy(() => import("./pages/MovieDetails"));
 const Trailers = React.lazy(() => import("./pages/Trailers"));
 const MyBookings = React.lazy(() => import("./pages/MyBookings"));
@@ -209,6 +210,15 @@ function Shell() {
         <Route
           path="/movies"
           element={<Movies />}
+        />
+
+        <Route
+          path="/ai-recommender"
+          element={
+            <ProtectedRoute>
+              <AiMovieRecommender />
+            </ProtectedRoute>
+          }
         />
 
         <Route
