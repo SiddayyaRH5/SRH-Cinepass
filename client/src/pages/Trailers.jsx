@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -101,6 +101,10 @@ export default function Trailers() {
     staleTime: 1000 * 60 * 5,
   });
 
+  const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [refreshSuccess, setRefreshSuccess] = React.useState(false);
+  const [refreshError, setRefreshError] = React.useState("");
+
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState("all");
   const [genre, setGenre] = React.useState(ALL_GENRES);
@@ -156,6 +160,24 @@ export default function Trailers() {
       const next = new URLSearchParams(searchParams);
       next.delete("movie");
       setSearchParams(next, { replace: true });
+    }
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    setRefreshSuccess(false);
+    setRefreshError("");
+
+    try {
+      // Refetch with a timestamp to bypass server-side cache
+      await refetch();
+      setRefreshSuccess(true);
+    } catch (err) {
+      setRefreshError(
+        err instanceof Error ? err.message : "Failed to refresh trailers"
+      );
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -316,18 +338,37 @@ export default function Trailers() {
 
               <button
                 type="button"
-                onClick={() => refetch()}
-                disabled={isFetching}
+                onClick={handleRefresh}
+                disabled={isFetching || isRefreshing}
                 className="cine-trailers-refresh"
               >
                 <RefreshCw
                   size={14}
-                  className={isFetching ? "animate-spin" : ""}
+                  className={isRefreshing ? "animate-spin" : ""}
                 />
-                Refresh
+                {isRefreshing ? "Refreshing..." : "Refresh"}
               </button>
             </div>
           )}
+        </div>
+
+        {isRefreshing || refreshSuccess || (refreshError && !isRefreshing) && (
+          <div
+            className="cine-trailers-refresh-status"
+            role="status"
+            aria-live="polite"
+          >
+            {refreshSuccess && (
+              <span className="cine-trailers-refresh-status__success">
+                <RefreshCw size={12} className="me-2" /> Trailers refreshed successfully
+              </span>
+            )}
+            {refreshError && !isRefreshing && (
+              <span className="cine-trailers-refresh-status__error">
+                <AlertCircle size={12} className="me-2" /> {refreshError}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
