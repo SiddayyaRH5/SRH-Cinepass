@@ -100,7 +100,7 @@ export default function CinePassVibe({ movieId }) {
                     key={value}
                     type="button"
                     disabled={mutation.isPending}
-                    onClick={() => { if (!isAuthenticated) { setEligibilityNotice("Sign in to vote. Only signed-in CinePass customers can submit a verdict."); return; } if (eligibilityQuery.isLoading) { setEligibilityNotice("Checking your booking. Please wait a moment."); return; } if (eligibilityQuery.isError) { setEligibilityNotice("We could not verify your booking. Please retry the eligibility check."); return; } if (!eligibility.length) { setEligibilityNotice("You haven’t booked a ticket for this movie yet, or your show hasn’t ended. Book a CinePass ticket and return after the scheduled show time has ended."); return; } setSelectedVerdict(value); setEligibilityNotice(""); }
+                    onClick={() => { if (!isAuthenticated) { setEligibilityNotice("Sign in to vote. Only signed-in CinePass customers can submit a verdict."); return; } if (eligibilityQuery.isLoading) { setEligibilityNotice("Checking your booking. Please wait a moment."); return; } if (eligibilityQuery.isError) { setEligibilityNotice("We could not verify your booking. Please retry the eligibility check."); return; } if (!eligibility.length || !bookingId) { setEligibilityNotice("You haven’t booked a ticket for this movie yet, or your show hasn’t ended. Book a CinePass ticket and return after the scheduled show time has ended."); return; } setSelectedVerdict(value); setEligibilityNotice(""); }}
                     aria-pressed={isSelected}
                     aria-label={`${label}. ${hint}`}
                     title={hint}
