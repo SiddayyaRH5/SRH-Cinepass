@@ -86,6 +86,13 @@ class MovieVibeServiceTests extends TicketTestSupport {
                 .andExpect(jsonPath("$.totalVotes").value(1))
                 .andExpect(jsonPath("$.myVerdict").value("PERFECTION"))
                 .andExpect(jsonPath("$.breakdown[3].votes").value(1));
+        
+        mockMvc.perform(get("/api/vibes/movies/mine")
+                        .header("Authorization", bearer(customer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].verdict").value("PERFECTION"))
+                .andExpect(jsonPath("$[0].reviewText").value("A memorable film."));
     }
 
     @Test
