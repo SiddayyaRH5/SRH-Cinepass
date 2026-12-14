@@ -1,10 +1,10 @@
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Armchair, Check, CheckCircle2, Clapperboard, Loader2, MessageSquareText, Rocket, Send, ShieldCheck, Sparkles, Star, ThumbsDown } from "lucide-react";
+import { Armchair, Check, CheckCircle2, Clapperboard, Loader2, Rocket, ShieldCheck, Sparkles, Star, ThumbsDown } from "lucide-react";
 import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getMovieVibe, getMyMovieReview, getReviewEligibility, submitMovieReview, submitMovieVibe } from "../lib/reviews";
+import { getMovieVibe, getReviewEligibility, submitMovieVibe } from "../lib/reviews";
 
 const OPTIONS = [
   { value: "SKIP", label: "Skip", short: "Not worth it", hint: "Not worth the cinema trip", Icon: ThumbsDown, color: "#fb7185", tone: "rose" },
@@ -34,47 +34,6 @@ export default function CinePassVibe({ movieId }) {
   });
   const eligibility = React.useMemo(() => eligibilityQuery.data || [], [eligibilityQuery.data]);
   const [bookingId, setBookingId] = React.useState("");
-  const [reviewOpen, setReviewOpen] = React.useState(false);
-  const [reviewText, setReviewText] = React.useState("");
-  const [reviewRating, setReviewRating] = React.useState(5);
-  const [reviewSpoiler, setReviewSpoiler] = React.useState(false);
-  const myReviewQuery = useQuery({
-    queryKey: ["my-movie-review", movieId, viewerKey],
-    queryFn: () => getMyMovieReview(movieId),
-    enabled: Boolean(movieId) && isAuthenticated,
-    staleTime: 15_000,
-  });
-  const existingReview = myReviewQuery.data || null;
-
-  React.useEffect(() => {
-    if (!existingReview) return;
-    setReviewText(existingReview.reviewText || "");
-    setReviewRating(Number(existingReview.overallRating || 5));
-    setReviewSpoiler(Boolean(existingReview.spoiler));
-  }, [existingReview?.id, existingReview?.updatedAt]);
-
-  const reviewMutation = useMutation({
-    mutationFn: () => submitMovieReview(movieId, {
-      overallRating: reviewRating,
-      storyRating: null,
-      actingRating: null,
-      directionRating: null,
-      visualsRating: null,
-      musicRating: null,
-      reviewText: reviewText.trim(),
-      spoiler: reviewSpoiler,
-      bookingId: null,
-      verifiedAttendance: false,
-    }, existingReview?.id),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(["my-movie-review", movieId, viewerKey], saved);
-      queryClient.invalidateQueries({ queryKey: ["my-reviews"] });
-      queryClient.invalidateQueries({ queryKey: ["movie-reviews", movieId] });
-      setReviewOpen(false);
-      toast.success(existingReview ? "Your review was updated and sent for moderation." : "Your review was submitted for moderation.");
-    },
-    onError: (error) => toast.error(error?.message || "Unable to submit your review."),
-  });
   React.useEffect(() => setBookingId(eligibility.length ? String(eligibility[0].bookingId) : ""), [movieId, eligibility]);
 
   const mutation = useMutation({
@@ -116,56 +75,14 @@ export default function CinePassVibe({ movieId }) {
           {selected && <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-1 text-[10px] font-semibold text-[var(--text-secondary)]"><CheckCircle2 size={12} className="text-emerald-500" /> Your vote: {selected.label}</span>}
         </div>
 
-        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3 sm:p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><MessageSquareText size={19} /></span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-[var(--text-primary)]">{existingReview ? "Your review" : "Enjoyed the movie? Share a review"}</p>
-                <p className="text-xs text-[var(--text-muted)]">Anyone signed in can review. No ticket required.</p>
-              </div>
-            </div>
-            {!isAuthenticated ? (
-              <Link to="/login" className="inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 sm:w-auto">Sign in to review</Link>
-            ) : (
-              <button type="button" onClick={() => setReviewOpen((open) => !open)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 sm:w-auto">
-                <MessageSquareText size={14} /> {reviewOpen ? "Close" : existingReview ? "Edit review" : "Write a review"}
-              </button>
-            )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3.5 sm:px-4">
+          <div>
+            <p className="text-sm font-bold text-[var(--text-primary)]">Rate & review this movie</p>
+            <p className="text-xs text-[var(--text-muted)]">Overall and category ratings, plus your written review.</p>
           </div>
-          {isAuthenticated && myReviewQuery.isLoading && <p className="mt-3 text-xs text-[var(--text-muted)]">Loading your review…</p>}
-          {isAuthenticated && myReviewQuery.isError && <p role="alert" className="mt-3 text-xs text-rose-500">Could not load your review. Please retry.</p>}
-          {reviewOpen && isAuthenticated && (
-            <form className="mt-3 space-y-3 border-t border-[var(--border)] pt-3" onSubmit={(event) => { event.preventDefault(); if (!reviewText.trim()) { toast.error("Please write a few words about the movie."); return; } reviewMutation.mutate(); }}>
-              <fieldset>
-                <legend className="mb-1.5 text-xs font-semibold text-[var(--text-primary)]">Your rating</legend>
-                <div className="flex items-center gap-1" role="group" aria-label="Choose a rating from one to five stars">
-                  {[1, 2, 3, 4, 5].map((rating) => (
-                    <button key={rating} type="button" onClick={() => setReviewRating(rating)} aria-label={`Rate ${rating} out of 5`} aria-pressed={reviewRating === rating} className="rounded-lg p-1.5 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
-                      <Star size={22} fill={rating <= reviewRating ? "currentColor" : "none"} className={rating <= reviewRating ? "text-amber-400" : "text-[var(--text-muted)]"} />
-                    </button>
-                  ))}
-                  <span className="ml-1 text-xs font-semibold text-[var(--text-secondary)]">{reviewRating}/5</span>
-                </div>
-              </fieldset>
-              <label className="block text-xs font-semibold text-[var(--text-primary)]" htmlFor={`cinepass-review-${movieId}`}>Your thoughts
-                <textarea id={`cinepass-review-${movieId}`} value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={2000} rows={3} placeholder="What did you like or dislike?" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal leading-6 text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-violet-400 focus:ring-2 focus:ring-violet-400/20" required />
-              </label>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={reviewSpoiler} onChange={(event) => setReviewSpoiler(event.target.checked)} className="h-4 w-4 accent-violet-500" /> Contains spoilers</label>
-                <span className="text-[10px] tabular-nums text-[var(--text-muted)]">{reviewText.length}/2000</span>
-              </div>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setReviewOpen(false)} className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface)]">Cancel</button>
-                <button type="submit" disabled={reviewMutation.isPending || !reviewText.trim() || myReviewQuery.isLoading || myReviewQuery.isError} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">
-                  {reviewMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                  {reviewMutation.isPending ? "Submitting…" : existingReview ? "Update review" : "Post review"}
-                </button>
-              </div>
-              <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">Reviews are checked by moderation before appearing publicly. Ticket verification is not needed to review.</p>
-            </form>
-          )}
-          {existingReview && !reviewOpen && <p className="mt-2 text-[11px] text-[var(--text-muted)]">Your review: <span className="font-semibold text-[var(--text-secondary)]">{existingReview.status || "Submitted"}</span></p>}
+          <a href="#audience-reviews" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-bold text-white transition hover:bg-violet-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400">
+            View reviews
+          </a>
         </div>
 
         {vibeQuery.isLoading ? (
