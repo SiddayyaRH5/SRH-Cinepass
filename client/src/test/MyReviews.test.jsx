@@ -19,10 +19,11 @@ vi.mock("../lib/api", async () => {
 vi.mock("../lib/reviews", () => ({
   deleteMovieReview: vi.fn(),
   getMyReviews: vi.fn(),
+  getMyVibeReviews: vi.fn(),
 }));
 
 import { getMovie } from "../lib/api";
-import { deleteMovieReview, getMyReviews } from "../lib/reviews";
+import { deleteMovieReview, getMyReviews, getMyVibeReviews } from "../lib/reviews";
 
 const REVIEW = {
   id: 21,
@@ -62,6 +63,7 @@ describe("My Reviews page", () => {
   });
 
   beforeEach(() => {
+    getMyVibeReviews.mockResolvedValue([]);
     getMyReviews.mockResolvedValue({
       reviews: [REVIEW],
       page: 0,
