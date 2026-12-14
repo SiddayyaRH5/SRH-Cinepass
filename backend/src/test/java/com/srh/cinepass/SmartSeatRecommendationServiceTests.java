@@ -121,6 +121,27 @@ class SmartSeatRecommendationServiceTests extends TicketTestSupport {
     }
 
     @Test
+    void recommendsFiveSeatsWhenFiveAreRequested() {
+        testClock.set(LocalDateTime.of(2026, Month.DECEMBER, 15, 19, 0));
+
+        Show show = createShowWithSeats(20);
+
+        SeatRecommendationRequest request = new SeatRecommendationRequest();
+        request.setNumberOfSeats(5);
+        request.setExperienceType("BEST_FOR_GROUPS");
+
+        SeatRecommendationResponse response =
+                recommendationService.recommendSeats(show.getId(), request, null);
+
+        assertThat(response).isNotNull();
+        assertThat(response.seats()).hasSize(5);
+        assertThat(response.totalPrice()).isEqualTo(1000.0);
+        assertThat(response.seats())
+                .extracting(seat -> seat.seatNumber())
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
     void explicitlyDisabledAdjacencyDoesNotReturnAdjacentSeats() {
         testClock.set(LocalDateTime.of(2026, Month.DECEMBER, 15, 19, 0));
 
