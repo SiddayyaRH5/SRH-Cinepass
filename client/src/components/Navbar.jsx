@@ -14,6 +14,7 @@ import {
   MessageSquareText,
   ScanLine,
   Search,
+  Sparkles,
   Ticket,
   User,
   X,
@@ -28,6 +29,7 @@ import { useAuth } from "../context/AuthContext";
 const links = [
   { to: "/", label: "Home", icon: House },
   { to: "/movies", label: "Movies", icon: Clapperboard },
+  { to: "/ai-recommender", label: "AI Picks", icon: Sparkles, authOnly: true },
   { to: "/trailers", label: "Trailers", icon: Film },
   { to: "/theaters", label: "Theatres", icon: Building2 },
   { to: "/favorite", label: "Watchlist", icon: Heart },
