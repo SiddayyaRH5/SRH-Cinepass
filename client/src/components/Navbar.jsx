@@ -112,8 +112,8 @@ export default function Navbar() {
           <BrandLogo variant="navbar" />
         </Link>
 
-        <nav className="mx-auto hidden min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:flex" aria-label="Main navigation">
-          {visibleLinks.map(({ to, label }) => (
+        <nav className="mx-auto hidden min-w-0 flex-1 items-center justify-center gap-1 xl:flex" aria-label="Main navigation">
+          {visibleLinks.filter(({ to }) => ["/", "/movies", "/ai-recommender", "/trailers", "/theaters"].includes(to)).map(({ to, label }) => (
             <NavLink key={to} to={to} className={navLinkClass}>
               {label}
             </NavLink>
@@ -219,6 +219,9 @@ export default function Navbar() {
                   <div className="py-1">
                     <MenuItem icon={Sparkles} label="AI Movie Picks" onClick={() => navigate("/ai-recommender")} />
                     <MenuItem icon={Ticket} label="My Bookings" onClick={() => navigate("/My-Bookings")} />
+                    <MenuItem icon={Heart} label="Watchlist" onClick={() => navigate("/favorite")} />
+                    <MenuItem icon={Award} label="Rewards" onClick={() => navigate("/rewards")} />
+                    <MenuItem icon={LifeBuoy} label="Support" onClick={() => navigate("/support")} />
                     <MenuItem
                       icon={MessageSquareText}
                       label="My Reviews"
