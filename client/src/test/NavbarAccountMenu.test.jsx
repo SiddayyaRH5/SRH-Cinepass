@@ -87,6 +87,16 @@ describe("account menu navigation", () => {
     );
   });
 
+  it("provides AI Movie Picks from the account menu as a reliable fallback", async () => {
+    const user = userEvent.setup();
+    renderNavbar("USER");
+
+    await user.click(screen.getByRole("button", { name: /account menu/i }));
+    await user.click(screen.getByRole("menuitem", { name: /AI Movie Picks/i }));
+
+    expect(await screen.findByText("AI recommender route opened")).toBeInTheDocument();
+  });
+
   it("keeps the admin and scanner entries while adding My Profile for an admin", async () => {
     const user = userEvent.setup();
     renderNavbar("ADMIN");
