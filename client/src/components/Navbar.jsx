@@ -39,7 +39,7 @@ const links = [
 ];
 
 const navLinkClass = ({ isActive }) =>
-  `relative rounded-lg px-3.5 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+  `relative shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
     isActive
       ? "bg-[var(--brand-subtle)] text-[var(--brand)]"
       : "text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text-primary)]"
@@ -112,7 +112,7 @@ export default function Navbar() {
           <BrandLogo variant="navbar" />
         </Link>
 
-        <nav className="mx-auto hidden items-center gap-1 xl:flex" aria-label="Main navigation">
+        <nav className="mx-auto hidden min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:flex" aria-label="Main navigation">
           {visibleLinks.map(({ to, label }) => (
             <NavLink key={to} to={to} className={navLinkClass}>
               {label}
@@ -217,6 +217,7 @@ export default function Navbar() {
                   </div>
 
                   <div className="py-1">
+                    <MenuItem icon={Sparkles} label="AI Movie Picks" onClick={() => navigate("/ai-recommender")} />
                     <MenuItem icon={Ticket} label="My Bookings" onClick={() => navigate("/My-Bookings")} />
                     <MenuItem
                       icon={MessageSquareText}
