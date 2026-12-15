@@ -91,7 +91,18 @@ describe("account menu navigation", () => {
     const user = userEvent.setup();
     renderNavbar("USER");
 
+    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Movies" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AI Picks" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Watchlist" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Rewards" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Support" })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: /account menu/i }));
+    expect(screen.getByRole("menuitem", { name: /My Bookings/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Watchlist/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Rewards/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Support/i })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: /AI Movie Picks/i }));
 
     expect(await screen.findByText("AI recommender route opened")).toBeInTheDocument();
