@@ -867,6 +867,9 @@ export default function SeatLayout() {
                 onReset={resetZoom}
               />
             </div>
+            <p className="premium-map-mobile-hint" aria-hidden="true">
+              Swipe left or right to view every seat. Tap a seat to select it.
+            </p>
 
             <div
               className="premium-seat-map-scroll"
