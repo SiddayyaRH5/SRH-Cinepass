@@ -161,6 +161,20 @@ describe("SeatLayout rewards", () => {
     expect(screen.queryByText(/Available:/i)).not.toBeInTheDocument();
   });
 
+  it("shows mobile seat-map swipe guidance while keeping seats selectable", async () => {
+    renderSeatLayout(true);
+
+    expect(
+      await screen.findByText(/Swipe left or right to view every seat/i)
+    ).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const seat = await screen.findByRole("button", { name: /Seat A1, available/i });
+    await user.click(seat);
+
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A1");
+  });
+
   it("selects and deselects an available seat while keeping the summary in sync", async () => {
     renderSeatLayout(true);
     const user = userEvent.setup();
