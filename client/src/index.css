@@ -6689,19 +6689,34 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   .cr-card, .cr-review, .cr-btn, .cr-input { transition: none !important; }
   .cr-btn--primary:hover:not(:disabled) { transform: none; }
 }
-/* Phase 24 mobile polish (additive, scoped) */
+/* Phase 24 mobile polish (additive, scoped).
+   Keep the seat map in normal document flow: a tall sticky booking
+   summary can anchor to the viewport and cover the selectable seats. */
 @media (max-width: 767px) {
   .premium-seat-page {
-    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
   }
   .premium-seat-shell {
     gap: 1rem;
   }
+  .premium-seat-grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .premium-auditorium,
+  .premium-seat-map-scroll {
+    min-width: 0;
+    max-width: 100%;
+  }
   .premium-summary {
-    position: sticky;
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    z-index: 20;
-    box-shadow: 0 16px 40px -24px rgba(0,0,0,0.65);
+    position: static;
+    inset: auto;
+    z-index: auto;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 1rem;
+    box-shadow: var(--seat-summary-shadow);
+    backdrop-filter: none;
   }
   .ticket-card {
     border-radius: 24px;
