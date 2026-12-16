@@ -6733,3 +6733,98 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
     scroll-behavior: auto;
   }
 }
+
+
+/* SRH CinePass mobile seat-map visibility and touch-selection hardening.
+   Keep the auditorium above the booking summary at tablet/mobile widths;
+   the summary must never stick over the selectable seat grid. */
+@media (max-width: 960px) {
+  .premium-seat-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 1rem !important;
+  }
+
+  .premium-auditorium {
+    order: 1 !important;
+    position: relative !important;
+    z-index: 2 !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .premium-summary {
+    order: 2 !important;
+    position: relative !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    z-index: 0 !important;
+    transform: none !important;
+    backdrop-filter: none;
+  }
+
+  .premium-seat-map-scroll {
+    position: relative;
+    z-index: 3;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y pinch-zoom;
+    isolation: isolate;
+  }
+
+  .premium-stage,
+  .premium-tier,
+  .premium-row,
+  .premium-row__seats {
+    position: relative;
+    z-index: 1;
+  }
+
+  .premium-chair {
+    position: relative;
+    z-index: 4;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .premium-seat-page {
+    overflow-x: clip;
+    overflow-y: visible;
+    padding-top: max(6.5rem, calc(5.5rem + env(safe-area-inset-top)));
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+  }
+
+  .premium-seat-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .premium-auditorium {
+    scroll-margin-top: 6rem;
+  }
+
+  .premium-seat-map-scroll {
+    margin-inline: 0;
+    padding-inline: .35rem;
+  }
+
+  .premium-chair:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+}
