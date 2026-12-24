@@ -48,6 +48,8 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
 
                                 .authorizeHttpRequests(auth -> auth
+                                                // CORS preflight requests must never require a customer JWT.
+                                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                                                 // Infrastructure and unauthenticated entry points.
                                                 .requestMatchers(
@@ -252,12 +254,10 @@ public class SecurityConfig {
                                 "PATCH",
                                 "OPTIONS"));
 
-                configuration.setAllowedHeaders(List.of(
-                                "Authorization",
-                                "Content-Type",
-                                "Accept",
-                                "Origin",
-                                "Idempotency-Key"));
+                // Reflect requested headers for credentialed browser requests. This supports
+                // browser-generated headers and future API client headers without
+                // weakening origin restrictions or allowing unauthenticated API access.
+                configuration.setAllowedHeaders(List.of("*"));
 
                 configuration.setExposedHeaders(List.of("Authorization"));
                 configuration.setAllowCredentials(true);
