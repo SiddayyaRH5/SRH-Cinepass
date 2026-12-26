@@ -22,6 +22,7 @@ import com.srh.cinepass.repository.RewardAccountRepository;
 import com.srh.cinepass.repository.RewardCouponRepository;
 import com.srh.cinepass.repository.RewardRedemptionRepository;
 import com.srh.cinepass.repository.RewardTransactionRepository;
+import com.srh.cinepass.repository.UserRepository;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
@@ -51,6 +52,7 @@ public class RewardService {
     private final RewardRedemptionRepository redemptionRepository;
     private final ReferralRepository referralRepository;
     private final BookingRepository bookingRepository;
+    private final UserRepository userRepository;
     private final Clock clock;
     private final RewardAccountInitializer rewardAccountInitializer;
 
@@ -94,6 +96,7 @@ public class RewardService {
             RewardRedemptionRepository redemptionRepository,
             ReferralRepository referralRepository,
             BookingRepository bookingRepository,
+            UserRepository userRepository,
             Clock clock,
             RewardAccountInitializer rewardAccountInitializer) {
 
@@ -103,6 +106,7 @@ public class RewardService {
         this.redemptionRepository = redemptionRepository;
         this.referralRepository = referralRepository;
         this.bookingRepository = bookingRepository;
+        this.userRepository = userRepository;
         this.clock = clock;
         this.rewardAccountInitializer = rewardAccountInitializer;
     }
@@ -116,8 +120,26 @@ public class RewardService {
         if (userId == null) {
             throw new IllegalArgumentException("Authentication is required");
         }
-        return accountRepository.findByUserId(userId)
-                .orElseGet(() -> rewardAccountInitializer.initialize(userId));
+        RewardAccount existing = accountRepository.findByUserId(userId)
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+
+        // Serialize first-time creation on the owning user row so this read
+        // path cannot race the locking credit/redemption path into a
+        // duplicate-key failure.
+        if (userRepository.findByIdForUpdate(userId).isEmpty()) {
+            throw new IllegalArgumentException("User not found: " + userId);
+        }
+
+        RewardAccount raced = accountRepository.findByUserIdForUpdate(userId)
+                .orElse(null);
+        if (raced != null) {
+            return raced;
+        }
+
+        return rewardAccountInitializer.initializeInCurrentTransaction(userId);
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
@@ -126,36 +148,36 @@ public class RewardService {
             throw new IllegalArgumentException("Authentication is required");
         }
         /*
-         * Create the account BEFORE taking the pessimistic row lock.
-         *
-         * A PESSIMISTIC_WRITE read of a row that does not exist yet makes
-         * InnoDB lock the gap around the missing user_id value instead. The
-         * initializer inserts in its own REQUIRES_NEW transaction, so its
-         * INSERT needs an insert-intention lock inside that very gap: it
-         * waits for the outer transaction to commit while the outer
-         * transaction is blocked waiting for the initializer. On MySQL that
-         * self-deadlock is only reported after innodb_lock_wait_timeout
-         * (50s by default) and fails the payment confirmation.
-         *
-         * Looking the account up (and creating it) first means the locking
-         * read always targets an existing, committed row, so it takes a
-         * plain record lock. The account row is still locked for the rest of
-         * the caller's transaction, so concurrent credits/redemptions for the
-         * same user remain serialized exactly as before.
-         *
-         * The check is a scalar exists query on purpose: loading the entity
-         * here would populate Hibernate's first-level cache, and the locking
-         * query below would then hand back that possibly stale instance
-         * instead of the row it locked (two concurrent redemptions could both
-         * see the old balance).
+         * Plain existence check first: loading or locking the row loads
+         * nothing into the persistence context, while a locking read of a
+         * missing row would hold a gap lock on MySQL/TiDB.
          */
-        if (!accountRepository.existsByUserId(userId)) {
-            rewardAccountInitializer.initialize(userId);
+        if (accountRepository.existsByUserId(userId)) {
+            return accountRepository.findByUserIdForUpdate(userId)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Reward account could not be locked for user " + userId));
         }
 
-        return accountRepository.findByUserIdForUpdate(userId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Reward account could not be locked for user " + userId));
+        /*
+         * Serialize first-time creation on the owning user row. Taking the
+         * reward-account lock first would leave a gap lock around the missing
+         * user_id on MySQL/TiDB while another transaction inserts the row.
+         * Once this lock is held, the locking lookup uses a current read on
+         * InnoDB to observe a competing creator that already committed; on H2
+         * the account is created in this same transaction so the snapshot
+         * immediately observes its own row.
+         */
+        if (userRepository.findByIdForUpdate(userId).isEmpty()) {
+            throw new IllegalArgumentException("User not found: " + userId);
+        }
+
+        RewardAccount raced = accountRepository.findByUserIdForUpdate(userId)
+                .orElse(null);
+        if (raced != null) {
+            return raced;
+        }
+
+        return rewardAccountInitializer.initializeInCurrentTransaction(userId);
     }
 
     private String generateReferralCode(Long userId) {

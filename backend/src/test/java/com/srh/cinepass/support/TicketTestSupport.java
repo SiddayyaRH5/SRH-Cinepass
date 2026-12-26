@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestClockConfig.class)
+@Import({TestClockConfig.class, TestTransactionManagerConfig.class})
 public abstract class TicketTestSupport {
 
     private static final AtomicInteger SEQUENCE = new AtomicInteger();

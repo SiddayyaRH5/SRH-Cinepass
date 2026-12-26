@@ -89,6 +89,20 @@ public class RewardAccountInitializer {
         }
     }
 
+    /**
+     * Creates an account inside the caller's current transaction.
+     *
+     * <p>Used by the reward locking path after it has locked the owning user
+     * row. Creating in the same transaction keeps the new row visible to the
+     * caller's subsequent locking read even on databases whose repeatable-read
+     * snapshot does not observe a separate transaction's commit.</p>
+     */
+    public RewardAccount initializeInCurrentTransaction(Long userId) {
+        RewardAccount created = accountRepository.saveAndFlush(buildAccount(userId));
+        return Objects.requireNonNull(created,
+                "Reward account creation returned no row for user " + userId);
+    }
+
     private RewardAccount buildAccount(Long userId) {
         RewardAccount account = new RewardAccount();
         account.setUserId(userId);
