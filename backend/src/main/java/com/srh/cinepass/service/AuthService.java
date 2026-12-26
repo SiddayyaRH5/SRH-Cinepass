@@ -165,6 +165,16 @@ public class AuthService {
             );
         }
 
+        /*
+         * Upgrade unprefixed legacy BCrypt hashes (and any explicitly
+         * prefixed BCrypt hashes) only after successful password verification.
+         * The user's password is never reset and the plaintext is never stored.
+         */
+        if (passwordEncoder.upgradeEncoding(user.getPassword())) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+            userRepository.save(user);
+        }
+
         return issueSession(user);
     }
 }
