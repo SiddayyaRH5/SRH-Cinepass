@@ -23,6 +23,7 @@ import RecommendationPreferences from "../components/RecommendationPreferences";
 import Loading from "../components/Loading";
 import { useLocationContext } from "../lib/LocationContext";
 import { useAuth } from "../context/AuthContext";
+import { localDateISO } from "../lib/formatters";
 
 const RECOMMENDATION_EYEBROWS = {
   "for-you": "Picked for you",
@@ -276,7 +277,7 @@ export default function Home() {
       return new Date(dateB).getTime() - new Date(dateA).getTime();
     });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateISO();
 
   /*
    * "Now Showing" means the title can actually be booked: it is released and
