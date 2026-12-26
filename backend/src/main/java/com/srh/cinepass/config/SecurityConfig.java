@@ -1,4 +1,4 @@
-
+ 
 package com.srh.cinepass.config;
 
 import com.srh.cinepass.filter.JwtAuthenticationFilter;
@@ -254,12 +254,17 @@ public class SecurityConfig {
                                 "PATCH",
                                 "OPTIONS"));
 
-                // Reflect requested headers for credentialed browser requests. This supports
-                // browser-generated headers and future API client headers without
-                // weakening origin restrictions or allowing unauthenticated API access.
-                configuration.setAllowedHeaders(List.of("*"));
+                // Keep browser preflight permissions explicit and limited to
+                // headers currently used by the CinePass API client and tracing.
+                configuration.setAllowedHeaders(List.of(
+                                "Accept",
+                                "Authorization",
+                                "Content-Type",
+                                "X-Requested-With",
+                                "X-Correlation-Id",
+                                "X-Request-Id"));
 
-                configuration.setExposedHeaders(List.of("Authorization"));
+                configuration.setExposedHeaders(List.of("Authorization", "X-Correlation-Id", "X-Request-Id"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -142,10 +142,10 @@
         </dependency>
 
         <dependency>
-    <groupId>com.razorpay</groupId>
-    <artifactId>razorpay-java</artifactId>
-    <version>1.4.10</version>
-</dependency>
+            <groupId>com.razorpay</groupId>
+            <artifactId>razorpay-java</artifactId>
+            <version>1.4.10</version>
+        </dependency>
 
         <!-- ================= SPRING CACHE & CAFFEINE ================= -->
         <dependency>
@@ -156,6 +156,14 @@
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- ================= ARGON2ID CRYPTO PROVIDER ================= -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.80</version>
+            <scope>runtime</scope>
         </dependency>
 
         <!-- ================= QR CODE (ZXING) ================= -->
@@ -288,4 +296,3 @@
     </build>
 
 </project>
-
