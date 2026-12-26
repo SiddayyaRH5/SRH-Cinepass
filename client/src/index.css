@@ -923,9 +923,15 @@ select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px
   border-radius: inherit;
   background: linear-gradient(140deg, #0b1420 0%, #070d14 55%, #0a111b 100%);
 }
-.cine-logo-frame > img {
+/* BrandLogo renders its artwork inside a <picture>, so target the nested img.
+   The previous direct-child selector missed it and let the opaque ::after layer
+   cover the artwork, leaving only the empty framed logo slot visible. */
+.cine-logo-frame img {
   position: relative;
   z-index: 1;
+  display: block;
+  max-width: 100%;
+  height: auto;
   object-fit: contain;
 }
 .cine-logo-frame::selection { background: transparent; }
