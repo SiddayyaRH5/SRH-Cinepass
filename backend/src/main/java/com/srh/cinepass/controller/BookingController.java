@@ -52,6 +52,11 @@ public class BookingController {
         Booking booking = null;
 
         try {
+            if (request == null) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Booking request is required"));
+            }
+
             User loggedInUser = getLoggedInUser(authentication);
 
             // Never trust user ID or email sent by the frontend.
@@ -120,6 +125,11 @@ public class BookingController {
             Authentication authentication) {
 
         try {
+            if (paymentData == null) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "Payment details are incomplete"));
+            }
+
             User loggedInUser = getLoggedInUser(authentication);
 
             String orderId = paymentData.get("razorpay_order_id");
@@ -152,10 +162,18 @@ public class BookingController {
                     paymentId,
                     signature);
 
-            // Check Razorpay's actual payment status.
-            razorpayService.verifyPaymentCaptured(paymentId);
+            long expectedAmountPaise = BigDecimal.valueOf(booking.getTotalAmount())
+                    .multiply(BigDecimal.valueOf(100))
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .longValueExact();
 
-            // Confirm only after both checks succeed.
+            // Check Razorpay's actual payment status, order binding, amount, and currency.
+            razorpayService.verifyPaymentCaptured(
+                    paymentId,
+                    booking.getRazorpayOrderId(),
+                    expectedAmountPaise);
+
+            // Confirm only after signature and provider checks succeed.
             Booking confirmedBooking = bookingService.confirmPaidBooking(
                     booking.getRazorpayOrderId(),
                     paymentId);
@@ -288,7 +306,7 @@ public class BookingController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        List<Booking> bookings = bookingRepository.findByTheatreOwner(String.valueOf(user.getId()));
+        List<Booking> bookings = bookingRepository.findByTheatreOwner(user.getId());
         return ResponseEntity.ok(bookings);
     }
 
@@ -357,6 +375,19 @@ public class BookingController {
             return "The request could not be completed";
         }
 
-        return e.getMessage();
+        String message = e.getMessage();
+        String lower = message.toLowerCase();
+        if (lower.contains("sql")
+                || lower.contains("jdbc")
+                || lower.contains("hibernate")
+                || lower.contains("constraint")
+                || lower.contains("table ")
+                || lower.contains("could not execute")
+                || lower.contains("nullpointer")
+                || !(e instanceof IllegalArgumentException || e instanceof IllegalStateException)) {
+            return "The request could not be completed";
+        }
+
+        return message;
     }
 }

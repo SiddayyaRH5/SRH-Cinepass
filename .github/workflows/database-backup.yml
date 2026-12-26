@@ -1,0 +1,78 @@
+name: Database Backup (Non-Destructive)
+
+on:
+  schedule:
+    # Daily off-peak backup (02:15 UTC / 07:45 IST)
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cinepass-db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Export compressed MySQL/TiDB dump
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Install MySQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mysql-client gzip coreutils
+
+      - name: Validate required secrets
+        env:
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_PORT: ${{ secrets.PROD_DB_PORT }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          DB_USER: ${{ secrets.PROD_DB_USERNAME }}
+          DB_PASS: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          for var in DB_HOST DB_PORT DB_NAME DB_USER DB_PASS; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required secret for $var"
+              exit 1
+            fi
+          done
+
+      - name: Create read-only logical backup
+        env:
+          MYSQL_PWD: ${{ secrets.PROD_DB_PASSWORD }}
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_PORT: ${{ secrets.PROD_DB_PORT }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          DB_USER: ${{ secrets.PROD_DB_USERNAME }}
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          FILE="backups/srh-cinepass-${STAMP}.sql.gz"
+          mysqldump \
+            --host="$DB_HOST" \
+            --port="$DB_PORT" \
+            --user="$DB_USER" \
+            --ssl-mode=REQUIRED \
+            --single-transaction \
+            --quick \
+            --skip-lock-tables \
+            --no-tablespaces \
+            --set-gtid-purged=OFF \
+            --routines \
+            --triggers \
+            "$DB_NAME" | gzip -9 > "$FILE"
+          test -s "$FILE"
+          sha256sum "$FILE" > "${FILE}.sha256"
+          ls -lh backups/
+
+      - name: Upload encrypted-at-rest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: srh-cinepass-db-backup-${{ github.run_id }}
+          path: backups/*
+          retention-days: 14
+          if-no-files-found: error

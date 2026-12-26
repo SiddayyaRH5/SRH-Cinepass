@@ -144,9 +144,11 @@ describe("Movie details booking flow", () => {
 
     expect(await screen.findByText("PVR Nexus")).toBeInTheDocument();
 
-    // Seven-day calendar displays day number (e.g. "16") and month ("Nov").
+    const [firstDay] = computeSevenDayDates();
+
+    // Seven-day calendar displays day number and month derived from IST clock.
     expect(
-      await screen.findByText(/16/)
+      await screen.findByText(new RegExp(firstDay.dayNumber))
     ).toBeInTheDocument();
 
     // Click the first date to fetch showtimes.
@@ -156,7 +158,7 @@ describe("Movie details booking flow", () => {
     });
     const dateButtons = dateSelector.querySelectorAll("button");
     const firstDateButton = Array.from(dateButtons).find(
-      (btn) => (btn.textContent || "").includes("16")
+      (btn) => (btn.textContent || "").includes(firstDay.dayNumber)
     );
     await user.click(firstDateButton);
 
@@ -345,12 +347,13 @@ describe("Movie details booking flow", () => {
 
     // Select a date first so showtimes are fetched.
     // Select the date button from the seven-day date selector region.
+    const [firstDay] = computeSevenDayDates();
     const dateSelector = await screen.findByRole("region", {
       name: /Seven day date selector/,
     });
     const dateButtons = dateSelector.querySelectorAll("button");
     const firstDateButton = Array.from(dateButtons).find(
-      (btn) => (btn.textContent || "").includes("16")
+      (btn) => (btn.textContent || "").includes(firstDay.dayNumber)
     );
     await user.click(firstDateButton);
 

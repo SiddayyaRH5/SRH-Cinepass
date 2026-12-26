@@ -178,8 +178,7 @@ public class RazorpaySdkRefundGateway implements RazorpayRefundGateway {
             throw new IllegalStateException(
                     "Razorpay refund outcome is unknown (HTTP " + status + ")");
 
-        } catch (java.io.IOException interrupted) {
-            Thread.currentThread().interrupt();
+        } catch (java.io.IOException ioFailure) {
             throw new IllegalStateException("Razorpay refund outcome is unknown (I/O failure)");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

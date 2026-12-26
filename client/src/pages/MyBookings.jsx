@@ -247,6 +247,7 @@ function Booking({ booking: b, ticket, index = 0, active = true, onSelect }) {
               alt={m.title || "Movie poster"}
               className="absolute inset-0 h-full w-full object-cover object-top"
               loading="lazy"
+              decoding="async"
               draggable="false"
             />
           ) : (

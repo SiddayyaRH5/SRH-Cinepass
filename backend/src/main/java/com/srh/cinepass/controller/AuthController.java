@@ -53,6 +53,12 @@ public class AuthController {
             @RequestBody LoginRequest request,
             HttpServletRequest httpRequest) {
 
+        if (request == null) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of("message", "Email and password are required"));
+        }
+
         String identity = (request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase())
                 + "|" + remoteAddress(httpRequest);
         rateLimiter.checkLogin(identity);

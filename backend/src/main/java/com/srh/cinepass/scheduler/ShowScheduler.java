@@ -66,7 +66,7 @@ public class ShowScheduler {
      * the catalogue from remaining without upcoming shows until the next day.
      * The shared database lease prevents two instances from generating twice.
      */
-    @CacheEvict(value = "showtimes", allEntries = true)
+    @CacheEvict(value = {"movies", "movie-details", "theatres", "showtimes"}, allEntries = true)
     @EventListener(ApplicationReadyEvent.class)
     public void generateShowsAfterStartup() {
         if (!generationEnabled || !startupGenerationEnabled) {
@@ -84,7 +84,7 @@ public class ShowScheduler {
      * The daily automation. It runs every calendar day at 2:00 AM IST and
      * processes the rolling show window (today plus the next six dates).
      */
-    @CacheEvict(value = "showtimes", allEntries = true)
+    @CacheEvict(value = {"movies", "movie-details", "theatres", "showtimes"}, allEntries = true)
     @Scheduled(
             cron = "${app.shows.scheduler.cron:0 0 2 * * *}",
             zone = "Asia/Kolkata")

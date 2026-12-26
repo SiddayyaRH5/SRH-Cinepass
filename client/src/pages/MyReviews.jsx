@@ -58,6 +58,7 @@ function MyReviewCard({ review, deleting, onRemove }) {
               alt={`${movie.title || "Movie"} poster`}
               className="h-full w-full object-cover"
               loading="lazy"
+              decoding="async"
             />
           ) : (
             <div className="grid h-full place-items-center text-white/30" aria-label="No movie poster">

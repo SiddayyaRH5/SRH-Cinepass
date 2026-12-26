@@ -12,6 +12,7 @@ import com.srh.cinepass.repository.TheatreVerificationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -116,13 +117,13 @@ public class TheatreVerificationService {
                 location.getId());
 
         verification.setGstDocumentUrl(
-                request.getGstDocumentUrl());
+                normalizeOptionalHttpUrl(request.getGstDocumentUrl(), "GST document URL"));
 
         verification.setBusinessDocumentUrl(
-                request.getBusinessDocumentUrl());
+                normalizeOptionalHttpUrl(request.getBusinessDocumentUrl(), "Business document URL"));
 
         verification.setTheatrePhotoUrl(
-                request.getTheatrePhotoUrl());
+                normalizeOptionalHttpUrl(request.getTheatrePhotoUrl(), "Theatre photo URL"));
 
         // Every new submission becomes PENDING
         verification.setStatus("PENDING");
@@ -414,5 +415,25 @@ public class TheatreVerificationService {
 
         return value == null ||
                 value.trim().isEmpty();
+    }
+
+    private String normalizeOptionalHttpUrl(String raw, String fieldName) {
+        if (blank(raw)) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            URI uri = URI.create(trimmed);
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()) {
+                throw new IllegalArgumentException(fieldName + " must be a valid http or https URL");
+            }
+            return trimmed;
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(fieldName + " must be a valid http or https URL");
+        }
     }
 }

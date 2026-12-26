@@ -72,6 +72,8 @@ public class SecurityConfig {
                                                                 "/health",
                                                                 "/api/health/live",
                                                                 "/api/health/ready",
+                                                                "/actuator/health",
+                                                                "/actuator/health/**",
                                                                 "/api/auth/login",
                                                                 "/api/auth/logout",
                                                                 "/api/auth/signup",
@@ -81,6 +83,10 @@ public class SecurityConfig {
                                                                 "/api/auth/password-reset/verify",
                                                                 "/api/auth/oauth/google")
                                                 .permitAll()
+
+                                                // Detailed Actuator metrics are restricted to administrators.
+                                                .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
+                                                .hasRole("ADMIN")
 
                                                 /*
                                                  * Razorpay calls this endpoint server-to-server. It is

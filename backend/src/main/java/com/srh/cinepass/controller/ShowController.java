@@ -3,10 +3,12 @@ package com.srh.cinepass.controller;
 import com.srh.cinepass.entity.Seat;
 import com.srh.cinepass.entity.Show;
 import com.srh.cinepass.entity.User;
+import com.srh.cinepass.exception.TicketAccessDeniedException;
 import com.srh.cinepass.service.ShowService;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -87,10 +89,7 @@ public class ShowController {
             return ResponseEntity.ok(savedShow);
 
         } catch (RuntimeException e) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(e.getMessage());
+            return handleShowMutationError(e);
         }
     }
 
@@ -153,10 +152,7 @@ public class ShowController {
             return ResponseEntity.ok(updatedShow);
 
         } catch (RuntimeException e) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(e.getMessage());
+            return handleShowMutationError(e);
         }
     }
 
@@ -192,10 +188,7 @@ public class ShowController {
                     .build();
 
         } catch (RuntimeException e) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body(e.getMessage());
+            return handleShowMutationError(e);
         }
     }
 
@@ -287,5 +280,33 @@ public class ShowController {
             @PathVariable Long showId) {
 
         return showService.getSeatsByShow(showId);
+    }
+
+    private ResponseEntity<?> handleShowMutationError(RuntimeException e) {
+        if (e instanceof TicketAccessDeniedException) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Access denied");
+        }
+        String message = e.getMessage();
+        if (message == null || message.isBlank()) {
+            return ResponseEntity.badRequest().body("The request could not be completed");
+        }
+        String lower = message.toLowerCase();
+        if (lower.contains("not found")) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(message);
+        }
+        if (lower.contains("not authorized") || lower.contains("permission") || lower.contains("only ")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(message);
+        }
+        if (lower.contains("sql")
+                || lower.contains("jdbc")
+                || lower.contains("hibernate")
+                || lower.contains("constraint")
+                || lower.contains("table ")
+                || lower.contains("could not execute")
+                || lower.contains("nullpointer")) {
+            return ResponseEntity.badRequest().body("The request could not be completed");
+        }
+        return ResponseEntity.badRequest().body(message);
     }
 }

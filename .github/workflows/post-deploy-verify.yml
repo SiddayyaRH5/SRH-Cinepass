@@ -1,0 +1,87 @@
+name: Post-Deploy Verification & Health Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed backend base URL (no trailing slash)"
+        required: true
+        type: string
+      expected_commit:
+        description: "Optional Git commit SHA expected at /health"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Smoke check readiness, catalogue & latency
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check /health and /api/health/ready
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          BASE="${BASE_URL%/}"
+
+          echo "Checking ${BASE}/health ..."
+          HEALTH_BODY="$(curl --fail --silent --show-error --max-time 15 "${BASE}/health")"
+          echo "$HEALTH_BODY"
+          if [ -n "$EXPECTED_COMMIT" ]; then
+            ACTUAL_COMMIT="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.commit || "");' "$HEALTH_BODY")"
+            if [ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]; then
+              echo "::error::Commit mismatch: expected ${EXPECTED_COMMIT}, got ${ACTUAL_COMMIT}"
+              exit 1
+            fi
+          fi
+
+          echo "Checking ${BASE}/api/health/ready ..."
+          READY_BODY="$(curl --fail --silent --show-error --max-time 15 "${BASE}/api/health/ready")"
+          echo "$READY_BODY"
+          node -e '
+            const d = JSON.parse(process.argv[1]);
+            if (d.status !== "READY" || d.database !== "CONNECTED") {
+              console.error("Service not ready:", d);
+              process.exit(1);
+            }
+          ' "$READY_BODY"
+
+      - name: Check public read endpoints
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+        run: |
+          set -euo pipefail
+          BASE="${BASE_URL%/}"
+          for path in "/api/movies" "/api/locations"; do
+            CODE="$(curl --silent --output /dev/null --write-out "%{http_code}" --max-time 15 "${BASE}${path}")"
+            echo "${path} -> HTTP ${CODE}"
+            if [ "$CODE" -ne 200 ]; then
+              echo "::error::Expected HTTP 200 from ${path}, got ${CODE}"
+              exit 1
+            fi
+          done
+
+      - name: Measure p50/p95/p99 API latency
+        env:
+          API_BASE_URL: ${{ inputs.base_url }}
+          LATENCY_SAMPLES: "10"
+          MAX_P95_MS: "1500"
+        run: node scripts/check-api-latency.mjs
+
+      - name: Rollback guidance on failure
+        if: failure()
+        run: |
+          echo "::error::Post-deploy verification failed."
+          echo "Roll back immediately in Render Dashboard -> Events -> previous healthy deploy (see docs/OPERATIONS-RUNBOOK.md)."
+          echo "Never run destructive DDL during rollback."

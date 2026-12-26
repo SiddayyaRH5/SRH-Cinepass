@@ -108,8 +108,36 @@ export default function Notifications() {
 
   const markOne = useMutation({
     mutationFn: (id) => markNotificationRead(id),
-    onSuccess: refresh,
-    onError: (error) => toast.error(error?.message || "Could not update the notification."),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: ["notifications"] });
+      const previousQueries = queryClient.getQueriesData({ queryKey: ["notifications", "page"] });
+      queryClient.setQueriesData({ queryKey: ["notifications", "page"] }, (old) => {
+        if (!old || !Array.isArray(old.notifications)) return old;
+        let decremented = 0;
+        const notifications = old.notifications.map((entry) => {
+          if (entry.id === id && !entry.read) {
+            decremented = 1;
+            return { ...entry, read: true };
+          }
+          return entry;
+        });
+        return {
+          ...old,
+          notifications,
+          unreadCount: Math.max(0, Number(old.unreadCount || 0) - decremented),
+        };
+      });
+      return { previousQueries };
+    },
+    onError: (error, _id, context) => {
+      if (context?.previousQueries) {
+        context.previousQueries.forEach(([key, data]) => {
+          queryClient.setQueryData(key, data);
+        });
+      }
+      toast.error(error?.message || "Could not update the notification.");
+    },
+    onSettled: refresh,
   });
   const markAll = useMutation({
     mutationFn: () => markAllNotificationsRead(),

@@ -140,7 +140,7 @@ function FeaturedSideCard({ movie, position, onSelect }) {
       title={title}
     >
       {poster ? (
-        <img src={poster} alt={title} className="cp-feat-img" loading="lazy" />
+        <img src={poster} alt={title} className="cp-feat-img" loading="lazy" decoding="async" />
       ) : (
         <span className="cp-feat-fallback">{title}</span>
       )}

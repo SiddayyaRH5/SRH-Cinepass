@@ -31,16 +31,30 @@ const DateSelect = ({dateTime,id}) => {
                 <div className='flex items-center gap-6 mt-5 text-sm'>
                     <ChevronLeftIcon width={28} />
                     <span className='grid grid-cols-3 md:flex flex-wrap md-max-w-lg gap-4'>
-                        {Object.keys(dateTime).map((date) => (
+                        {Object.keys(dateTime).map((date) => {
+                            const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date)
+                                ? new Date(`${date}T00:00:00Z`)
+                                : new Date(date);
+                            const dayNumber = Number.isNaN(parsed.getTime())
+                                ? date
+                                : parsed.getUTCDate();
+                            const monthLabel = Number.isNaN(parsed.getTime())
+                                ? ""
+                                : parsed.toLocaleDateString("en-IN", {
+                                    month: "short",
+                                    timeZone: "UTC",
+                                });
+                            return (
                             <button onClick={() => setSelectedDate(date)} key={date} 
                             className={`flex flex-col items-center justify-center 
                             h-14 w-14 aspect-square rounded cursor-pointer
                             ${selectedDate === date ? 'bg-blue-500 text-white' : 'border border-blue-300/20'}`}>
-                                <span className='text-lg font-semibold'>{new Date(date).getDate()}</span>
+                                <span className='text-lg font-semibold'>{dayNumber}</span>
                                 <span className='text-lg font-semibold'>
-                                    {new Date(date).toLocaleDateString("en-IN",{month:"short"})}</span>
+                                    {monthLabel}</span>
                             </button>
-                        ))}
+                            );
+                        })}
                     </span>
                     <ChevronRightIcon width={28} />
                 </div>

@@ -2,6 +2,7 @@ package com.srh.cinepass.service;
 
 import com.srh.cinepass.entity.Movie;
 import com.srh.cinepass.entity.Show;
+import com.srh.cinepass.entity.ShowStatus;
 import com.srh.cinepass.entity.Theatre;
 import com.srh.cinepass.repository.MovieRepository;
 import com.srh.cinepass.repository.ShowRepository;
@@ -59,6 +60,8 @@ public class ShowGenerationService {
     /** Serializes concurrent scheduler calls within this JVM; the DB lease
      * remains the cross-instance coordination mechanism. */
     private static final ReentrantLock LOCAL_GENERATION_LOCK = new ReentrantLock();
+
+    private static final int DEFAULT_DURATION_MINUTES = 150;
 
     private static final List<LocalTime> DEFAULT_SLOTS = List.of(
             LocalTime.of(10, 0),
@@ -201,6 +204,12 @@ public class ShowGenerationService {
                 Theatre theatre = theatres.get(theatreIndex);
                 List<Movie> rotation = rotationFor(schedulable, date, theatreIndex);
 
+                List<Show> existingOnWindow = showRepository
+                        .findByTheatreIdAndShowTimeGreaterThanEqualAndShowTimeLessThanOrderByShowTimeAsc(
+                                theatre.getId(),
+                                date.minusDays(1).atStartOfDay(),
+                                date.plusDays(1).atStartOfDay());
+
                 for (int slotIndex = 0; slotIndex < slots.size(); slotIndex++) {
 
                     LocalDateTime showTime =
@@ -212,15 +221,18 @@ public class ShowGenerationService {
                         continue;
                     }
 
-                    // One screen per theatre: never overlap an existing show.
+                    Movie movie = rotation.get(slotIndex % rotation.size());
+                    LocalDateTime candidateEnd = showTime.plusMinutes(durationMinutes(movie));
+
+                    // One screen per theatre: never overlap an existing show's start or runtime window.
                     if (showRepository.existsByTheatreIdAndShowTime(
                             theatre.getId(),
-                            showTime)) {
+                            showTime)
+                            || overlapsExisting(existingOnWindow, showTime, candidateEnd)) {
                         skipped++;
                         continue;
                     }
 
-                    Movie movie = rotation.get(slotIndex % rotation.size());
                     double price = baseTicketPrice + (slotIndex * slotPriceStep);
 
                     try {
@@ -235,6 +247,8 @@ public class ShowGenerationService {
                             skipped++;
                         } else {
                             created++;
+                            existingOnWindow = new ArrayList<>(existingOnWindow);
+                            existingOnWindow.add(savedShow);
                         }
 
                     } catch (DataIntegrityViolationException ex) {
@@ -367,6 +381,38 @@ public class ShowGenerationService {
         parsed.sort(Comparator.naturalOrder());
 
         return List.copyOf(parsed);
+    }
+
+    private static boolean overlapsExisting(
+            List<Show> existingShows,
+            LocalDateTime candidateStart,
+            LocalDateTime candidateEnd) {
+
+        if (existingShows == null || existingShows.isEmpty()) {
+            return false;
+        }
+
+        for (Show existing : existingShows) {
+            if (existing.getStatus() == ShowStatus.CANCELLED) {
+                continue;
+            }
+            LocalDateTime existingStart = existing.getShowDateTime();
+            if (existingStart == null) {
+                continue;
+            }
+            LocalDateTime existingEnd = existingStart.plusMinutes(durationMinutes(existing.getMovie()));
+            if (candidateStart.isBefore(existingEnd) && existingStart.isBefore(candidateEnd)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int durationMinutes(Movie movie) {
+        if (movie == null || movie.getDuration() == null || movie.getDuration() <= 0) {
+            return DEFAULT_DURATION_MINUTES;
+        }
+        return movie.getDuration();
     }
 
     private static String instanceId() {

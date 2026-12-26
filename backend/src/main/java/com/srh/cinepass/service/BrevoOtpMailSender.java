@@ -45,7 +45,7 @@ public class BrevoOtpMailSender implements OtpMailSender {
             @Qualifier("brevoOtpRestTemplate") RestTemplate restTemplate,
             @Value("${brevo.api.key:}") String apiKey,
             @Value("${app.mail.from:}") String mailFrom,
-            @Value("${app.mail.from.name:SRH CodeVerse}") String mailFromName) {
+            @Value("${app.mail.from.name:SRH CinePass}") String mailFromName) {
 
         this.restTemplate = restTemplate;
         this.apiKey = apiKey;

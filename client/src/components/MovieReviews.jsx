@@ -204,8 +204,36 @@ export default function MovieReviews({ movieId }) {
 
   const voteMutation = useMutation({
     mutationFn: toggleReviewHelpful,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reviews", movieId] }),
-    onError: (error) => toast.error(reviewErrorMessage(error, "Unable to update helpful vote.")),
+    onMutate: async (reviewId) => {
+      await queryClient.cancelQueries({ queryKey: ["reviews", movieId] });
+      const previousQueries = queryClient.getQueriesData({ queryKey: ["reviews", movieId] });
+      queryClient.setQueriesData({ queryKey: ["reviews", movieId] }, (old) => {
+        if (!old || !Array.isArray(old.reviews)) return old;
+        return {
+          ...old,
+          reviews: old.reviews.map((review) => {
+            if (review.id !== reviewId) return review;
+            const nextActive = !review.helpfulByCurrentUser;
+            const currentCount = Number(review.helpfulCount || 0);
+            return {
+              ...review,
+              helpfulByCurrentUser: nextActive,
+              helpfulCount: Math.max(0, currentCount + (nextActive ? 1 : -1)),
+            };
+          }),
+        };
+      });
+      return { previousQueries };
+    },
+    onError: (error, _reviewId, context) => {
+      if (context?.previousQueries) {
+        context.previousQueries.forEach(([key, data]) => {
+          queryClient.setQueryData(key, data);
+        });
+      }
+      toast.error(reviewErrorMessage(error, "Unable to update helpful vote."));
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["reviews", movieId] }),
   });
 
   const reportMutation = useMutation({

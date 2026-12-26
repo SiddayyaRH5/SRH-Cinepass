@@ -1530,6 +1530,7 @@ export default function MovieDetails() {
                           src={photo}
                           alt={member.name}
                           loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                           onError={(event) => {
                             event.currentTarget.style.display = "none";

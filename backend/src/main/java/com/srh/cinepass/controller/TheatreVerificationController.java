@@ -7,6 +7,7 @@ import com.srh.cinepass.entity.User;
 import com.srh.cinepass.exception.TicketAccessDeniedException;
 import com.srh.cinepass.service.TheatreVerificationService;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -72,6 +73,7 @@ public class TheatreVerificationController {
     }
 
     @PutMapping("/{id}/approve")
+    @CacheEvict(value = {"theatres", "showtimes"}, allEntries = true)
     public ResponseEntity<?> approve(
             @PathVariable Long id,
             Authentication authentication) {
@@ -98,11 +100,12 @@ public class TheatreVerificationController {
         requireAdmin(authentication);
 
         try {
+            String reason = body == null ? null : body.get("reason");
             return ResponseEntity.ok(
                     TheatreVerificationResponse.from(
                             verificationService.reject(
                                     id,
-                                    body.get("reason"))));
+                                    reason)));
 
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
@@ -139,6 +142,18 @@ public class TheatreVerificationController {
             return "The request could not be completed";
         }
 
-        return exception.getMessage();
+        String message = exception.getMessage();
+        String lower = message.toLowerCase();
+        if (lower.contains("sql")
+                || lower.contains("jdbc")
+                || lower.contains("hibernate")
+                || lower.contains("constraint")
+                || lower.contains("table ")
+                || lower.contains("could not execute")
+                || lower.contains("nullpointer")) {
+            return "The request could not be completed";
+        }
+
+        return message;
     }
 }

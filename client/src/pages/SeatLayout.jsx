@@ -582,9 +582,10 @@ export default function SeatLayout() {
         ])
       );
 
-      const seatsTaken = selected.filter(
-        (seat) => latestById.get(seat.id)?.booked
-      );
+      const seatsTaken = selected.filter((seat) => {
+        const latestSeat = latestById.get(seat.id);
+        return !latestSeat || seatPresentation(latestSeat).unavailable;
+      });
 
       if (seatsTaken.length > 0) {
         toast.error(

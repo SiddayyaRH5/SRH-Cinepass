@@ -398,18 +398,20 @@ public class CancellationService {
     private void releaseSeats(List<BookingCancellationUnit> units, Booking booking) {
         if (booking == null || booking.getShow() == null) return;
 
-        List<Long> seatIds = new ArrayList<>();
+        List<String> seatNumbers = new ArrayList<>();
         for (BookingCancellationUnit unit : units) {
-            if (unit.getSeatNumber() == null) continue;
-            seatRepository.findByShowIdAndSeatNumber(
-                            booking.getShow().getId(), unit.getSeatNumber())
-                    .ifPresent(seat -> seatIds.add(seat.getId()));
+            if (unit.getSeatNumber() != null && !unit.getSeatNumber().isBlank()) {
+                seatNumbers.add(unit.getSeatNumber());
+            }
         }
-        seatIds.sort(Comparator.naturalOrder());
+        if (seatNumbers.isEmpty()) return;
 
-        for (Long seatId : seatIds) {
-            Seat seat = seatRepository.findByIdForUpdate(seatId).orElse(null);
-            if (seat == null) continue;
+        List<Long> seatIds = seatRepository.findSeatIdsByShowIdAndSeatNumbersOrderByIdAsc(
+                booking.getShow().getId(), seatNumbers);
+        if (seatIds.isEmpty()) return;
+
+        List<Seat> lockedSeats = seatRepository.findAllByIdInOrderByIdAscForUpdate(seatIds);
+        for (Seat seat : lockedSeats) {
             // Never steal or release a seat currently reserved by another booking.
             if (seat.getReservedByBookingId() != null
                     && !booking.getId().equals(seat.getReservedByBookingId())) {

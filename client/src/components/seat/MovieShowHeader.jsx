@@ -74,6 +74,7 @@ export default function MovieShowHeader({ show }) {
             src={posterUrl}
             alt=""
             loading="lazy"
+            decoding="async"
             onError={() => setPosterFailed(true)}
           />
         ) : (

@@ -5,11 +5,12 @@ import com.srh.cinepass.entity.Seat;
 
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,9 +24,64 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     // Get seats in a consistent order for the seat layout.
     List<Seat> findByShowIdOrderByIdAsc(Long showId);
 
-    // Lock a seat row while a booking transaction is in progress.
+    // Scalar ID lookup so unlocked Seat entities do not pollute Hibernate's L1 cache before locking.
+    @Query("""
+            SELECT s.id FROM Seat s
+            WHERE s.show.id = :showId
+              AND s.seatNumber IN :seatNumbers
+            ORDER BY s.id ASC
+            """)
+    List<Long> findSeatIdsByShowIdAndSeatNumbersOrderByIdAsc(
+            @Param("showId") Long showId,
+            @Param("seatNumbers") Collection<String> seatNumbers);
+
+    // Lock a single seat row while a booking/cancellation transaction is in progress.
     @Query(value = "SELECT * FROM seats WHERE id = :seatId FOR UPDATE", nativeQuery = true)
     Optional<Seat> findByIdForUpdate(@Param("seatId") Long seatId);
+
+    // Lock all target seat rows atomically in strict ascending ID order (TiDB/MySQL/H2 compatible).
+    @Query(
+            value = "SELECT * FROM seats WHERE id IN (:seatIds) ORDER BY id ASC FOR UPDATE",
+            nativeQuery = true)
+    List<Seat> findAllByIdInOrderByIdAscForUpdate(@Param("seatIds") Collection<Long> seatIds);
+
+    // Atomic conditional reservation guard; returns count of seats actually reserved.
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = """
+                    UPDATE seats
+                    SET reserved_by_booking_id = :bookingId,
+                        reserved_until = :reservedUntil
+                    WHERE id IN (:seatIds)
+                      AND booked = false
+                      AND (reserved_until IS NULL OR reserved_until <= :now)
+                    """,
+            nativeQuery = true)
+    int reserveSeatsAtomically(
+            @Param("seatIds") Collection<Long> seatIds,
+            @Param("bookingId") Long bookingId,
+            @Param("reservedUntil") LocalDateTime reservedUntil,
+            @Param("now") LocalDateTime now);
+
+    // Atomic conditional confirmation guard; never overwrites a booked seat or another active hold.
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = """
+                    UPDATE seats
+                    SET booked = true,
+                        reserved_by_booking_id = NULL,
+                        reserved_until = NULL
+                    WHERE id IN (:seatIds)
+                      AND booked = false
+                      AND (reserved_by_booking_id = :bookingId
+                           OR reserved_until IS NULL
+                           OR reserved_until <= :now)
+                    """,
+            nativeQuery = true)
+    int confirmSeatsAtomically(
+            @Param("seatIds") Collection<Long> seatIds,
+            @Param("bookingId") Long bookingId,
+            @Param("now") LocalDateTime now);
 
     // Get already-booked seats for a show.
     List<Seat> findByShowIdAndBookedTrue(Long showId);

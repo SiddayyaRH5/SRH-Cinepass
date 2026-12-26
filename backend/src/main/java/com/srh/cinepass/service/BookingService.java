@@ -11,6 +11,7 @@ import com.srh.cinepass.repository.ShowRepository;
 
 import com.srh.cinepass.service.RewardService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,9 @@ public class BookingService {
         public static final String RECOVERY_MANUAL_REVIEW = "MANUAL_REVIEW";
         public static final String RECOVERY_RECOVERED = "RECOVERED";
 
+        private static final String LOCK_CONFLICT_MESSAGE =
+                        "One or more selected seats are already booked or reserved. Please try again.";
+
         private final BookingRepository bookingRepository;
         private final ShowRepository showRepository;
         private final SeatRepository seatRepository;
@@ -49,6 +53,7 @@ public class BookingService {
         private final Clock clock;
         private final RewardService rewardService;
         private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+        private DistributedSeatLockService distributedSeatLockService;
 
         public BookingService(
                         BookingRepository bookingRepository,
@@ -68,6 +73,12 @@ public class BookingService {
                 this.clock = clock;
                 this.rewardService = rewardService;
                 this.eventPublisher = eventPublisher;
+        }
+
+        @Autowired(required = false)
+        public void setDistributedSeatLockService(
+                        DistributedSeatLockService distributedSeatLockService) {
+                this.distributedSeatLockService = distributedSeatLockService;
         }
 
         // Create a pending booking and temporarily reserve its seats.
@@ -108,6 +119,12 @@ public class BookingService {
                                         "This movie is no longer available for booking");
                 }
 
+                for (Long seatId : request.getSeatIds()) {
+                        if (seatId == null) {
+                                throw new IllegalArgumentException("Invalid seat ID");
+                        }
+                }
+
                 Set<Long> uniqueSeatIds = new HashSet<>(request.getSeatIds());
 
                 if (uniqueSeatIds.size() != request.getSeatIds().size()) {
@@ -116,9 +133,6 @@ public class BookingService {
 
                 List<Long> sortedSeatIds = new ArrayList<>(uniqueSeatIds);
                 Collections.sort(sortedSeatIds);
-
-                List<Seat> selectedSeats = new ArrayList<>();
-                List<String> seatNumbers = new ArrayList<>();
 
                 LocalDateTime now = LocalDateTime.now(clock);
 
@@ -133,15 +147,37 @@ public class BookingService {
                                         "This show is no longer available for booking");
                 }
 
-                // Lock seats in a consistent order to avoid concurrent booking conflicts.
-                for (Long seatId : sortedSeatIds) {
-
-                        if (seatId == null) {
-                                throw new IllegalArgumentException("Invalid seat ID");
+                // Layer 1: Cross-instance atomic Redis seat lock (fast-fail when contended).
+                // Automatically degrades to DB-only when Redis is disabled or unreachable.
+                if (distributedSeatLockService != null) {
+                        DistributedSeatLockService.SeatLockHandle lockHandle =
+                                        distributedSeatLockService.tryAcquire(show.getId(), sortedSeatIds);
+                        if (!lockHandle.isAcquired()) {
+                                throw new IllegalArgumentException(LOCK_CONFLICT_MESSAGE);
                         }
+                        distributedSeatLockService.releaseAfterTransaction(lockHandle);
+                }
 
-                        Seat seat = seatRepository.findByIdForUpdate(seatId)
-                                        .orElseThrow(() -> new IllegalArgumentException("Seat not found: " + seatId));
+                // Layer 2: Single atomic sorted batch FOR UPDATE row lock (prevents deadlocks
+                // and shrinks lock hold time to one round-trip on MySQL/TiDB).
+                List<Seat> lockedSeats = seatRepository.findAllByIdInOrderByIdAscForUpdate(sortedSeatIds);
+
+                if (lockedSeats.size() != sortedSeatIds.size()) {
+                        Set<Long> foundIds = new HashSet<>();
+                        for (Seat seat : lockedSeats) {
+                                foundIds.add(seat.getId());
+                        }
+                        for (Long seatId : sortedSeatIds) {
+                                if (!foundIds.contains(seatId)) {
+                                        throw new IllegalArgumentException("Seat not found: " + seatId);
+                                }
+                        }
+                }
+
+                List<Seat> selectedSeats = new ArrayList<>(lockedSeats.size());
+                List<String> seatNumbers = new ArrayList<>(lockedSeats.size());
+
+                for (Seat seat : lockedSeats) {
 
                         if (seat.getShow() == null ||
                                         !seat.getShow().getId().equals(show.getId())) {
@@ -154,10 +190,6 @@ public class BookingService {
                                                 "Seat " + seat.getSeatNumber() + " is already booked or reserved");
                         }
 
-                        // Clear expired reservation metadata before assigning a new reservation.
-                        seat.setReservedByBookingId(null);
-                        seat.setReservedUntil(null);
-
                         selectedSeats.add(seat);
                         seatNumbers.add(seat.getSeatNumber());
                 }
@@ -169,9 +201,11 @@ public class BookingService {
                 try { userIdLong = Long.parseLong(request.getUserId()); } catch (Exception ignored) { }
 
                 // Apply coupon discount (if any).
-                String couponCode = request.getCouponCode();
+                String couponCode = (request.getCouponCode() == null || request.getCouponCode().isBlank())
+                        ? null
+                        : request.getCouponCode().trim().toUpperCase();
                 double couponDiscount = 0.0;
-                if (couponCode != null && !couponCode.isBlank() && userIdLong != null) {
+                if (couponCode != null && userIdLong != null) {
                     couponDiscount = rewardService.reserveCoupon(userIdLong, couponCode, baseAmount);
                     totalAmount = Math.max(0.0, totalAmount - couponDiscount);
                 }
@@ -179,7 +213,10 @@ public class BookingService {
                 // Reserve points for a points-based discount (if requested).
                 // The reservation is created once the booking row exists so the
                 // idempotency key can be scoped to this specific booking.
-                Integer pointsToUse = request.getRewardPointsToUse();
+                Integer rawPointsToUse = request.getRewardPointsToUse();
+                Integer pointsToUse = (rawPointsToUse != null && rawPointsToUse > 0 && userIdLong != null)
+                        ? rawPointsToUse
+                        : null;
                 com.srh.cinepass.entity.RewardRedemption redemption = null;
 
                 Booking booking = new Booking();
@@ -189,10 +226,10 @@ public class BookingService {
                 booking.setSeatNumbers(seatNumbers);
                 booking.setNumberOfSeats(selectedSeats.size());
                 booking.setTotalAmount(totalAmount);
-                booking.setRewardPointsUsed(pointsToUse == null ? null : pointsToUse);
-                booking.setRewardDiscountAmount((couponDiscount > 0 || redemption != null) ? (baseAmount - totalAmount) : null);
-                booking.setRewardRedemptionId(redemption == null ? null : redemption.getId());
-                booking.setRewardCouponCode(couponCode);
+                booking.setRewardPointsUsed(pointsToUse);
+                booking.setRewardDiscountAmount(couponDiscount > 0 ? (baseAmount - totalAmount) : null);
+                booking.setRewardRedemptionId(null);
+                booking.setRewardCouponCode(userIdLong != null ? couponCode : null);
                 booking.setStatus(STATUS_PENDING);
                 booking.setPaymentStatus(PAYMENT_PENDING);
                 booking.setBookingDate(now);
@@ -204,7 +241,7 @@ public class BookingService {
                 // Reserve points for a points-based discount (if requested).
                 // The idempotency key is scoped to this booking so a retry of the
                 // checkout flow can never reuse another booking's reservation.
-                if (pointsToUse != null && pointsToUse > 0 && userIdLong != null) {
+                if (pointsToUse != null) {
                     redemption = rewardService.applyPointsToBooking(
                             userIdLong, pointsToUse, booking.getId(),
                             "BOOKING-RESERVE:" + booking.getId());
@@ -215,18 +252,24 @@ public class BookingService {
 
                 // Persist the reward-adjusted amounts onto the saved booking.
                 booking.setTotalAmount(totalAmount);
-                booking.setRewardPointsUsed(pointsToUse == null ? null : pointsToUse);
+                booking.setRewardPointsUsed(pointsToUse);
                 booking.setRewardDiscountAmount((couponDiscount > 0 || redemption != null) ? (baseAmount - totalAmount) : null);
                 booking.setRewardRedemptionId(redemption == null ? null : redemption.getId());
-                booking.setRewardCouponCode(couponCode);
+                booking.setRewardCouponCode(userIdLong != null ? couponCode : null);
                 booking = bookingRepository.saveAndFlush(booking);
 
-                for (Seat seat : selectedSeats) {
-                        seat.setReservedByBookingId(booking.getId());
-                        seat.setReservedUntil(booking.getReservationExpiresAt());
-                }
+                // Layer 3: Atomic conditional UPDATE safety net. If any seat changed state
+                // concurrently (e.g. expired Redis lease during a GC pause), roll back the
+                // entire transaction including the booking, coupon, and reward reservation.
+                int reservedCount = seatRepository.reserveSeatsAtomically(
+                                sortedSeatIds,
+                                booking.getId(),
+                                booking.getReservationExpiresAt(),
+                                now);
 
-                seatRepository.saveAllAndFlush(selectedSeats);
+                if (reservedCount != sortedSeatIds.size()) {
+                        throw new IllegalArgumentException(LOCK_CONFLICT_MESSAGE);
+                }
 
                 return booking;
         }
@@ -412,13 +455,26 @@ public class BookingService {
                                         now);
                 }
 
+                List<Long> lockedSeatIds = new ArrayList<>(seats.size());
                 for (Seat seat : seats) {
-                        seat.setBooked(true);
-                        seat.setReservedByBookingId(null);
-                        seat.setReservedUntil(null);
+                        lockedSeatIds.add(seat.getId());
                 }
 
-                seatRepository.saveAllAndFlush(seats);
+                // Atomic conditional confirmation guard prevents double-booking even if
+                // external code mutated a seat outside the Redis coordinator.
+                int confirmedCount = seatRepository.confirmSeatsAtomically(
+                                lockedSeatIds,
+                                booking.getId(),
+                                now);
+
+                if (confirmedCount != lockedSeatIds.size()) {
+                        releaseOwnReservations(seats, booking);
+                        return markPaymentForManualReview(
+                                        booking,
+                                        paymentId,
+                                        "One or more seats are no longer available; manual refund or reassignment required",
+                                        now);
+                }
 
                 booking.setRazorpayPaymentId(paymentId);
                 booking.setPaymentStatus(PAYMENT_PAID);
@@ -432,13 +488,13 @@ public class BookingService {
                         booking.setPaymentRecoveryAt(now);
                 }
 
-                Booking saved = bookingRepository.saveAndFlush(booking);
-
-                long capturedPaise = BigDecimal.valueOf(saved.getTotalAmount())
+                long capturedPaise = BigDecimal.valueOf(booking.getTotalAmount())
                         .multiply(BigDecimal.valueOf(100))
                         .setScale(0, RoundingMode.HALF_UP)
                         .longValueExact();
-                saved.setCapturedAmountPaise(capturedPaise);
+                booking.setCapturedAmountPaise(capturedPaise);
+
+                Booking saved = bookingRepository.saveAndFlush(booking);
 
                 // Consume any reserved reward points and credit earned points.
                 if (saved.getRewardRedemptionId() != null) {
@@ -542,29 +598,35 @@ public class BookingService {
                         throw new IllegalStateException("Show is no longer available for this booking");
                 }
 
-                List<Seat> allSeats = seatRepository.findByShowIdOrderByIdAsc(
-                                booking.getShow().getId());
-
-                List<Long> seatIds = new ArrayList<>();
-
-                for (Seat seat : allSeats) {
-                        if (booking.getSeatNumbers().contains(seat.getSeatNumber())) {
-                                seatIds.add(seat.getId());
-                        }
-                }
-
-                Collections.sort(seatIds);
-
-                if (seatIds.size() != booking.getSeatNumbers().size()) {
+                List<String> requestedSeatNumbers = booking.getSeatNumbers();
+                if (requestedSeatNumbers == null || requestedSeatNumbers.isEmpty()) {
                         throw new IllegalStateException("Could not find all reserved seats");
                 }
 
-                List<Seat> lockedSeats = new ArrayList<>();
+                // Scalar ID lookup avoids caching unlocked Seat entities in Hibernate L1
+                // before acquiring the authoritative pessimistic row lock.
+                List<Long> seatIds = seatRepository.findSeatIdsByShowIdAndSeatNumbersOrderByIdAsc(
+                                booking.getShow().getId(),
+                                requestedSeatNumbers);
 
-                for (Long seatId : seatIds) {
-                        Seat seat = seatRepository.findByIdForUpdate(seatId)
-                                        .orElseThrow(() -> new IllegalStateException("Reserved seat no longer exists"));
-                        lockedSeats.add(seat);
+                if (seatIds.size() != requestedSeatNumbers.size()) {
+                        throw new IllegalStateException("Could not find all reserved seats");
+                }
+
+                // Best-effort non-blocking Redis lock so concurrent createPendingBooking calls
+                // fast-fail during confirmation. Never blocks or fails a captured payment.
+                if (distributedSeatLockService != null) {
+                        DistributedSeatLockService.SeatLockHandle lockHandle =
+                                        distributedSeatLockService.tryAcquireOnce(
+                                                        booking.getShow().getId(), seatIds);
+                        if (lockHandle.isAcquired()) {
+                                distributedSeatLockService.releaseAfterTransaction(lockHandle);
+                        }
+                }
+
+                List<Seat> lockedSeats = seatRepository.findAllByIdInOrderByIdAscForUpdate(seatIds);
+                if (lockedSeats.size() != seatIds.size()) {
+                        throw new IllegalStateException("Reserved seat no longer exists");
                 }
 
                 return lockedSeats;
@@ -577,35 +639,35 @@ public class BookingService {
                         return;
                 }
 
-                List<Seat> allSeats = seatRepository.findByShowIdOrderByIdAsc(
-                                booking.getShow().getId());
-
-                List<Long> seatIds = new ArrayList<>();
-
-                for (Seat seat : allSeats) {
-                        if (booking.getSeatNumbers().contains(seat.getSeatNumber())) {
-                                seatIds.add(seat.getId());
-                        }
+                List<String> requestedSeatNumbers = booking.getSeatNumbers();
+                if (requestedSeatNumbers == null || requestedSeatNumbers.isEmpty()) {
+                        return;
                 }
 
-                Collections.sort(seatIds);
+                List<Long> seatIds = seatRepository.findSeatIdsByShowIdAndSeatNumbersOrderByIdAsc(
+                                booking.getShow().getId(),
+                                requestedSeatNumbers);
 
-                List<Seat> lockedSeats = new ArrayList<>();
+                if (seatIds.isEmpty()) {
+                        return;
+                }
 
-                for (Long seatId : seatIds) {
-                        Seat seat = seatRepository.findByIdForUpdate(seatId)
-                                        .orElseThrow(() -> new IllegalStateException("Reserved seat no longer exists"));
+                List<Seat> lockedSeats = seatRepository.findAllByIdInOrderByIdAscForUpdate(seatIds);
+                List<Seat> releasedSeats = new ArrayList<>();
 
+                for (Seat seat : lockedSeats) {
                         if (seat.getReservedByBookingId() != null &&
                                         seat.getReservedByBookingId().equals(booking.getId())) {
 
                                 seat.setReservedByBookingId(null);
                                 seat.setReservedUntil(null);
-                                lockedSeats.add(seat);
+                                releasedSeats.add(seat);
                         }
                 }
 
-                seatRepository.saveAllAndFlush(lockedSeats);
+                if (!releasedSeats.isEmpty()) {
+                        seatRepository.saveAllAndFlush(releasedSeats);
+                }
         }
 
         // Disable the old direct-confirmation booking method.

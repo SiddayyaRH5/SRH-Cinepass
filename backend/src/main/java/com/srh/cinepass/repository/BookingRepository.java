@@ -28,7 +28,7 @@ public interface BookingRepository
         LEFT JOIN FETCH s.theatre t
         WHERE t.owner.id = :userId
         """)
-    List<Booking> findByTheatreOwner(String userId);
+    List<Booking> findByTheatreOwner(@Param("userId") Long userId);
 
     /** Confirmed bookings whose show starts inside a reminder window. */
     @Query("""

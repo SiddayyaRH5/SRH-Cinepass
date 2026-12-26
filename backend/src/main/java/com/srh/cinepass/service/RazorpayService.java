@@ -56,9 +56,9 @@ public class RazorpayService {
             int amountInPaise,
             String receipt) throws RazorpayException {
 
-        if (amountInPaise <= 0) {
+        if (amountInPaise < 100) {
             throw new IllegalArgumentException(
-                    "Payment amount must be greater than zero");
+                    "Payment amount must be at least ₹1.00 (100 paise)");
         }
 
         JSONObject orderRequest = new JSONObject();
@@ -109,6 +109,11 @@ public class RazorpayService {
                     "Payment verification details are incomplete");
         }
 
+        if (keySecret == null || keySecret.isBlank()) {
+            throw new IllegalStateException(
+                    "Razorpay credentials are not configured");
+        }
+
         JSONObject verificationData = new JSONObject();
 
         verificationData.put("razorpay_order_id", orderId);
@@ -121,6 +126,14 @@ public class RazorpayService {
     }
 
     public void verifyPaymentCaptured(String paymentId)
+            throws RazorpayException {
+        verifyPaymentCaptured(paymentId, null, -1L);
+    }
+
+    public void verifyPaymentCaptured(
+            String paymentId,
+            String expectedOrderId,
+            long expectedAmountPaise)
             throws RazorpayException {
 
         if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
@@ -147,11 +160,39 @@ public class RazorpayService {
             throw ex;
         }
 
-        String status = payment.get("status");
+        Object rawStatus = payment.get("status");
+        String status = rawStatus instanceof String s ? s : null;
 
         if (!"captured".equalsIgnoreCase(status)) {
             throw new IllegalStateException(
                     "Payment has not been captured. Current status: " + status);
+        }
+
+        if (expectedOrderId != null && !expectedOrderId.isBlank()) {
+            Object rawOrderId = payment.get("order_id");
+            String orderId = rawOrderId instanceof String s ? s : null;
+            if (!expectedOrderId.equals(orderId)) {
+                throw new IllegalStateException(
+                        "Payment does not belong to the expected order");
+            }
+        }
+
+        Object rawCurrency = payment.get("currency");
+        String currency = rawCurrency instanceof String s ? s : null;
+        if (currency != null && !"INR".equalsIgnoreCase(currency)) {
+            throw new IllegalStateException(
+                    "Unexpected payment currency: " + currency);
+        }
+
+        if (expectedAmountPaise > 0) {
+            Object rawAmount = payment.get("amount");
+            long paidAmountPaise = rawAmount instanceof Number number
+                    ? number.longValue()
+                    : -1L;
+            if (paidAmountPaise != expectedAmountPaise) {
+                throw new IllegalStateException(
+                        "Captured payment amount does not match booking total");
+            }
         }
     }
 
