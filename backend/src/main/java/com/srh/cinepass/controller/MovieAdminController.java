@@ -243,7 +243,7 @@ public class MovieAdminController {
 
     /** Triggers the daily automation immediately. */
     @PostMapping("/automation/run")
-    @CacheEvict(value = {"movies", "movie-details", "theatres"}, allEntries = true)
+    @CacheEvict(value = {"movies", "movie-details", "theatres", "showtimes"}, allEntries = true)
     public AutomationRunView runAutomation() {
         AutomationRun run = dailyAutomationService.runDailyAutomation(
                 AutomationRun.TRIGGER_MANUAL);
