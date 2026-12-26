@@ -57,6 +57,7 @@ public class ShowScheduler {
      * The daily automation. It runs every calendar day at 2:00 AM IST and
      * processes the rolling show window (today plus the next six dates).
      */
+    @CacheEvict(value = "showtimes", allEntries = true)
     @Scheduled(
             cron = "${app.shows.scheduler.cron:0 0 2 * * *}",
             zone = "Asia/Kolkata")
