@@ -46,7 +46,7 @@ public class ShowScheduler {
             ShowCleanupService cleanupService,
             ExpiredShowCleanupService retentionCleanupService,
             @Value("${app.shows.scheduler.enabled:true}") boolean generationEnabled,
-            @Value("${app.shows.scheduler.run-on-startup:true}") boolean startupGenerationEnabled,
+            @Value("${app.shows.scheduler.run-on-startup:false}") boolean startupGenerationEnabled,
             @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled,
             @Value("${app.shows.retention.enabled:false}") boolean retentionEnabled) {
 
@@ -66,6 +66,7 @@ public class ShowScheduler {
      * the catalogue from remaining without upcoming shows until the next day.
      * The shared database lease prevents two instances from generating twice.
      */
+    @CacheEvict(value = "showtimes", allEntries = true)
     @EventListener(ApplicationReadyEvent.class)
     public void generateShowsAfterStartup() {
         if (!generationEnabled || !startupGenerationEnabled) {
