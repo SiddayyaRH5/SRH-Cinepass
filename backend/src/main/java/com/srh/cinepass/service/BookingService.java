@@ -13,7 +13,12 @@ import com.srh.cinepass.service.RewardService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -42,6 +47,11 @@ public class BookingService {
         public static final String RECOVERY_MANUAL_REVIEW = "MANUAL_REVIEW";
         public static final String RECOVERY_RECOVERED = "RECOVERED";
 
+        private static final int SEAT_SELECTION_TIMEOUT_SECONDS = 10;
+        private static final int ORDER_ATTACHMENT_TIMEOUT_SECONDS = 10;
+        private static final int PAYMENT_VERIFICATION_TIMEOUT_SECONDS = 15;
+        private static final int CANCELLATION_TIMEOUT_SECONDS = 15;
+
         private static final String LOCK_CONFLICT_MESSAGE =
                         "One or more selected seats are already booked or reserved. Please try again.";
 
@@ -54,6 +64,7 @@ public class BookingService {
         private final RewardService rewardService;
         private final org.springframework.context.ApplicationEventPublisher eventPublisher;
         private DistributedSeatLockService distributedSeatLockService;
+        private TransactionTemplate paymentTxTemplate;
 
         public BookingService(
                         BookingRepository bookingRepository,
@@ -81,8 +92,28 @@ public class BookingService {
                 this.distributedSeatLockService = distributedSeatLockService;
         }
 
+        @Autowired(required = false)
+        public void setTransactionManager(PlatformTransactionManager transactionManager) {
+                if (transactionManager == null) {
+                        this.paymentTxTemplate = null;
+                        return;
+                }
+                TransactionTemplate template = new TransactionTemplate(transactionManager);
+                template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+                template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+                template.setTimeout(PAYMENT_VERIFICATION_TIMEOUT_SECONDS);
+                this.paymentTxTemplate = template;
+        }
+
         // Create a pending booking and temporarily reserve its seats.
-        @Transactional
+        // REPEATABLE_READ enforces strict repeatable snapshot reads on MySQL/TiDB
+        // while avoiding SERIALIZABLE's unsupported TiDB error (8048) and FOR SHARE
+        // lock escalation on plain lookups. Sorted-ID FOR UPDATE row locks and atomic
+        // conditional UPDATE guards serialize concurrent seat mutations.
+        @Transactional(
+                        isolation = Isolation.REPEATABLE_READ,
+                        timeout = SEAT_SELECTION_TIMEOUT_SECONDS,
+                        rollbackFor = Exception.class)
         public Booking createPendingBooking(BookingRequest request) {
 
                 if (request == null) {
@@ -105,20 +136,6 @@ public class BookingService {
                         throw new IllegalArgumentException("User ID is required");
                 }
 
-                Show show = showRepository.findById(request.getShowId())
-                                .orElseThrow(() -> new IllegalArgumentException("Show not found"));
-
-                /*
-                 * A retired movie never accepts a new booking. The movie row,
-                 * its shows and its history are preserved; only new orders
-                 * are refused.
-                 */
-                if (show.getMovie() != null
-                                && show.getMovie().getStatus() == MovieStatus.ARCHIVED) {
-                        throw new IllegalArgumentException(
-                                        "This movie is no longer available for booking");
-                }
-
                 for (Long seatId : request.getSeatIds()) {
                         if (seatId == null) {
                                 throw new IllegalArgumentException("Invalid seat ID");
@@ -133,6 +150,21 @@ public class BookingService {
 
                 List<Long> sortedSeatIds = new ArrayList<>(uniqueSeatIds);
                 Collections.sort(sortedSeatIds);
+
+                // Fetch show only after request and seat-list validation pass.
+                Show show = showRepository.findById(request.getShowId())
+                                .orElseThrow(() -> new IllegalArgumentException("Show not found"));
+
+                /*
+                 * A retired movie never accepts a new booking. The movie row,
+                 * its shows and its history are preserved; only new orders
+                 * are refused.
+                 */
+                if (show.getMovie() != null
+                                && show.getMovie().getStatus() == MovieStatus.ARCHIVED) {
+                        throw new IllegalArgumentException(
+                                        "This movie is no longer available for booking");
+                }
 
                 LocalDateTime now = LocalDateTime.now(clock);
 
@@ -275,12 +307,31 @@ public class BookingService {
         }
 
         // Save the Razorpay order ID after the external order request succeeds.
-        @Transactional
+        @Transactional(
+                        isolation = Isolation.REPEATABLE_READ,
+                        timeout = ORDER_ATTACHMENT_TIMEOUT_SECONDS,
+                        rollbackFor = Exception.class)
         public Booking attachRazorpayOrder(Long bookingId, String orderId) {
+
+                if (bookingId == null) {
+                        throw new IllegalArgumentException("Booking ID is required");
+                }
+                if (orderId == null || orderId.isBlank()) {
+                        throw new IllegalArgumentException("Order ID is required");
+                }
 
                 Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Booking not found with ID: " + bookingId));
+
+                if (orderId.equals(booking.getRazorpayOrderId())) {
+                        return booking;
+                }
+
+                if (booking.getRazorpayOrderId() != null && !booking.getRazorpayOrderId().isBlank()) {
+                        throw new IllegalStateException(
+                                        "A different payment order is already attached to this booking");
+                }
 
                 if (!STATUS_PENDING.equals(booking.getStatus())) {
                         throw new IllegalStateException("Booking is no longer pending");
@@ -296,7 +347,7 @@ public class BookingService {
                 return bookingRepository.save(booking);
         }
 
-        @Transactional(readOnly = true)
+        @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
         public Booking getBookingByOrderId(String orderId) {
                 return bookingRepository.findByRazorpayOrderId(orderId)
                                 .orElseThrow(() -> new IllegalArgumentException("Booking not found for this order"));
@@ -307,7 +358,10 @@ public class BookingService {
          * A booking that already has a captured payment is never marked FAILED:
          * it is parked for manual review so the captured money is preserved.
          */
-        @Transactional
+        @Transactional(
+                        isolation = Isolation.REPEATABLE_READ,
+                        timeout = CANCELLATION_TIMEOUT_SECONDS,
+                        rollbackFor = Exception.class)
         public Booking cancelPendingBooking(Long bookingId) {
 
                 Booking booking = bookingRepository.findByIdForUpdate(bookingId)
@@ -363,6 +417,13 @@ public class BookingService {
         /**
          * Confirm a booking only after successful server-side payment verification.
          *
+         * <p>Runs inside an explicit {@code REPEATABLE_READ} transaction with a
+         * bounded timeout (strict repeatable snapshot reads compatible with both
+         * MySQL InnoDB and TiDB, paired with pessimistic row locks). If an atomic
+         * conditional seat confirmation detects a partial update mismatch, TX1 is
+         * rolled back completely so no seat is left permanently booked, and TX2
+         * parks the captured payment for manual review once TX1 locks are released.</p>
+         *
          * <p>If the original ten-minute reservation has expired (or a pending
          * cancellation released it) but the captured payment is genuine, the
          * booking is recovered when the originally selected seats are still
@@ -370,14 +431,47 @@ public class BookingService {
          * never stolen; the booking is moved to an explicit manual-review state
          * and the captured payment is retained.</p>
          */
-        @Transactional
         public Booking confirmPaidBooking(String orderId, String paymentId) {
+                if (paymentTxTemplate == null) {
+                        return executeConfirmPaidBooking(orderId, paymentId);
+                }
+
+                boolean hasOuterTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+                try {
+                        return paymentTxTemplate.execute(
+                                        status -> executeConfirmPaidBooking(orderId, paymentId));
+                } catch (PartialSeatConfirmationException conflict) {
+                        if (hasOuterTransaction) {
+                                throw conflict;
+                        }
+                        // TX1 has fully rolled back and released all locks; record manual
+                        // review in a fresh transaction so the captured payment is never lost.
+                        return paymentTxTemplate.execute(
+                                        status -> recordManualReviewAfterConflict(
+                                                        orderId, paymentId, conflict.getMessage()));
+                }
+        }
+
+        private Booking executeConfirmPaidBooking(String orderId, String paymentId) {
 
                 Booking booking = bookingRepository.findByRazorpayOrderIdForUpdate(orderId)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Booking for this order was not found"));
 
                 LocalDateTime now = LocalDateTime.now(clock);
+
+                /*
+                 * Reject conflicting payment IDs for a booking that already has a
+                 * different captured payment recorded, while keeping retries with
+                 * the exact same payment ID fully idempotent.
+                 */
+                if (paymentId != null && !paymentId.isBlank()
+                                && booking.getRazorpayPaymentId() != null
+                                && !booking.getRazorpayPaymentId().isBlank()
+                                && !booking.getRazorpayPaymentId().equals(paymentId)) {
+                        throw new IllegalStateException(
+                                        "A different payment is already recorded for this booking");
+                }
 
                 /*
                  * A cancelled booking must never be resurrected by a late or
@@ -468,12 +562,10 @@ public class BookingService {
                                 now);
 
                 if (confirmedCount != lockedSeatIds.size()) {
-                        releaseOwnReservations(seats, booking);
-                        return markPaymentForManualReview(
-                                        booking,
-                                        paymentId,
-                                        "One or more seats are no longer available; manual refund or reassignment required",
-                                        now);
+                        // Throw so TX1 rolls back any partial seat updates before TX2 records
+                        // PAYMENT_REVIEW; returning normally would commit orphaned booked seats.
+                        throw new PartialSeatConfirmationException(
+                                        "One or more seats are no longer available; manual refund or reassignment required");
                 }
 
                 booking.setRazorpayPaymentId(paymentId);
@@ -518,6 +610,34 @@ public class BookingService {
                                                 saved.getId(), saved.getUserId(), paymentId));
 
                 return saved;
+        }
+
+        private Booking recordManualReviewAfterConflict(
+                        String orderId,
+                        String paymentId,
+                        String reason) {
+
+                Booking booking = bookingRepository.findByRazorpayOrderIdForUpdate(orderId)
+                                .orElseThrow(() -> new IllegalArgumentException(
+                                                "Booking for this order was not found"));
+
+                if (STATUS_CONFIRMED.equals(booking.getStatus())
+                                || STATUS_PAYMENT_REVIEW.equals(booking.getStatus())) {
+                        return booking;
+                }
+
+                releaseSeats(booking);
+                return markPaymentForManualReview(
+                                booking,
+                                paymentId,
+                                reason,
+                                LocalDateTime.now(clock));
+        }
+
+        private static final class PartialSeatConfirmationException extends RuntimeException {
+                PartialSeatConfirmationException(String message) {
+                        super(message);
+                }
         }
 
         @Transactional(readOnly = true)

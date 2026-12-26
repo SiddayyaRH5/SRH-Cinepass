@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCcw, Search } from "lucide-react";
 import toast from "react-hot-toast";
 
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { getAdminRefunds, reconcileAdminRefund } from "../../lib/supportApi";
 
 const inr = (paise) =>
@@ -15,6 +16,7 @@ export default function AdminRefunds() {
   const queryClient = useQueryClient();
   const [status, setStatus] = React.useState("");
   const [search, setSearch] = React.useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   const refundsQuery = useQuery({
     queryKey: ["admin", "refunds", status],
@@ -34,13 +36,15 @@ export default function AdminRefunds() {
     onError: (error) => toast.error(error.message || "Reconciliation failed"),
   });
 
-  const rows = (refundsQuery.data || []).filter((refund) => {
-    if (!search.trim()) return true;
-    const needle = search.trim().toLowerCase();
-    return String(refund.bookingId).includes(needle)
-      || String(refund.razorpayRefundId || "").toLowerCase().includes(needle)
-      || String(refund.id).includes(needle);
-  });
+  const rows = React.useMemo(() => {
+    const needle = debouncedSearch.trim().toLowerCase();
+    return (refundsQuery.data || []).filter((refund) => {
+      if (!needle) return true;
+      return String(refund.bookingId).includes(needle)
+        || String(refund.razorpayRefundId || "").toLowerCase().includes(needle)
+        || String(refund.id).includes(needle);
+    });
+  }, [refundsQuery.data, debouncedSearch]);
 
   return (
     <main className="min-h-screen bg-[var(--page)] px-5 pb-20 pt-6 text-[var(--text-primary)] sm:px-8">
@@ -82,9 +86,20 @@ export default function AdminRefunds() {
 
       {refundsQuery.isLoading && <p className="text-sm text-[var(--text-secondary)]">Loading refunds…</p>}
       {refundsQuery.isError && (
-        <p className="text-sm text-[var(--state-error)]">
-          {refundsQuery.error?.message || "Could not load refunds"}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+        >
+          <span>{refundsQuery.error?.message || "Could not load refunds"}</span>
+          <button
+            type="button"
+            onClick={() => refundsQuery.refetch()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/30 px-3 py-1 text-xs font-semibold transition hover:bg-rose-400/15"
+          >
+            <RefreshCcw size={13} aria-hidden="true" />
+            Retry
+          </button>
+        </div>
       )}
 
       {refundsQuery.isSuccess && rows.length === 0 && (

@@ -171,8 +171,9 @@ public class ShowGenerationService {
 
         if (movies.isEmpty() || theatres.isEmpty()) {
 
-            log.info(
-                    "Show generation: {} eligible movie(s), {} eligible theatre(s) - nothing to do",
+            log.warn(
+                    "Show generation skipped for {}: {} eligible movie(s), {} eligible theatre(s) - nothing to schedule (check TMDB sync/release dates, theatre verification APPROVED status, and totalSeats > 0)",
+                    today,
                     movies.size(),
                     theatres.size());
 
@@ -182,6 +183,7 @@ public class ShowGenerationService {
         int created = 0;
         int skipped = 0;
         int failed = 0;
+        int daysWithSchedulableMovies = 0;
 
         for (int day = 0; day < horizonDays; day++) {
 
@@ -198,6 +200,7 @@ public class ShowGenerationService {
             if (schedulable.isEmpty()) {
                 continue;
             }
+            daysWithSchedulableMovies++;
 
             for (int theatreIndex = 0; theatreIndex < theatres.size(); theatreIndex++) {
 
@@ -277,13 +280,27 @@ public class ShowGenerationService {
             }
         }
 
+        if (daysWithSchedulableMovies == 0) {
+            log.warn(
+                    "Show generation found {} eligible movie(s) on {} but 0 were schedulable across the {}-day horizon (retirementDays={}). Check release dates, admin protection, or activeUntil extensions.",
+                    movies.size(),
+                    today,
+                    horizonDays,
+                    retirementDays);
+        }
+
         log.info(
-                "Show generation finished: created={}, skipped={}, failed={}",
+                "Show generation finished: date={}, eligibleMovies={}, eligibleTheatres={}, schedulableDays={}, created={}, skipped={}, failed={}",
+                today,
+                movies.size(),
+                theatres.size(),
+                daysWithSchedulableMovies,
                 created,
                 skipped,
                 failed);
 
-        return new GenerationReport(true, created, skipped, failed, "completed");
+        return new GenerationReport(true, created, skipped, failed,
+                daysWithSchedulableMovies == 0 ? "no-schedulable-movies" : "completed");
     }
 
     /**

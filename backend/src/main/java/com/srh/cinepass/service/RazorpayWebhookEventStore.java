@@ -44,6 +44,9 @@ public class RazorpayWebhookEventStore {
         this.requiresNew = new TransactionTemplate(transactionManager);
         this.requiresNew.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNew.setIsolationLevel(
+                TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.requiresNew.setTimeout(10);
     }
 
     public Claim claim(String eventId, String eventType) {

@@ -82,7 +82,7 @@ export const deleteAiConversation = (id) =>
   apiFetch(`/api/ai/conversations/${id}`, { method: "DELETE" });
 
 // ADMIN SUPPORT
-export const getAdminSupportTickets = (params = {}) => {
+export const getAdminSupportTickets = (params = {}, options = {}) => {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "") {
@@ -90,7 +90,9 @@ export const getAdminSupportTickets = (params = {}) => {
     }
   });
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiFetch(`/api/admin/support/tickets${suffix}`);
+  return apiFetch(`/api/admin/support/tickets${suffix}`, {
+    signal: options.signal,
+  });
 };
 
 export const getAdminSupportTicket = (ticketId) =>

@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Heart, Loader2, X } from "lucide-react";
+import { AlertCircle, Heart, Loader2, RefreshCw, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 import {
@@ -11,14 +11,15 @@ import {
 import { queryKeys } from "../lib/queryKeys";
 import { useAuth } from "../context/AuthContext";
 import MovieCard from "../components/MovieCard";
-import Loading from "../components/Loading";
+import { MovieGridSkeleton } from "../components/MovieCardSkeleton";
 
 export default function Favorite() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const watchlistKey = queryKeys.recommendations.watchlist(user?.id);
 
-  const { data, isLoading } = useQuery({
-    queryKey: queryKeys.recommendations.watchlist(user?.id),
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: watchlistKey,
     queryFn: getWatchlist,
     enabled: Boolean(user?.id),
     staleTime: 1000 * 60,
@@ -28,12 +29,28 @@ export default function Favorite() {
 
   const removeFromWatchlist = useMutation({
     mutationFn: (payload) => recordMovieInteraction(payload),
+    onMutate: async (payload) => {
+      await queryClient.cancelQueries({ queryKey: watchlistKey });
+      const previous = queryClient.getQueryData(watchlistKey);
+      if (Array.isArray(previous)) {
+        queryClient.setQueryData(
+          watchlistKey,
+          previous.filter((item) => (item.id ?? item._id) !== payload.movieId)
+        );
+      }
+      return { previous };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["recommendations"] });
       toast.success("Removed from your watchlist");
     },
-    onError: (error) => {
-      toast.error(error?.message || "Unable to update your watchlist.");
+    onError: (mutationError, _payload, context) => {
+      if (context?.previous !== undefined) {
+        queryClient.setQueryData(watchlistKey, context.previous);
+      }
+      toast.error(mutationError?.message || "Unable to update your watchlist.");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["recommendations"] });
     },
   });
 
@@ -136,10 +153,31 @@ export default function Favorite() {
 
         {isLoading ? (
 
-          <div className="mt-8">
-            <Loading
-              label="Loading your watchlist..."
-            />
+          <div className="mt-8" role="status" aria-label="Loading your watchlist">
+            <MovieGridSkeleton count={6} />
+          </div>
+
+        ) : isError ? (
+
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-6 py-12 text-center sm:rounded-3xl sm:p-14"
+          >
+            <AlertCircle size={32} className="mx-auto text-rose-400" aria-hidden="true" />
+            <h2 className="mt-4 text-lg font-semibold">
+              Unable to load your watchlist
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
+              {error?.message || "Please check your connection and try again."}
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:border-cyan-300/50 hover:text-cyan-200"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              Retry
+            </button>
           </div>
 
         ) : movies.length ? (

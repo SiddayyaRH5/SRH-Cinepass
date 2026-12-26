@@ -3,7 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ChevronRight, Clock3, Film, MapPin, RefreshCw } from "lucide-react";
 import { getShowsByTheatreAndDate, getTheatre } from "../lib/api";
 import { useLocationContext } from "../lib/LocationContext";
-import { formatDate, formatTime, localDateISO, money } from "../lib/formatters";
+import { formatDate, formatTime, money } from "../lib/formatters";
+import { istToday } from "../lib/istCalendar";
 
 function ShowRowsSkeleton({ count = 4 }) {
   return (
@@ -31,7 +32,7 @@ export default function TheatreShows() {
   const { theatreId } = useParams();
   const navigate = useNavigate();
   const { selectedLocation } = useLocationContext();
-  const today = localDateISO();
+  const today = istToday();
 
   const [theatre, setTheatre] = React.useState(null);
   const [shows, setShows] = React.useState([]);

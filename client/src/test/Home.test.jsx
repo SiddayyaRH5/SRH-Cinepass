@@ -1,6 +1,6 @@
 import React from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -373,3 +373,148 @@ describe("Home recommendations", () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 });
+
+describe("Home Now Showing reliability and IST calendar handling", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    getRecommendationHome.mockResolvedValue({
+      personalized: false,
+      hasHistory: false,
+      sections: [],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows an error alert with retry instead of an empty state when getShows fails", async () => {
+    const user = userEvent.setup();
+
+    const released = {
+      id: 10,
+      title: "Released Hit",
+      posterUrl: "/released.jpg",
+      releaseDate: "2026-01-01",
+      genre: "Action",
+    };
+    const upcoming = {
+      id: 11,
+      title: "Future Release",
+      posterUrl: "/future.jpg",
+      releaseDate: "2099-05-01",
+      genre: "Drama",
+    };
+
+    getMovies.mockResolvedValue([released, upcoming]);
+    getShows
+      .mockRejectedValueOnce(new Error("Service unavailable"))
+      .mockResolvedValueOnce([
+        { movie: { id: 10 }, status: "SCHEDULED", showDate: "2099-01-01" },
+      ]);
+
+    renderHome();
+
+    expect(
+      await screen.findByText("Unable to load live showtimes right now.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No movies are available right now.")
+    ).not.toBeInTheDocument();
+    // Coming Soon still renders from the successful movies response.
+    expect(
+      screen.getByRole("heading", { name: "Coming Soon" })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(getShows).toHaveBeenCalledTimes(2);
+    });
+    const nowShowingSection = screen
+      .getByRole("heading", { name: "Now Showing" })
+      .closest("section");
+    expect(
+      await within(nowShowingSection).findByText("Released Hit")
+    ).toBeInTheDocument();
+  });
+
+  it("shows the empty state when both APIs succeed with no eligible shows", async () => {
+    getMovies.mockResolvedValue([
+      {
+        id: 20,
+        title: "Upcoming Only",
+        posterUrl: "/upcoming.jpg",
+        releaseDate: "2099-06-01",
+        genre: "Drama",
+      },
+    ]);
+    getShows.mockResolvedValue([]);
+
+    renderHome();
+
+    expect(
+      await screen.findByText("No movies are available right now.")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("classifies movies releasing today in IST (00:00–05:29 IST) as Now Showing and excludes archived/expired/cancelled entries", async () => {
+    // 2026-12-25T20:00:00Z === 2026-12-26 01:30:00 IST
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T20:00:00Z"));
+
+    getMovies.mockResolvedValue([
+      {
+        id: 30,
+        title: "IST Today Release",
+        posterUrl: "/ist.jpg",
+        releaseDate: "2026-12-26T00:00:00",
+        status: "ACTIVE",
+        genre: "Thriller",
+      },
+      {
+        id: 31,
+        title: "Archived Release",
+        posterUrl: "/archived.jpg",
+        releaseDate: "2026-12-20",
+        status: "ARCHIVED",
+        genre: "Drama",
+      },
+      {
+        id: 32,
+        title: "Cancelled Only",
+        posterUrl: "/cancelled.jpg",
+        releaseDate: "2026-12-20",
+        status: "ACTIVE",
+        genre: "Action",
+      },
+    ]);
+    getShows.mockResolvedValue([
+      { movie: { id: 30 }, status: "SCHEDULED", showDate: "2026-12-26T10:00:00" },
+      { movie: { id: 31 }, status: "SCHEDULED", showDate: "2026-12-26" },
+      { movie: { id: 32 }, status: "cancelled", showDate: "2026-12-26" },
+    ]);
+
+    renderHome();
+
+    const nowShowingHeading = await screen.findByRole("heading", {
+      name: "Now Showing",
+    });
+    const nowShowingSection = nowShowingHeading.closest("section");
+
+    expect(
+      await within(nowShowingSection).findByText("IST Today Release")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Coming Soon" })
+    ).not.toBeInTheDocument();
+    expect(
+      within(nowShowingSection).queryByText("Archived Release")
+    ).not.toBeInTheDocument();
+    expect(
+      within(nowShowingSection).queryByText("Cancelled Only")
+    ).not.toBeInTheDocument();
+  });
+});
+

@@ -136,7 +136,9 @@ public class BookingController {
             String paymentId = paymentData.get("razorpay_payment_id");
             String signature = paymentData.get("razorpay_signature");
 
-            if (orderId == null || paymentId == null || signature == null) {
+            if (orderId == null || orderId.isBlank()
+                    || paymentId == null || paymentId.isBlank()
+                    || signature == null || signature.isBlank()) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("message", "Payment details are incomplete"));
             }

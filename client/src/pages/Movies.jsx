@@ -7,7 +7,7 @@ import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "../components/MovieCard";
 import { MovieGridSkeleton } from "../components/MovieCardSkeleton";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
-import { localDateISO } from "../lib/formatters";
+import { istToday } from "../lib/istCalendar";
 
 const SORT_OPTIONS = [
   { value: "latest", label: "Latest" },
@@ -163,7 +163,7 @@ export default function Movies() {
   }, [movies]);
 
   const filtered = React.useMemo(() => {
-    const today = localDateISO();
+    const today = istToday();
     let result = movies.filter((m) => {
       const title = (m.title || "").toLowerCase().includes(debouncedQuery.toLowerCase());
       if (!title) return false;
@@ -188,14 +188,15 @@ export default function Movies() {
       if (!l) return false;
 
       const d = m.releaseDate || m.release_date;
-      const y = d ? String(d).slice(0, 4) : "";
+      const normalizedDate = d ? String(d).trim().slice(0, 10) : "";
+      const y = normalizedDate ? normalizedDate.slice(0, 4) : "";
       if (year !== "All" && y !== year) return false;
 
       const r = Number(m.rating ?? m.vote_average ?? 0);
       if (minRating > 0 && r < minRating) return false;
 
       if (availability !== "all") {
-        const released = !d || d <= today;
+        const released = !normalizedDate || normalizedDate <= today;
         if (availability === "released" && !released) return false;
         if (availability === "upcoming" && released) return false;
       }

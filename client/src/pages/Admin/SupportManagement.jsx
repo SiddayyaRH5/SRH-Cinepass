@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import {
   assignAdminTicket,
   getAdminSupportMessages,
@@ -44,9 +45,18 @@ export default function AdminSupport() {
   const [reply, setReply] = useState("");
   const [note, setNote] = useState("");
 
+  const debouncedSearch = useDebouncedValue(filters.search, 350);
+  const queryFilters = useMemo(
+    () => ({
+      ...filters,
+      search: debouncedSearch.trim(),
+    }),
+    [filters, debouncedSearch]
+  );
+
   const listQuery = useQuery({
-    queryKey: ["admin", "support", filters],
-    queryFn: () => getAdminSupportTickets(filters),
+    queryKey: ["admin", "support", queryFilters],
+    queryFn: ({ signal }) => getAdminSupportTickets(queryFilters, { signal }),
   });
 
   const ticketQuery = useQuery({
@@ -203,7 +213,19 @@ export default function AdminSupport() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(280px,380px)_1fr]">
         <div className="cine-glass max-h-[70vh] overflow-y-auto rounded-2xl">
-          {listQuery.isLoading && <p className="p-5 text-sm text-white/45">Loading tickets…</p>}
+          {listQuery.isLoading && (
+            <div role="status" aria-label="Loading tickets" className="divide-y divide-white/[.05]">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div key={idx} className="space-y-2 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="cine-skeleton h-4 w-2/3 rounded" />
+                    <div className="cine-skeleton h-4 w-16 rounded-full" />
+                  </div>
+                  <div className="cine-skeleton h-3 w-1/2 rounded" />
+                </div>
+              ))}
+            </div>
+          )}
           {listQuery.isError && (
             <div className="p-5 text-sm text-rose-200">
               Could not load tickets.{" "}

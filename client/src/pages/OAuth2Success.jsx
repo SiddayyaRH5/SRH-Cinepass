@@ -20,22 +20,17 @@ export default function OAuth2Success() {
 
     const completeGoogleLogin = async () => {
       try {
-        // ============================================================
-        // GET JWT FROM URL
-        // ============================================================
-
         const token = searchParams.get("token");
 
-        console.log(
-          "Google OAuth token received:",
-          Boolean(token)
+        // Remove the token query parameter immediately so it does not linger
+        // in browser history or the address bar while /api/auth/me runs.
+        window.history.replaceState(
+          {},
+          document.title,
+          "/oauth2/success"
         );
 
         if (!token) {
-          console.error(
-            "Google OAuth failed: token not found"
-          );
-
           localStorage.removeItem("cinepassToken");
           localStorage.removeItem("cinepassUser");
 
@@ -46,42 +41,9 @@ export default function OAuth2Success() {
           return;
         }
 
-        // ============================================================
-        // STORE JWT
-        // ============================================================
+        localStorage.setItem("cinepassToken", token);
 
-        localStorage.setItem(
-          "cinepassToken",
-          token
-        );
-
-        console.log(
-          "Google JWT stored successfully"
-        );
-
-        // ============================================================
-        // GET LOGGED-IN USER
-        // ============================================================
-        //
-        // apiFetch automatically reads cinepassToken
-        // and sends:
-        //
-        // Authorization: Bearer <JWT>
-        //
-        // ============================================================
-
-        const userResponse = await apiFetch(
-          "/api/auth/me"
-        );
-
-        console.log(
-          "Google authenticated user:",
-          userResponse
-        );
-
-        // ============================================================
-        // SAVE AUTHENTICATION USING AuthContext
-        // ============================================================
+        const userResponse = await apiFetch("/api/auth/me");
 
         login({
           token: token,
@@ -91,42 +53,13 @@ export default function OAuth2Success() {
           role: userResponse.role,
         });
 
-        console.log(
-          "Google login completed successfully"
-        );
-
-        // ============================================================
-        // REMOVE TOKEN FROM URL
-        // ============================================================
-
-        window.history.replaceState(
-          {},
-          document.title,
-          "/oauth2/success"
-        );
-
-        // ============================================================
-        // GO HOME
-        // ============================================================
-
         navigate("/", {
           replace: true,
         });
-
       } catch (error) {
-        console.error(
-          "Google OAuth completion error:",
-          error
-        );
-
-        // Clean invalid authentication
-        localStorage.removeItem(
-          "cinepassToken"
-        );
-
-        localStorage.removeItem(
-          "cinepassUser"
-        );
+        // Clean invalid authentication state on failure.
+        localStorage.removeItem("cinepassToken");
+        localStorage.removeItem("cinepassUser");
 
         navigate("/login", {
           replace: true,

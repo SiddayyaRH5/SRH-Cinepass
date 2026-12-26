@@ -28,6 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -119,7 +120,7 @@ public class RewardService {
                 .orElseGet(() -> rewardAccountInitializer.initialize(userId));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public RewardAccount getOrCreateAccountForUpdate(Long userId) {
         if (userId == null) {
             throw new IllegalArgumentException("Authentication is required");
@@ -239,7 +240,7 @@ public class RewardService {
     // Points credit / reversal
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void creditPointsForBooking(Booking booking) {
         if (booking == null || booking.getId() == null) return;
         if (!"CONFIRMED".equalsIgnoreCase(booking.getStatus())
@@ -277,7 +278,7 @@ public class RewardService {
         qualifyReferral(booking);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void reversePointsForBooking(Long bookingId) {
         if (bookingId == null) return;
         String earnKey = "EARN:BOOKING:" + bookingId;
@@ -377,7 +378,7 @@ public class RewardService {
     // Redemption (points -> booking discount)
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public RewardRedemption reservePoints(Long userId, int points, Long bookingId, String idempotencyKey) {
         if (userId == null) throw new IllegalArgumentException("Authentication is required");
         if (points < minRedemptionPoints) {
@@ -441,7 +442,7 @@ public class RewardService {
         return redemption;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void consumeReservedPoints(Long redemptionId) {
         RewardRedemption redemption = redemptionRepository.findByIdForUpdate(redemptionId).orElse(null);
         if (redemption == null || !"RESERVED".equals(redemption.getStatus())) return;
@@ -469,7 +470,7 @@ public class RewardService {
         transactionRepository.save(tx);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void releaseReservedPoints(Long redemptionId) {
         RewardRedemption redemption = redemptionRepository.findByIdForUpdate(redemptionId).orElse(null);
         if (redemption == null || !"RESERVED".equals(redemption.getStatus())) return;
@@ -501,7 +502,7 @@ public class RewardService {
     // Coupon redemption (points -> coupon)
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public RewardCouponView redeemCoupon(Long userId, String couponCode, String idempotencyKey) {
         RewardCoupon coupon = couponRepository.findByCode(couponCode)
                 .orElseThrow(() -> new IllegalArgumentException("Coupon not found"));
@@ -746,7 +747,7 @@ public class RewardService {
     // Coupon reservation (atomic usage tracking)
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public double reserveCoupon(Long userId, String couponCode, double bookingAmount) {
         if (couponCode == null || couponCode.isBlank()) return 0.0;
         RewardCoupon coupon = couponRepository.findByCodeForUpdate(couponCode.trim().toUpperCase())
@@ -781,7 +782,7 @@ public class RewardService {
         return discount;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void releaseCoupon(String code) {
         if (code == null || code.isBlank()) return;
         RewardCoupon coupon = couponRepository.findByCodeForUpdate(code.trim().toUpperCase()).orElse(null);
@@ -796,11 +797,18 @@ public class RewardService {
     // Reservation release (expired)
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void releaseExpiredBookingRewards() {
         LocalDateTime now = LocalDateTime.now(clock);
         List<Booking> expired = bookingRepository.findByStatusAndReservationExpiresAtBefore("PENDING", now);
-        for (Booking b : expired) {
+        for (Booking candidate : expired) {
+            Booking b = bookingRepository.findByIdForUpdate(candidate.getId()).orElse(null);
+            if (b == null
+                    || !"PENDING".equalsIgnoreCase(b.getStatus())
+                    || b.getReservationExpiresAt() == null
+                    || !b.getReservationExpiresAt().isBefore(now)) {
+                continue;
+            }
             if (b.getRewardRedemptionId() != null) {
                 releaseReservedPoints(b.getRewardRedemptionId());
             }
@@ -813,7 +821,7 @@ public class RewardService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void releaseExpiredReservations() {
         LocalDateTime now = LocalDateTime.now(clock);
         List<RewardRedemption> expired = redemptionRepository.findByStatusAndExpiresAtBefore("RESERVED", now);
@@ -822,10 +830,10 @@ public class RewardService {
         int limit = 100;
         for (RewardRedemption r : expired) {
             if (released + failed >= limit) break;
-            // Do not release redemptions belonging to bookings under manual
-            // review or confirmed (payment may have been captured).
+            // Lock the booking row before checking status so cleanup cannot
+            // race with a concurrent confirmPaidBooking transaction.
             if (r.getBookingId() != null) {
-                Booking b = bookingRepository.findById(r.getBookingId()).orElse(null);
+                Booking b = bookingRepository.findByIdForUpdate(r.getBookingId()).orElse(null);
                 if (b != null && ("PAYMENT_REVIEW".equalsIgnoreCase(b.getStatus())
                         || "CONFIRMED".equalsIgnoreCase(b.getStatus()))) {
                     continue;
@@ -847,7 +855,7 @@ public class RewardService {
     // Booking integration helpers
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public RewardRedemption applyPointsToBooking(Long userId, int points, Long bookingId, String idempotencyKey) {
         return reservePoints(userId, points, bookingId, idempotencyKey);
     }
@@ -856,7 +864,7 @@ public class RewardService {
     // Cancellation reversals
     // ============================================================
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void reverseEarnedPointsForTickets(
             Long bookingId, int cancelledTickets, int totalTickets, String suffix) {
 
@@ -904,7 +912,7 @@ public class RewardService {
         transactionRepository.save(tx);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void restoreRedeemedPointsForTickets(
             Long bookingId, int cancelledTickets, int totalTickets, String suffix) {
 
@@ -945,7 +953,7 @@ public class RewardService {
         transactionRepository.save(tx);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void restoreCouponForFullCancellation(Long bookingId, String suffix) {
         if (bookingId == null) return;
 

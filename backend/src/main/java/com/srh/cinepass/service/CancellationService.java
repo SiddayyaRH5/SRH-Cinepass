@@ -23,6 +23,7 @@ import com.srh.cinepass.repository.TicketAdmissionRepository;
 import com.srh.cinepass.repository.TicketRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -40,6 +41,7 @@ import java.util.UUID;
 public class CancellationService {
 
     public static final int CUTOFF_HOURS = 2;
+    private static final int CANCELLATION_TIMEOUT_SECONDS = 15;
 
     private final BookingRepository bookingRepository;
     private final TicketRepository ticketRepository;
@@ -76,7 +78,7 @@ public class CancellationService {
         this.clock = clock;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CancellationPreviewView preview(Long bookingId, String userId, List<Long> selectedIds) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new CancellationException("Booking not found"));
@@ -192,7 +194,10 @@ public class CancellationService {
      * (id ascending) → seat rows (id ascending). Preview is advisory only; all
      * eligibility decisions are made here from locked database state.</p>
      */
-    @Transactional
+    @Transactional(
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = CANCELLATION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public CancellationResult cancel(
             Long bookingId,
             String userId,
@@ -344,7 +349,7 @@ public class CancellationService {
         return new CancellationResult(savedCancellation.getId(), refundIds, false);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public RefundView refundView(Long bookingId, String userId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new CancellationException("Booking not found"));

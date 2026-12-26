@@ -8,10 +8,12 @@ import com.srh.cinepass.service.ShowCleanupService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.event.EventListener;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +37,7 @@ public class ShowScheduler {
     private final DailyAutomationService automationService;
     private final ShowCleanupService cleanupService;
     private final ExpiredShowCleanupService retentionCleanupService;
+    private final CacheManager cacheManager;
 
     private final boolean generationEnabled;
     private final boolean startupGenerationEnabled;
@@ -45,6 +48,7 @@ public class ShowScheduler {
             DailyAutomationService automationService,
             ShowCleanupService cleanupService,
             ExpiredShowCleanupService retentionCleanupService,
+            ObjectProvider<CacheManager> cacheManagerProvider,
             @Value("${app.shows.scheduler.enabled:true}") boolean generationEnabled,
             @Value("${app.shows.scheduler.run-on-startup:false}") boolean startupGenerationEnabled,
             @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled,
@@ -53,6 +57,7 @@ public class ShowScheduler {
         this.automationService = automationService;
         this.cleanupService = cleanupService;
         this.retentionCleanupService = retentionCleanupService;
+        this.cacheManager = cacheManagerProvider != null ? cacheManagerProvider.getIfAvailable() : null;
         this.generationEnabled = generationEnabled;
         this.startupGenerationEnabled = startupGenerationEnabled;
         this.cleanupEnabled = cleanupEnabled;
@@ -66,15 +71,19 @@ public class ShowScheduler {
      * the catalogue from remaining without upcoming shows until the next day.
      * The shared database lease prevents two instances from generating twice.
      */
-    @CacheEvict(value = {"movies", "movie-details", "theatres", "showtimes"}, allEntries = true)
     @EventListener(ApplicationReadyEvent.class)
     public void generateShowsAfterStartup() {
         if (!generationEnabled || !startupGenerationEnabled) {
+            log.info(
+                    "Startup show automation skipped (generationEnabled={}, startupGenerationEnabled={})",
+                    generationEnabled,
+                    startupGenerationEnabled);
             return;
         }
 
         try {
             automationService.runDailyAutomation(AutomationRun.TRIGGER_SCHEDULED);
+            evictCaches("movies", "movie-details", "theatres", "showtimes");
         } catch (RuntimeException ex) {
             log.error("Startup daily automation failed", ex);
         }
@@ -84,18 +93,19 @@ public class ShowScheduler {
      * The daily automation. It runs every calendar day at 2:00 AM IST and
      * processes the rolling show window (today plus the next six dates).
      */
-    @CacheEvict(value = {"movies", "movie-details", "theatres", "showtimes"}, allEntries = true)
     @Scheduled(
             cron = "${app.shows.scheduler.cron:0 0 2 * * *}",
             zone = "Asia/Kolkata")
     public void generateDailyShows() {
 
         if (!generationEnabled) {
+            log.info("Scheduled daily automation skipped (generationEnabled=false)");
             return;
         }
 
         try {
             automationService.runDailyAutomation(AutomationRun.TRIGGER_SCHEDULED);
+            evictCaches("movies", "movie-details", "theatres", "showtimes");
         } catch (RuntimeException ex) {
             // Never let a scheduler failure kill the scheduling thread.
             log.error("Scheduled daily automation failed", ex);
@@ -104,7 +114,8 @@ public class ShowScheduler {
 
     /**
      * Expires shows that started more than the configured grace period ago.
-     * The schedule and the behaviour are unchanged.
+     * Evicts the showtimes cache only when at least one row changed so cached
+     * endpoints stop serving expired shows immediately.
      */
     @Scheduled(
             cron = "${app.shows.cleanup.cron:0 */10 * * * *}",
@@ -116,7 +127,10 @@ public class ShowScheduler {
         }
 
         try {
-            cleanupService.expireFinishedShows();
+            int expiredCount = cleanupService.expireFinishedShows();
+            if (expiredCount > 0) {
+                evictCaches("showtimes");
+            }
         } catch (RuntimeException ex) {
             log.error("Scheduled show cleanup failed", ex);
         }
@@ -138,8 +152,21 @@ public class ShowScheduler {
 
         try {
             retentionCleanupService.runCleanup();
+            evictCaches("showtimes");
         } catch (RuntimeException ex) {
             log.error("Scheduled show retention failed", ex);
+        }
+    }
+
+    private void evictCaches(String... cacheNames) {
+        if (cacheManager == null) {
+            return;
+        }
+        for (String name : cacheNames) {
+            Cache cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
         }
     }
 }

@@ -19,6 +19,7 @@ import com.srh.cinepass.util.SeatLabels;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -133,7 +134,10 @@ public class TicketVerificationService {
     }
 
     /** Atomically admits exactly one selected seat. */
-    @Transactional
+    @Transactional(
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = 10,
+            rollbackFor = Exception.class)
     public TicketVerificationResponse admitSeat(
             String rawToken, String seatNumber, String requestId, User staff) {
 

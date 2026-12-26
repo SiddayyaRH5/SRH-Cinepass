@@ -19,6 +19,7 @@ import com.srh.cinepass.util.SeatLabels;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -72,7 +73,7 @@ public class TicketService {
      * existing payment-confirmation transaction. The unique booking_id
      * constraint and the booking row lock make retries idempotent.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public Ticket issueForConfirmedBooking(Booking booking) {
         if (booking == null || booking.getId() == null) {
             throw new TicketOperationException("A saved booking is required before issuing a ticket");
@@ -119,7 +120,7 @@ public class TicketService {
         return ticketRepository.saveAndFlush(ticket);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void allocatePaymentAndSeats(
             Long bookingId, long capturedAmountPaise, List<String> seatNumbers) {
 
@@ -189,7 +190,7 @@ public class TicketService {
         return qrCodeService.generatePng(ticket.getVerificationToken());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public int cancelTicketsForBooking(Long bookingId) {
         if (bookingId == null) {
             return 0;

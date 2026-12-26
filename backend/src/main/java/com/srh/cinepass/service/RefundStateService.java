@@ -7,6 +7,7 @@ import com.srh.cinepass.repository.BookingRefundRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ import java.util.Set;
 public class RefundStateService {
 
     private static final Logger log = LoggerFactory.getLogger(RefundStateService.class);
+    private static final int STATE_TRANSITION_TIMEOUT_SECONDS = 10;
 
     private final BookingRefundRepository refundRepository;
     private final Clock clock;
@@ -28,7 +30,11 @@ public class RefundStateService {
         this.clock = clock;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public RefundClaim claim(Long refundId) {
         BookingRefund refund = refundRepository.findByIdForUpdate(refundId)
                 .orElse(null);
@@ -54,7 +60,11 @@ public class RefundStateService {
     }
 
     /** PROVIDER ACCEPTED — verified response with a refund ID. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public boolean markPending(Long refundId, String providerRefundId, String response) {
         if (providerRefundId == null || providerRefundId.isBlank()) {
             return false;
@@ -71,7 +81,11 @@ public class RefundStateService {
     }
 
     /** DEFINITE provider rejection only (not a timeout). */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public boolean markFailed(Long refundId, String reason) {
         return transition(
                 refundId,
@@ -82,7 +96,11 @@ public class RefundStateService {
     }
 
     /** AMBIGUOUS outcome — never auto-retried as a new provider refund. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public boolean markManualReview(Long refundId, String reason) {
         return transition(
                 refundId,
@@ -92,7 +110,11 @@ public class RefundStateService {
     }
 
     /** Verified provider confirmation via signed webhook or provider fetch. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public boolean markProcessed(Long refundId, String response) {
         return transition(
                 refundId,
@@ -107,7 +129,11 @@ public class RefundStateService {
     }
 
     /** Recovery attaches a provider ID discovered by payment-level lookup. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            isolation = Isolation.REPEATABLE_READ,
+            timeout = STATE_TRANSITION_TIMEOUT_SECONDS,
+            rollbackFor = Exception.class)
     public boolean attachProviderRefundId(Long refundId, String providerRefundId, String response) {
         if (providerRefundId == null || providerRefundId.isBlank()) {
             return false;

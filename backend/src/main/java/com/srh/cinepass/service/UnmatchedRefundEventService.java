@@ -8,6 +8,7 @@ import com.srh.cinepass.repository.UnmatchedRefundEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -31,7 +32,7 @@ public class UnmatchedRefundEventService {
         this.stateService = stateService;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public void store(
             String eventId, String providerRefundId, String paymentId, Long amountPaise,
             String currency, String status, String payload) {
@@ -51,7 +52,7 @@ public class UnmatchedRefundEventService {
         log.info("Queued unmatched refund event {} for provider refund {}", eventId, providerRefundId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.REPEATABLE_READ, rollbackFor = Exception.class)
     public int replayForRefund(BookingRefund refund) {
         if (refund.getRazorpayRefundId() == null) {
             return 0;

@@ -127,4 +127,57 @@ describe("Watchlist page", () => {
       screen.getByRole("link", { name: "Explore movies" })
     ).toHaveAttribute("href", "/movies");
   });
+
+  it("shows an error alert with retry instead of empty state when loading fails", async () => {
+    const user = userEvent.setup();
+    getWatchlist
+      .mockRejectedValueOnce(new Error("Network offline"))
+      .mockResolvedValueOnce([MOVIE]);
+
+    renderFavorite();
+
+    expect(
+      await screen.findByText("Unable to load your watchlist")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Your watchlist is empty")
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Watchlist Movie" })
+    ).toBeInTheDocument();
+  });
+
+  it("rolls back optimistic removal if the backend rejects the request", async () => {
+    let rejectMutation;
+    recordMovieInteraction.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectMutation = reject; })
+    );
+    getWatchlist.mockResolvedValue([MOVIE]);
+
+    const user = userEvent.setup();
+    renderFavorite();
+
+    await screen.findByRole("heading", { name: "Watchlist Movie" });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Remove Watchlist Movie from watchlist",
+      })
+    );
+
+    // Removed optimistically before the server responds.
+    expect(
+      await screen.findByText("Your watchlist is empty")
+    ).toBeInTheDocument();
+
+    // Server rejects -> UI restores the saved movie.
+    rejectMutation(new Error("Could not update"));
+
+    expect(
+      await screen.findByRole("heading", { name: "Watchlist Movie" })
+    ).toBeInTheDocument();
+  });
 });
