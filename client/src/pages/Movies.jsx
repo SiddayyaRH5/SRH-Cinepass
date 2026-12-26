@@ -6,7 +6,8 @@ import { getMovies } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "../components/MovieCard";
 import { MovieGridSkeleton } from "../components/MovieCardSkeleton";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";\nimport { localDateISO } from "../lib/formatters";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { localDateISO } from "../lib/formatters";
 
 const SORT_OPTIONS = [
   { value: "latest", label: "Latest" },
