@@ -9,6 +9,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +37,7 @@ public class ShowScheduler {
     private final ExpiredShowCleanupService retentionCleanupService;
 
     private final boolean generationEnabled;
+    private final boolean startupGenerationEnabled;
     private final boolean cleanupEnabled;
     private final boolean retentionEnabled;
 
@@ -42,6 +46,7 @@ public class ShowScheduler {
             ShowCleanupService cleanupService,
             ExpiredShowCleanupService retentionCleanupService,
             @Value("${app.shows.scheduler.enabled:true}") boolean generationEnabled,
+            @Value("${app.shows.scheduler.run-on-startup:false}") boolean startupGenerationEnabled,
             @Value("${app.shows.cleanup.enabled:true}") boolean cleanupEnabled,
             @Value("${app.shows.retention.enabled:false}") boolean retentionEnabled) {
 
@@ -49,14 +54,37 @@ public class ShowScheduler {
         this.cleanupService = cleanupService;
         this.retentionCleanupService = retentionCleanupService;
         this.generationEnabled = generationEnabled;
+        this.startupGenerationEnabled = startupGenerationEnabled;
         this.cleanupEnabled = cleanupEnabled;
         this.retentionEnabled = retentionEnabled;
+    }
+
+    /**
+     * Catch up the rolling show window after a deployment/restart. The daily
+     * cron alone can miss a run when the service is down at 02:00 IST; running
+     * the same idempotent automation after the application is ready prevents
+     * the catalogue from remaining without upcoming shows until the next day.
+     * The shared database lease prevents two instances from generating twice.
+     */
+    @CacheEvict(value = "showtimes", allEntries = true)
+    @EventListener(ApplicationReadyEvent.class)
+    public void generateShowsAfterStartup() {
+        if (!generationEnabled || !startupGenerationEnabled) {
+            return;
+        }
+
+        try {
+            automationService.runDailyAutomation(AutomationRun.TRIGGER_SCHEDULED);
+        } catch (RuntimeException ex) {
+            log.error("Startup daily automation failed", ex);
+        }
     }
 
     /**
      * The daily automation. It runs every calendar day at 2:00 AM IST and
      * processes the rolling show window (today plus the next six dates).
      */
+    @CacheEvict(value = "showtimes", allEntries = true)
     @Scheduled(
             cron = "${app.shows.scheduler.cron:0 0 2 * * *}",
             zone = "Asia/Kolkata")

@@ -7,6 +7,7 @@ import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "../components/MovieCard";
 import { MovieGridSkeleton } from "../components/MovieCardSkeleton";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { localDateISO } from "../lib/formatters";
 
 const SORT_OPTIONS = [
   { value: "latest", label: "Latest" },
@@ -162,7 +163,7 @@ export default function Movies() {
   }, [movies]);
 
   const filtered = React.useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateISO();
     let result = movies.filter((m) => {
       const title = (m.title || "").toLowerCase().includes(debouncedQuery.toLowerCase());
       if (!title) return false;

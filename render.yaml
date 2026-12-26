@@ -23,6 +23,8 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: SHOW_SCHEDULER_RUN_ON_STARTUP
+        value: "true"
       - key: FRONTEND_URL
         value: https://srh-cinepass.vercel.app
       - key: APP_ENV
