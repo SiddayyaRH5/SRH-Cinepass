@@ -195,8 +195,8 @@ export const deleteTheatre = (id) =>
   });
 
 // SHOWS
-export const getShows = () =>
-  apiFetch("/api/shows");
+export const getShows = ({ upcomingOnly = false } = {}) =>
+  apiFetch(upcomingOnly ? "/api/shows?upcomingOnly=true" : "/api/shows");
 
 export const getShow = (id) =>
   apiFetch(`/api/shows/${id}`);

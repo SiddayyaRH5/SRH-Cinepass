@@ -282,9 +282,9 @@ export default function Home() {
     isError: showsError,
     refetch: refetchShows,
   } = useQuery({
-    queryKey: queryKeys.shows.all(),
+    queryKey: queryKeys.shows.upcoming(),
     queryFn: async () => {
-      const data = await getShows();
+      const data = await getShows({ upcomingOnly: true });
       return Array.isArray(data) ? data : [];
     },
     staleTime: 1000 * 60 * 1,

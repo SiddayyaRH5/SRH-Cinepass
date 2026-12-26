@@ -1052,7 +1052,30 @@ app.get(
   }
 );
 
-app.get("/api/shows", (_req, res) => res.json(shows));
+app.get("/api/shows", (req, res) => {
+  if (String(req.query.upcomingOnly).toLowerCase() === "true") {
+    const todayIst = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const excluded = new Set(["ARCHIVED", "CANCELLED", "EXPIRED"]);
+    return res.json(
+      shows.filter((s) => {
+        const status = String(s.status || "SCHEDULED").toUpperCase();
+        const movieStatus = String(s.movie?.status || "ACTIVE").toUpperCase();
+        const showDate = String(s.showDate || "").slice(0, 10);
+        return (
+          !excluded.has(status) &&
+          movieStatus !== "ARCHIVED" &&
+          (!showDate || showDate >= todayIst)
+        );
+      })
+    );
+  }
+  return res.json(shows);
+});
 app.get("/api/shows/theatre/:theatreId", (req, res) => {
   res.json(shows.filter((s) => s.theatre.id === Number(req.params.theatreId)));
 });

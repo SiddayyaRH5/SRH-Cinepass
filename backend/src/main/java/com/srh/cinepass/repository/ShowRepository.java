@@ -248,8 +248,33 @@ public interface ShowRepository extends JpaRepository<Show, Long> {
     /** Default listing: retained history exists but must not clutter the view. */
     @Query("""
             SELECT s FROM Show s
+            JOIN FETCH s.movie
+            JOIN FETCH s.theatre t
+            LEFT JOIN FETCH t.location
+            LEFT JOIN FETCH t.owner
             WHERE s.status IS NULL OR s.status <> :archived
             ORDER BY s.id ASC
             """)
     List<Show> findNonArchived(@Param("archived") ShowStatus archived);
+
+    /**
+     * Lightweight homepage listing: only active, scheduled (or legacy null)
+     * shows from today (IST) onwards with all serialized associations fetched
+     * in a single query.
+     */
+    @Query("""
+            SELECT s FROM Show s
+            JOIN FETCH s.movie m
+            JOIN FETCH s.theatre t
+            LEFT JOIN FETCH t.location
+            LEFT JOIN FETCH t.owner
+            WHERE s.showTime >= :from
+              AND (s.status IS NULL OR s.status = :scheduled)
+              AND (m.status IS NULL OR m.status = :active)
+            ORDER BY s.showTime ASC, s.id ASC
+            """)
+    List<Show> findUpcomingActive(
+            @Param("from") LocalDateTime from,
+            @Param("scheduled") ShowStatus scheduled,
+            @Param("active") MovieStatus active);
 }

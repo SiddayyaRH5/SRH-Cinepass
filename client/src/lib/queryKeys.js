@@ -18,6 +18,7 @@ export const queryKeys = {
   },
   shows: {
     all: () => ["shows"],
+    upcoming: () => ["shows", "upcoming"],
     byMovie: (movieId) => ["shows", "movie", movieId],
     byTheatre: (theatreId) => ["shows", "theatre", theatreId],
     byDate: (date) => ["shows", "date", date],

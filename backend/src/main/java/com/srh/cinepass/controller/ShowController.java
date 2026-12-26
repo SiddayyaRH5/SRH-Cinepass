@@ -32,8 +32,15 @@ public class ShowController {
     // ============================================================
 
     @GetMapping
-    public List<Show> getAllShows() {
-        return showService.getAllShows();
+    @Cacheable(
+            value = "showtimes",
+            key = "#upcomingOnly ? 'upcoming:' + T(com.srh.cinepass.util.BusinessTime).today() : 'all'",
+            unless = "#result == null || #result.isEmpty()")
+    public List<Show> getAllShows(
+            @RequestParam(defaultValue = "false") boolean upcomingOnly) {
+        return upcomingOnly
+                ? showService.getUpcomingShows()
+                : showService.getAllShows();
     }
 
     // ============================================================

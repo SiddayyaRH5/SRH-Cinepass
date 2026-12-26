@@ -55,6 +55,7 @@ public class Show {
     public void setShowTime(LocalTime time) { 
         this.showTime = time != null ? LocalDateTime.of(this.showTime != null ? this.showTime.toLocalDate() : BusinessTime.today(), time) : null;
     }
+    @JsonIgnore
     public void setShowTime(LocalDateTime dateTime) { 
         this.showTime = dateTime; 
     }

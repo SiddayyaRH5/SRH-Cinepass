@@ -362,7 +362,8 @@ export default function LocationSelector() {
           border
           border-white/15
           bg-white/[.06]
-          px-3.5
+          px-3
+          2xl:px-3.5
           text-sm
           transition
           hover:border-cyan-400/40
@@ -386,7 +387,8 @@ export default function LocationSelector() {
 
         <span
           className="
-            max-w-28
+            max-w-[92px]
+            2xl:max-w-28
             truncate
             font-medium
             text-white/85

@@ -1,6 +1,7 @@
 package com.srh.cinepass.service;
 
 import com.srh.cinepass.entity.Movie;
+import com.srh.cinepass.entity.MovieStatus;
 import com.srh.cinepass.entity.Seat;
 import com.srh.cinepass.entity.Show;
 import com.srh.cinepass.entity.ShowStatus;
@@ -10,6 +11,7 @@ import com.srh.cinepass.repository.MovieRepository;
 import com.srh.cinepass.repository.SeatRepository;
 import com.srh.cinepass.repository.ShowRepository;
 import com.srh.cinepass.repository.TheatreRepository;
+import com.srh.cinepass.util.BusinessTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,6 +57,14 @@ public class ShowService {
         // from the default listing. Administrators can inspect them through
         // the admin-only archived endpoint.
         return showRepository.findNonArchived(ShowStatus.ARCHIVED);
+    }
+
+    /** Upcoming scheduled shows from start of today (IST) for customer views. */
+    public List<Show> getUpcomingShows() {
+        return showRepository.findUpcomingActive(
+                startOf(BusinessTime.today()),
+                ShowStatus.SCHEDULED,
+                MovieStatus.ACTIVE);
     }
 
     /** Archived history for the admin-only inspection view. */
