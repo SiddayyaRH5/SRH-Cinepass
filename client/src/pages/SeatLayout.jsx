@@ -26,6 +26,7 @@ import {
   buildSeatGroups,
   resolveSeatCategory,
   resolveSeatPrice,
+  seatDisplayLabel,
   seatPresentation,
   supportsAccessibleSeats,
 } from "../lib/seatPresentation";
@@ -87,6 +88,7 @@ export default function SeatLayout() {
   const [seats, setSeats] = React.useState([]);
   const [selected, setSelected] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState("");
   const [booking, setBooking] = React.useState(false);
   const [confirmPhase, setConfirmPhase] = React.useState("idle");
   const [availability, setAvailability] = React.useState(null);
@@ -121,6 +123,7 @@ export default function SeatLayout() {
 
   // Load the actual show and seats from the backend.
   const loadShowAndSeats = React.useCallback(async () => {
+    setLoadError("");
     const [showData, seatData, availabilityData] = await Promise.all([
       getShow(id),
       getSeats(id),
@@ -138,11 +141,26 @@ export default function SeatLayout() {
     setSelected([]);
   }, [id]);
 
+  const retryLoad = React.useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      await loadShowAndSeats();
+    } catch (error) {
+      const msg = error.message || "Unable to load show or seats";
+      setLoadError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadShowAndSeats]);
+
   React.useEffect(() => {
     let active = true;
 
     async function load() {
       setLoading(true);
+      setLoadError("");
 
       try {
         const [showData, seatData, availabilityData] = await Promise.all([
@@ -162,7 +180,9 @@ export default function SeatLayout() {
         setAvailability(availabilityData);
       } catch (error) {
         if (active) {
-          toast.error(error.message || "Unable to load show or seats");
+          const msg = error.message || "Unable to load show or seats";
+          setLoadError(msg);
+          toast.error(msg);
         }
       } finally {
         if (active) setLoading(false);
@@ -347,18 +367,26 @@ export default function SeatLayout() {
   React.useEffect(() => {
     if (!isAuthenticated || selected.length === 0) {
       setPreview(null);
-      return;
+      return undefined;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
       previewReward({
         bookingAmount: total,
         points: pointsInput ? Number(pointsInput) : 0,
         couponCode: couponInput.trim() || null,
       })
-        .then((data) => setPreview(data))
-        .catch(() => setPreview(null));
+        .then((data) => {
+          if (!cancelled) setPreview(data);
+        })
+        .catch(() => {
+          if (!cancelled) setPreview(null);
+        });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [isAuthenticated, selected.length, total, pointsInput, couponInput]);
 
   React.useEffect(() => {
@@ -713,6 +741,38 @@ export default function SeatLayout() {
     );
   }
 
+  if (loadError && !show) {
+    return (
+      <main className="mx-auto max-w-lg px-5 pt-40 text-center">
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-4 rounded-2xl border border-rose-500/30 bg-[var(--surface)] px-6 py-10"
+        >
+          <p className="text-base font-semibold text-[var(--text-primary)]">
+            Unable to load this show
+          </p>
+          <p className="text-sm text-[var(--text-muted)]">{loadError}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryLoad}
+              className="rounded-full border border-[var(--brand)] bg-[var(--brand-subtle)] px-5 py-2 text-xs font-semibold text-[var(--brand-text)] transition hover:bg-[var(--brand)] hover:text-slate-950"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="rounded-full border border-[var(--border)] px-5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+            >
+              Go back
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!show) {
     return (
       <main className="px-5 pt-40 text-center">
@@ -720,6 +780,23 @@ export default function SeatLayout() {
       </main>
     );
   }
+
+  const removeSeatById = (seatId) => {
+    setSelected((prev) => prev.filter((item) => item.id !== seatId));
+  };
+
+  const clearSelectedSeats = () => {
+    setSelected([]);
+  };
+
+  const useAllRewardPoints = () => {
+    const pts = Math.max(0, Math.floor(Number(rewardSummary?.availablePoints || 0)));
+    if (pts > 0) {
+      setPointsInput(String(pts));
+    }
+  };
+
+  const payableAmount = preview?.valid ? preview.payableAmount : total;
 
   const proceedDisabled =
     booking ||
@@ -729,7 +806,7 @@ export default function SeatLayout() {
     (availability && Number(availability.availableSeats) === 0);
 
   return (
-    <main className="premium-seat-page min-h-screen px-4 pb-20 pt-28 sm:px-6 lg:px-10">
+    <main className="premium-seat-page min-h-screen px-4 pb-28 pt-28 sm:px-6 lg:px-10 lg:pb-20">
       <div className="premium-seat-shell">
         <button
           type="button"
@@ -1084,9 +1161,40 @@ export default function SeatLayout() {
             foodCount={concession.count}
             foodTotal={concession.total}
             onOpenFoodDrawer={() => setFoodDrawerOpen(true)}
+            onRemoveSeat={removeSeatById}
+            onClearSeats={clearSelectedSeats}
+            onUseMaxPoints={useAllRewardPoints}
           />
         </div>
       </div>
+
+      {selected.length > 0 && availability?.bookable !== false && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 px-4 py-3 backdrop-blur-lg lg:hidden"
+          role="region"
+          aria-label="Quick checkout bar"
+        >
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                {selected.length} {selected.length === 1 ? "seat" : "seats"} ·{" "}
+                {selected.map(seatDisplayLabel).join(", ")}
+              </p>
+              <p className="text-sm font-bold text-[var(--brand-text)]">
+                {money(payableAmount)}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={proceedDisabled}
+              onClick={book}
+              className="shrink-0 rounded-full bg-gradient-to-r from-[#08b9f5] to-[#2563eb] px-5 py-2.5 text-xs font-bold text-[#041018] shadow-[0_8px_20px_rgba(8,145,245,0.28)] transition disabled:opacity-50"
+            >
+              {booking ? "Processing..." : "Pay Now"}
+            </button>
+          </div>
+        </div>
+      )}
 
       <FoodBeverageDrawer
         open={foodDrawerOpen}

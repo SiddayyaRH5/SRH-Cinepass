@@ -8,6 +8,7 @@ import {
   Monitor,
   Popcorn,
   Ticket,
+  X,
 } from "lucide-react";
 
 import { formatDate, formatTime, money } from "../../lib/formatters";
@@ -54,6 +55,9 @@ export default function BookingSummary({
   foodCount = 0,
   foodTotal = 0,
   onOpenFoodDrawer,
+  onRemoveSeat,
+  onClearSeats,
+  onUseMaxPoints,
 }) {
   const isConfirmed = confirmPhase === "confirmed";
   const isLocking = confirmPhase === "locking";
@@ -107,20 +111,50 @@ export default function BookingSummary({
       </div>
 
       <div className={`premium-summary__seats${isConfirmed ? " is-confirmed" : ""}`}>
-        <span>
-          Selected seats
-          {isConfirmed && (
-            <span className="premium-summary__locked-chip" role="status">
-              <Check size={11} strokeWidth={3} aria-hidden="true" />
-              Locked
-            </span>
+        <div className="flex items-center justify-between gap-2">
+          <span>
+            Selected seats
+            {isConfirmed && (
+              <span className="premium-summary__locked-chip" role="status">
+                <Check size={11} strokeWidth={3} aria-hidden="true" />
+                Locked
+              </span>
+            )}
+          </span>
+          {selected.length > 0 && onClearSeats && !booking && (
+            <button
+              type="button"
+              onClick={onClearSeats}
+              className="text-[11px] font-semibold text-[var(--text-muted)] transition hover:text-rose-400"
+            >
+              Clear
+            </button>
           )}
-        </span>
+        </div>
         <strong aria-live="polite">
           {selected.length
             ? selected.map(seatDisplayLabel).join(", ")
             : "Choose up to 5 seats"}
         </strong>
+        {selected.length > 0 && onRemoveSeat && !booking && (
+          <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Remove selected seats">
+            {selected.map((seat) => {
+              const label = seatDisplayLabel(seat);
+              return (
+                <button
+                  key={seat.id}
+                  type="button"
+                  onClick={() => onRemoveSeat(seat.id)}
+                  aria-label={`Remove seat ${label}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] transition hover:border-rose-400/60 hover:text-rose-300"
+                >
+                  {label}
+                  <X size={11} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        )}
         {categoryBreakdown.length > 0 && (
           <small>
             {categoryBreakdown
@@ -209,16 +243,27 @@ export default function BookingSummary({
             <p id="rewards-summary-heading">Rewards &amp; coupon</p>
             <span>Available: {rewardSummary.availablePoints} pts</span>
           </div>
-          <label>
-            <span className="sr-only">Reward points to use</span>
-            <input
-              type="number"
-              min="0"
-              value={pointsInput}
-              onChange={onPointsChange}
-              placeholder="Points to use"
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Reward points to use</span>
+              <input
+                type="number"
+                min="0"
+                value={pointsInput}
+                onChange={onPointsChange}
+                placeholder="Points to use"
+              />
+            </label>
+            {Number(rewardSummary.availablePoints) > 0 && onUseMaxPoints && (
+              <button
+                type="button"
+                onClick={onUseMaxPoints}
+                className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--brand-text)] transition hover:border-[var(--brand)] hover:bg-[var(--brand-subtle)]"
+              >
+                Use all
+              </button>
+            )}
+          </div>
           <label>
             <span className="sr-only">Coupon code</span>
             <input

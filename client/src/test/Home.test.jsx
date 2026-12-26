@@ -516,5 +516,122 @@ describe("Home Now Showing reliability and IST calendar handling", () => {
       within(nowShowingSection).queryByText("Cancelled Only")
     ).not.toBeInTheDocument();
   });
+
+  it("filters Now Showing by selected city and offers a Show all cities fallback", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "cinepassLocation",
+      JSON.stringify({ id: 2, city: "Mumbai" })
+    );
+
+    getMovies.mockResolvedValue([
+      {
+        id: 40,
+        title: "Hyderabad Only Hit",
+        posterUrl: "/hyd.jpg",
+        releaseDate: "2026-01-01",
+        status: "ACTIVE",
+        genre: "Action",
+      },
+    ]);
+    getShows.mockResolvedValue([
+      {
+        id: 401,
+        movie: { id: 40 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "18:30:00",
+        theatre: { name: "AMB", location: { id: 1, city: "Hyderabad" } },
+      },
+    ]);
+
+    renderHome();
+
+    expect(
+      await screen.findByText("No shows are scheduled in Mumbai right now.")
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show all cities" }));
+
+    const nowShowingSection = screen
+      .getByRole("heading", { name: "Now Showing" })
+      .closest("section");
+    expect(
+      await within(nowShowingSection).findByText("Hyderabad Only Hit")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Filter to Mumbai" })
+    ).toBeInTheDocument();
+  });
+
+  it("renders up to three deduplicated quick showtime links on Now Showing movie cards", async () => {
+    getMovies.mockResolvedValue([
+      {
+        id: 50,
+        title: "Quick Book Feature",
+        posterUrl: "/quick.jpg",
+        releaseDate: "2026-01-01",
+        status: "ACTIVE",
+        genre: "Drama",
+      },
+    ]);
+    getShows.mockResolvedValue([
+      {
+        id: 501,
+        movie: { id: 50 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "10:00:00",
+        theatre: { name: "PVR", location: { id: 1, city: "Hyderabad" } },
+      },
+      {
+        id: 502,
+        movie: { id: 50 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "10:00:00",
+        theatre: { name: "INOX", location: { id: 1, city: "Hyderabad" } },
+      },
+      {
+        id: 503,
+        movie: { id: 50 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "14:15:00",
+        theatre: { name: "PVR", location: { id: 1, city: "Hyderabad" } },
+      },
+      {
+        id: 504,
+        movie: { id: 50 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "18:30:00",
+        theatre: { name: "PVR", location: { id: 1, city: "Hyderabad" } },
+      },
+      {
+        id: 505,
+        movie: { id: 50 },
+        status: "SCHEDULED",
+        showDate: "2099-01-01",
+        showTime: "21:45:00",
+        theatre: { name: "PVR", location: { id: 1, city: "Hyderabad" } },
+      },
+    ]);
+
+    renderHome();
+
+    const quickGroup = await screen.findByLabelText(
+      "Quick showtimes for Quick Book Feature"
+    );
+    const links = within(quickGroup).getAllByRole("link");
+    expect(links).toHaveLength(3);
+    expect(links[0]).toHaveAttribute("href", "/show/501");
+    expect(links[0]).toHaveTextContent("10:00 AM");
+    expect(links[1]).toHaveAttribute("href", "/show/503");
+    expect(links[1]).toHaveTextContent("2:15 PM");
+    expect(links[2]).toHaveAttribute("href", "/show/504");
+    expect(links[2]).toHaveTextContent("6:30 PM");
+  });
 });
+
 

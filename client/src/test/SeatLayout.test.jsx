@@ -448,4 +448,48 @@ describe("SeatLayout rewards", () => {
     expect(screen.getByText("Cheesy Caramel Popcorn")).toBeInTheDocument();
     sessionStorage.clear();
   });
+
+  it("removes individual seats and clears all seats directly from the booking summary", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+    await user.click(screen.getByRole("button", { name: /Seat A2, available/i }));
+    expect(screen.getByText("2/5")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove seat A1" }));
+    expect(screen.getByText("1/5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking summary")).toHaveTextContent("A2");
+
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByText("0/5")).toBeInTheDocument();
+    expect(screen.getByText("Choose up to 5 seats")).toBeInTheDocument();
+  });
+
+  it("fills all available reward points with one click and updates the mobile quick checkout bar", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+    expect(screen.getByRole("region", { name: "Quick checkout bar" })).toHaveTextContent("A1");
+
+    await user.click(screen.getByRole("button", { name: "Use all" }));
+    expect(screen.getByPlaceholderText("Points to use")).toHaveValue(100);
+  });
+
+  it("shows an error alert with Retry when loading the show fails", async () => {
+    const user = userEvent.setup();
+    getShow
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce(SHOW);
+
+    renderSeatLayout(true);
+
+    expect(await screen.findByText("Unable to load this show")).toBeInTheDocument();
+    expect(screen.getByText("Network error")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: /Seat A1, available/i })).toBeInTheDocument();
+  });
 });
+

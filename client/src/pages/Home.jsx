@@ -23,7 +23,7 @@ import RecommendationPreferences from "../components/RecommendationPreferences";
 import Loading from "../components/Loading";
 import { useLocationContext } from "../lib/LocationContext";
 import { useAuth } from "../context/AuthContext";
-import { localDateISO } from "../lib/formatters";
+import { istToday } from "../lib/istCalendar";
 
 const RECOMMENDATION_EYEBROWS = {
   "for-you": "Picked for you",
@@ -127,6 +127,37 @@ function getMovieId(movie) {
   return movie?.id ?? movie?._id;
 }
 
+const EXCLUDED_SHOW_STATUSES = new Set(["ARCHIVED", "CANCELLED", "EXPIRED"]);
+
+function toIsoDate(value) {
+  if (!value) return "";
+  return String(value).slice(0, 10);
+}
+
+function isMovieActive(movie) {
+  return String(movie?.status || "ACTIVE").toUpperCase() !== "ARCHIVED";
+}
+
+function isShowBookable(show, today) {
+  if (!show) return false;
+  const status = String(show.status || "SCHEDULED").toUpperCase();
+  if (EXCLUDED_SHOW_STATUSES.has(status)) return false;
+  const showDate = toIsoDate(show.showDate);
+  return !showDate || showDate >= today;
+}
+
+function matchesSelectedCity(show, selectedLocation) {
+  if (!selectedLocation) return true;
+  const loc = show?.theatre?.location;
+  if (!loc) return false;
+  if (selectedLocation.id != null && loc.id != null) {
+    return String(selectedLocation.id) === String(loc.id);
+  }
+  const targetCity = String(selectedLocation.city || "").trim().toLowerCase();
+  const showCity = String(loc.city || loc.name || "").trim().toLowerCase();
+  return Boolean(targetCity && showCity && targetCity === showCity);
+}
+
 function FeaturedSideCard({ movie, position, onSelect }) {
   const poster = getMoviePoster(movie);
   const title = movie?.title || "Untitled";
@@ -221,8 +252,22 @@ export default function Home() {
 
   const [activeFeatured, setActiveFeatured] = React.useState(0);
   const [activeGenre, setActiveGenre] = React.useState("All Movies");
+  const [ignoreCityFilter, setIgnoreCityFilter] = React.useState(false);
 
-  const { data: moviesData, isLoading: moviesLoading } = useQuery({
+  const locationKey = selectedLocation
+    ? `${selectedLocation.id ?? ""}:${selectedLocation.city ?? ""}`
+    : "";
+
+  React.useEffect(() => {
+    setIgnoreCityFilter(false);
+  }, [locationKey]);
+
+  const {
+    data: moviesData,
+    isLoading: moviesLoading,
+    isError: moviesError,
+    refetch: refetchMovies,
+  } = useQuery({
     queryKey: queryKeys.movies.all(),
     queryFn: async () => {
       const data = await getMovies();
@@ -231,7 +276,12 @@ export default function Home() {
     staleTime: 1000 * 60 * 5,
   });
 
-  const { data: showsData, isLoading: showsLoading } = useQuery({
+  const {
+    data: showsData,
+    isLoading: showsLoading,
+    isError: showsError,
+    refetch: refetchShows,
+  } = useQuery({
     queryKey: queryKeys.shows.all(),
     queryFn: async () => {
       const data = await getShows();
@@ -261,6 +311,7 @@ export default function Home() {
     .sort((a, b) => (a.key || "").localeCompare(b.key || ""));
 
   const movies = (moviesData || [])
+    .filter(isMovieActive)
     .filter((m) => {
       const hasPosterField =
         "posterUrl" in m || "poster_path" in m || "poster" in m;
@@ -277,29 +328,73 @@ export default function Home() {
       return new Date(dateB).getTime() - new Date(dateA).getTime();
     });
 
-  const today = localDateISO();
+  const today = istToday();
+
+  const bookableShowsAll = React.useMemo(
+    () => (showsData || []).filter((show) => isShowBookable(show, today)),
+    [showsData, today]
+  );
+
+  const cityFilterActive = Boolean(selectedLocation && !ignoreCityFilter);
+
+  const bookableShowsForView = React.useMemo(
+    () =>
+      cityFilterActive
+        ? bookableShowsAll.filter((show) => matchesSelectedCity(show, selectedLocation))
+        : bookableShowsAll,
+    [bookableShowsAll, cityFilterActive, selectedLocation]
+  );
+
+  const quickShowsByMovie = React.useMemo(() => {
+    const map = new Map();
+    const sorted = [...bookableShowsForView].sort((a, b) => {
+      const dateDiff = toIsoDate(a.showDate).localeCompare(toIsoDate(b.showDate));
+      if (dateDiff !== 0) return dateDiff;
+      return String(a.showTime || "").localeCompare(String(b.showTime || ""));
+    });
+
+    for (const show of sorted) {
+      const movieId = show?.movie?.id != null ? String(show.movie.id) : "";
+      if (!movieId || show?.id == null || !show?.showTime) continue;
+      const existing = map.get(movieId) || [];
+      // Dedupe identical times on the same card so quick chips stay useful.
+      if (
+        existing.length < 3 &&
+        !existing.some(
+          (item) =>
+            String(item.showTime) === String(show.showTime) &&
+            toIsoDate(item.showDate) === toIsoDate(show.showDate)
+        )
+      ) {
+        existing.push(show);
+        map.set(movieId, existing);
+      }
+    }
+    return map;
+  }, [bookableShowsForView]);
 
   /*
-   * "Now Showing" means the title can actually be booked: it is released and
-   * has at least one non-expired, non-cancelled show from today onwards.
-   * Expired rows are kept by the API for history, so filtering on status
-   * alone would advertise movies that can no longer be watched.
+   * "Now Showing" means the title is active, released in IST, and has at least
+   * one non-expired, non-cancelled, non-archived show from today (IST) onwards.
    */
-  const nowShowing = movies.filter((m) => {
-    const releaseDate = m.releaseDate || m.release_date;
+  const nowShowingAllCities = movies.filter((m) => {
+    const releaseDate = toIsoDate(m.releaseDate || m.release_date);
     if (releaseDate && releaseDate > today) return false;
-
-    return (
-      showsData?.some((show) => {
-        if (show.movie?.id?.toString() !== m.id?.toString()) return false;
-        if (["ARCHIVED", "CANCELLED", "EXPIRED"].includes(show.status)) return false;
-        return !show.showDate || show.showDate >= today;
-      }) ?? false
+    return bookableShowsAll.some(
+      (show) => show.movie?.id?.toString() === m.id?.toString()
     );
   });
 
+  const nowShowing = cityFilterActive
+    ? nowShowingAllCities.filter((m) =>
+        bookableShowsForView.some(
+          (show) => show.movie?.id?.toString() === m.id?.toString()
+        )
+      )
+    : nowShowingAllCities;
+
   const comingSoon = movies.filter((m) => {
-    const d = m.releaseDate || m.release_date;
+    const d = toIsoDate(m.releaseDate || m.release_date);
     if (!d) return false;
     return d > today;
   });
@@ -309,14 +404,11 @@ export default function Home() {
   // 2) number of active bookable shows (real demand/supply proxy)
   // 3) rating / vote_average (real quality signal)
   // 4) release date (recency tie-breaker)
-  // No popularity/voteCount/featured backend fields exist in the movie DTO.
   const featuredMovies = React.useMemo(() => {
     const bookableShowCount = (movie) =>
-      (showsData || []).filter((show) => {
-        if (show.movie?.id?.toString() !== movie.id?.toString()) return false;
-        if (["ARCHIVED", "CANCELLED", "EXPIRED"].includes(show.status)) return false;
-        return !show.showDate || show.showDate >= today;
-      }).length;
+      bookableShowsAll.filter(
+        (show) => show.movie?.id?.toString() === movie.id?.toString()
+      ).length;
 
     const uniqueById = (list) => {
       const seen = new Set();
@@ -336,7 +428,7 @@ export default function Home() {
         return Boolean(poster && String(poster).trim());
       })
       .map((movie) => {
-        const releaseDate = movie.releaseDate || movie.release_date;
+        const releaseDate = toIsoDate(movie.releaseDate || movie.release_date);
         const released = !releaseDate || releaseDate <= today;
         const shows = bookableShowCount(movie);
         const bookableNow = released && shows > 0;
@@ -355,14 +447,14 @@ export default function Home() {
 
     // Prefer bookable-now titles first; keep ranked fallback when catalogue is sparse.
     const bookableFirst = ranked.filter((movie) => {
-      const releaseDate = movie.releaseDate || movie.release_date;
+      const releaseDate = toIsoDate(movie.releaseDate || movie.release_date);
       const released = !releaseDate || releaseDate <= today;
       return released && bookableShowCount(movie) > 0;
     });
     const source = bookableFirst.length ? [...bookableFirst, ...ranked.filter((m) => !bookableFirst.includes(m))] : ranked;
 
     return uniqueById(source).slice(0, 5);
-  }, [movies, showsData, today]);
+  }, [movies, bookableShowsAll, today]);
 
   const genreFilters = React.useMemo(() => {
     const preferred = CORE_GENRES.filter((name) =>
@@ -686,23 +778,36 @@ export default function Home() {
               Now Showing
             </h2>
             <p className="mt-1 text-sm text-[var(--text-muted)]">
-              Big stories. Better seats. One place.
+              {selectedLocation?.city && cityFilterActive
+                ? `Big stories in ${selectedLocation.city}. Better seats. One place.`
+                : "Big stories. Better seats. One place."}
             </p>
           </div>
 
-          <Link
-            to="/movies"
-            className="group inline-flex items-center gap-1.5 text-sm font-medium text-[var(--brand-text)] transition hover:text-[var(--brand-hover)]"
-          >
-            View All
-            <ArrowRight
-              size={16}
-              className="transition-transform group-hover:translate-x-0.5"
-            />
-          </Link>
+          <div className="flex items-center gap-4">
+            {selectedLocation?.city && ignoreCityFilter && nowShowingAllCities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIgnoreCityFilter(false)}
+                className="text-xs font-semibold text-[var(--text-secondary)] underline decoration-[var(--border)] underline-offset-4 hover:text-[var(--brand-text)]"
+              >
+                Filter to {selectedLocation.city}
+              </button>
+            )}
+            <Link
+              to="/movies"
+              className="group inline-flex items-center gap-1.5 text-sm font-medium text-[var(--brand-text)] transition hover:text-[var(--brand-hover)]"
+            >
+              View All
+              <ArrowRight
+                size={16}
+                className="transition-transform group-hover:translate-x-0.5"
+              />
+            </Link>
+          </div>
         </div>
 
-        {nowShowing.length > 0 && (
+        {nowShowing.length > 0 && !moviesError && !showsError && (
           <div
             className="mb-5 flex flex-nowrap gap-2 overflow-x-auto pb-1 cine-hscroll sm:flex-wrap sm:overflow-visible"
             role="tablist"
@@ -727,21 +832,57 @@ export default function Home() {
           </div>
         )}
 
-        {visibleNowShowing.length ? (
+        {showsError || moviesError ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 rounded-2xl border border-rose-500/30 bg-[var(--surface)] px-6 py-10 text-center"
+          >
+            <p className="text-sm font-medium text-[var(--text-primary)]">
+              {showsError
+                ? "Unable to load live showtimes right now."
+                : "Unable to load movies right now."}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (moviesError) refetchMovies();
+                if (showsError) refetchShows();
+              }}
+              className="rounded-full border border-[var(--brand)] bg-[var(--brand-subtle)] px-5 py-2 text-xs font-semibold text-[var(--brand-text)] transition hover:bg-[var(--brand)] hover:text-slate-950"
+            >
+              Retry
+            </button>
+          </div>
+        ) : visibleNowShowing.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
             {visibleNowShowing.map((movie, index) => (
               <MovieCard
                 key={getMovieId(movie) ?? `now-${index}`}
                 movie={movie}
                 index={index}
+                quickShows={quickShowsByMovie.get(String(getMovieId(movie))) || []}
+                todayIso={today}
               />
             ))}
           </div>
         ) : (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center text-sm text-[var(--text-muted)]">
-            {nowShowing.length
-              ? "No movies match this genre right now."
-              : "No movies are available right now."}
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center text-sm text-[var(--text-muted)]">
+            <p>
+              {nowShowing.length
+                ? "No movies match this genre right now."
+                : cityFilterActive && nowShowingAllCities.length > 0
+                  ? `No shows are scheduled in ${selectedLocation.city} right now.`
+                  : "No movies are available right now."}
+            </p>
+            {cityFilterActive && nowShowingAllCities.length > 0 && nowShowing.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setIgnoreCityFilter(true)}
+                className="rounded-full border border-[var(--brand)] bg-[var(--brand-subtle)] px-5 py-2 text-xs font-semibold text-[var(--brand-text)] transition hover:bg-[var(--brand)] hover:text-slate-950"
+              >
+                Show all cities
+              </button>
+            )}
           </div>
         )}
       </section>
