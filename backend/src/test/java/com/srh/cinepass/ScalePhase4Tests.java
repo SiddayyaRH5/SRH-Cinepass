@@ -32,7 +32,14 @@ class ScalePhase4Tests {
     void actionRateLimiterUsesSharedRedisWhenAvailableAndFallsBackOnOutage() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ActionRateLimiter limiter = new ActionRateLimiter(2, 2, 2, 20, 10, 60);
-        limiter.setRedisTemplate(redis);
+        try {
+            var setter = ActionRateLimiter.class.getDeclaredMethod(
+                    "setRedisTemplate", StringRedisTemplate.class);
+            setter.setAccessible(true);
+            setter.invoke(limiter, redis);
+        } catch (ReflectiveOperationException e) {
+            fail("Unable to inject test Redis template: " + e.getMessage());
+        }
         assertTrue(limiter.isUsingSharedRedis());
 
         when(redis.execute(any(RedisScript.class), anyList(), any()))
