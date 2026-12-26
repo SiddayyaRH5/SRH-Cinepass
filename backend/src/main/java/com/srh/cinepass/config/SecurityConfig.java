@@ -9,21 +9,28 @@ import org.springframework.context.annotation.Configuration;
 
 import org.springframework.http.HttpMethod;
 
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.OncePerRequestFilter;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
@@ -45,7 +52,15 @@ public class SecurityConfig {
 
                 http
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                                // Stateless JWT bearer calls do not use CSRF tokens. Cookie-authenticated
+                                // mutations are protected by CookieCsrfOriginFilter below (Origin allowlist
+                                // or non-simple X-Requested-With header).
                                 .csrf(csrf -> csrf.disable())
+                                .headers(headers -> headers
+                                                .contentTypeOptions(Customizer.withDefaults())
+                                                .frameOptions(frame -> frame.sameOrigin())
+                                                .referrerPolicy(referrer -> referrer.policy(
+                                                                ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
 
                                 .authorizeHttpRequests(auth -> auth
                                                 // CORS preflight requests must never require a customer JWT.
@@ -58,6 +73,7 @@ public class SecurityConfig {
                                                                 "/api/health/live",
                                                                 "/api/health/ready",
                                                                 "/api/auth/login",
+                                                                "/api/auth/logout",
                                                                 "/api/auth/signup",
                                                                 "/api/auth/signup/verify",
                                                                 "/api/auth/signup/resend",
@@ -208,7 +224,10 @@ public class SecurityConfig {
 
                                 .addFilterBefore(
                                                 jwtAuthenticationFilter,
-                                                UsernamePasswordAuthenticationFilter.class);
+                                                UsernamePasswordAuthenticationFilter.class)
+                                .addFilterAfter(
+                                                new CookieCsrfOriginFilter(buildAllowedOrigins()),
+                                                JwtAuthenticationFilter.class);
 
                 return http.build();
         }
@@ -225,26 +244,28 @@ public class SecurityConfig {
                 response.getWriter().write("{\"message\":\"" + message + "\"}");
         }
 
-        @Bean
-        public CorsConfigurationSource corsConfigurationSource() {
-
+        private List<String> buildAllowedOrigins() {
                 List<String> origins = new ArrayList<>(List.of(
                                 "http://localhost:5173",
                                 "http://127.0.0.1:5173",
                                 "https://srh-cinepass.vercel.app"));
 
                 if (frontendUrls != null && !frontendUrls.isBlank()) {
-
                         Arrays.stream(frontendUrls.split(","))
                                         .map(String::trim)
                                         .filter(value -> !value.isBlank())
                                         .forEach(origins::add);
                 }
 
+                return origins.stream().distinct().toList();
+        }
+
+        @Bean
+        public CorsConfigurationSource corsConfigurationSource() {
+
                 CorsConfiguration configuration = new CorsConfiguration();
 
-                configuration.setAllowedOrigins(
-                                origins.stream().distinct().toList());
+                configuration.setAllowedOrigins(buildAllowedOrigins());
 
                 configuration.setAllowedMethods(List.of(
                                 "GET",
@@ -254,12 +275,19 @@ public class SecurityConfig {
                                 "PATCH",
                                 "OPTIONS"));
 
-                // Reflect requested headers for credentialed browser requests. This supports
-                // browser-generated headers and future API client headers without
-                // weakening origin restrictions or allowing unauthenticated API access.
-                configuration.setAllowedHeaders(List.of("*"));
+                // Explicit header allowlist for credentialed browser requests (never wildcard).
+                configuration.setAllowedHeaders(List.of(
+                                "Authorization",
+                                "Content-Type",
+                                "Accept",
+                                "Origin",
+                                "X-Requested-With",
+                                "X-XSRF-TOKEN",
+                                "X-Request-Id",
+                                "Idempotency-Key",
+                                "X-SYNC-KEY"));
 
-                configuration.setExposedHeaders(List.of("Authorization"));
+                configuration.setExposedHeaders(List.of("Authorization", "X-Request-Id"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -267,5 +295,79 @@ public class SecurityConfig {
                 source.registerCorsConfiguration("/**", configuration);
 
                 return source;
+        }
+
+        /**
+         * Enforces CSRF protection for state-changing requests authenticated via the
+         * HttpOnly {@code cinepass_session} cookie: requires either an allowed {@code Origin}
+         * (matching the configured allowlist or the request host) or a custom
+         * {@code X-Requested-With} header that browsers block cross-site without CORS approval.
+         */
+        static final class CookieCsrfOriginFilter extends OncePerRequestFilter {
+
+                private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+                private final Set<String> allowedOrigins;
+
+                CookieCsrfOriginFilter(List<String> allowedOrigins) {
+                        this.allowedOrigins = Set.copyOf(allowedOrigins);
+                }
+
+                @Override
+                protected void doFilterInternal(
+                                HttpServletRequest request,
+                                HttpServletResponse response,
+                                FilterChain filterChain) throws ServletException, IOException {
+
+                        String method = request.getMethod();
+                        String path = request.getRequestURI();
+
+                        if (SAFE_METHODS.contains(method)
+                                        || "/api/payments/razorpay/webhook".equals(path)
+                                        || (path != null && path.startsWith("/api/tmdb/sync/"))) {
+                                filterChain.doFilter(request, response);
+                                return;
+                        }
+
+                        if (!Boolean.TRUE.equals(request.getAttribute(JwtAuthenticationFilter.AUTH_VIA_COOKIE_ATTR))) {
+                                filterChain.doFilter(request, response);
+                                return;
+                        }
+
+                        String origin = request.getHeader("Origin");
+                        String requestedWith = request.getHeader("X-Requested-With");
+
+                        if (isAllowedOrigin(origin, request)
+                                        || (requestedWith != null && !requestedWith.isBlank())) {
+                                filterChain.doFilter(request, response);
+                                return;
+                        }
+
+                        writeJsonError(
+                                        response,
+                                        HttpServletResponse.SC_FORBIDDEN,
+                                        "CSRF verification failed");
+                }
+
+                private boolean isAllowedOrigin(String origin, HttpServletRequest request) {
+                        if (origin == null || origin.isBlank()) {
+                                return false;
+                        }
+                        if (allowedOrigins.contains(origin)) {
+                                return true;
+                        }
+                        String host = request.getHeader("X-Forwarded-Host");
+                        if (host == null || host.isBlank()) {
+                                host = request.getHeader("Host");
+                        }
+                        if (host != null && !host.isBlank()) {
+                                String scheme = request.getHeader("X-Forwarded-Proto");
+                                if (scheme == null || scheme.isBlank()) {
+                                        scheme = request.getScheme();
+                                }
+                                String selfOrigin = scheme + "://" + host.split(",")[0].trim();
+                                return selfOrigin.equalsIgnoreCase(origin);
+                        }
+                        return false;
+                }
         }
 }

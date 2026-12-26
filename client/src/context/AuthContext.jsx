@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 
+import { apiUrl } from "../lib/api";
 import { queryClient } from "../lib/queryClient";
 
 const AuthContext = createContext(null);
@@ -92,6 +93,23 @@ export function AuthProvider({ children }) {
   // ============================================================
 
   const logout = () => {
+    const currentToken = localStorage.getItem("cinepassToken");
+    const headers = { "X-Requested-With": "XMLHttpRequest" };
+    if (currentToken) {
+      headers.Authorization = `Bearer ${currentToken}`;
+    }
+
+    // Best-effort server logout to revoke the session and clear the HttpOnly cookie.
+    try {
+      fetch(apiUrl("/api/auth/logout"), {
+        method: "POST",
+        credentials: "include",
+        headers,
+      }).catch(() => {});
+    } catch {
+      // Ignore network/test environment errors while still clearing local state.
+    }
+
     localStorage.removeItem("cinepassToken");
     localStorage.removeItem("cinepassUser");
 

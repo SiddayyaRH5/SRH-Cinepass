@@ -1,5 +1,9 @@
 package com.srh.cinepass.service;
 
+import com.srh.cinepass.config.ResilienceConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +32,7 @@ public class GeminiAiProvider implements AiProvider {
     private final int requestTimeoutMs;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient;
+    private CircuitBreaker circuitBreaker;
 
     public GeminiAiProvider(
             @Value("${app.ai.gemini.api-key:}") String apiKey,
@@ -44,6 +49,13 @@ public class GeminiAiProvider implements AiProvider {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(Math.max(1000, connectTimeoutMs)))
                 .build();
+    }
+
+    @Autowired(required = false)
+    public void setCircuitBreakerRegistry(CircuitBreakerRegistry registry) {
+        if (registry != null) {
+            this.circuitBreaker = registry.circuitBreaker(ResilienceConfig.BREAKER_GEMINI);
+        }
     }
 
     @Override
@@ -90,13 +102,31 @@ public class GeminiAiProvider implements AiProvider {
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
 
+        if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
+            throw new AiProviderUnavailableException(
+                    "The AI assistant is temporarily unavailable. Please try again shortly.");
+        }
+        long start = circuitBreaker == null ? 0L : circuitBreaker.getCurrentTimestamp();
         try {
             HttpResponse<String> response = httpClient.send(
                     request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                if (circuitBreaker != null && response.statusCode() >= 500) {
+                    circuitBreaker.onError(
+                            circuitBreaker.getCurrentTimestamp() - start,
+                            circuitBreaker.getTimestampUnit(),
+                            new RuntimeException("Gemini HTTP " + response.statusCode()));
+                }
                 throw new AiProviderUnavailableException(
                         "The AI provider returned an error (" + response.statusCode() + ")");
+            }
+
+            if (circuitBreaker != null) {
+                circuitBreaker.onResult(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        response);
             }
 
             JsonNode root = objectMapper.readTree(response.body());
@@ -126,6 +156,12 @@ public class GeminiAiProvider implements AiProvider {
             Thread.currentThread().interrupt();
             throw new AiProviderUnavailableException("The AI request was interrupted");
         } catch (Exception ex) {
+            if (circuitBreaker != null) {
+                circuitBreaker.onError(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        ex);
+            }
             throw new AiProviderUnavailableException("The AI provider could not be reached");
         }
     }

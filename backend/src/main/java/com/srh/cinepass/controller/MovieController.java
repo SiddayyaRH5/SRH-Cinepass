@@ -29,6 +29,26 @@ public class MovieController {
         return movieService.getAllMovies();
     }
 
+    // GET paginated active movies (max 50 per page; keeps GET /api/movies array contract intact)
+    @GetMapping("/paged")
+    @Cacheable(
+            value = "movies",
+            key = "'paged:' + T(java.lang.Math).max(0, #page) + ':' + T(java.lang.Math).max(1, T(java.lang.Math).min(#size, 50)) + ':' + (#search == null ? '' : #search.trim().toLowerCase())",
+            unless = "#result == null || #result.content().isEmpty()")
+    public com.srh.cinepass.dto.MoviePageResponse getMoviesPaged(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size,
+            @RequestParam(required = false) String search) {
+        var result = movieService.getMoviesPage(page, size, search);
+        return new com.srh.cinepass.dto.MoviePageResponse(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                MovieService.MAX_PAGE_SIZE,
+                result.getTotalElements(),
+                result.getTotalPages());
+    }
+
     // GET movie by ID
     // Archived movies return 404 because the service layer filters them out
     // from the cache. The controller maps Optional.empty() to 404.

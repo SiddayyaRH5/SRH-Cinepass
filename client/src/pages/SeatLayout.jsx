@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  Flame,
   Info,
+  Popcorn,
   Sparkles,
   X,
 } from "lucide-react";
@@ -36,6 +38,8 @@ import Seat from "../components/seat/Seat";
 import SeatCategoryDivider from "../components/seat/SeatCategoryDivider";
 import SeatLegend from "../components/seat/SeatLegend";
 import SeatZoomControls from "../components/seat/SeatZoomControls";
+import FoodBeverageDrawer from "../components/seat/FoodBeverageDrawer";
+import { computeConcessionCart, computeSeatHeatmap } from "../lib/concessions";
 import { useAuth } from "../context/AuthContext";
 
 // Load Razorpay Checkout script only once.
@@ -84,8 +88,19 @@ export default function SeatLayout() {
   const [selected, setSelected] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [booking, setBooking] = React.useState(false);
+  const [confirmPhase, setConfirmPhase] = React.useState("idle");
   const [availability, setAvailability] = React.useState(null);
   const [zoom, setZoom] = React.useState(1);
+  const [showHeatmap, setShowHeatmap] = React.useState(false);
+  const [foodDrawerOpen, setFoodDrawerOpen] = React.useState(false);
+  const [foodCart, setFoodCart] = React.useState(() => {
+    try {
+      const saved = sessionStorage.getItem(`cinepass_fb_${id}`);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const [rewardSummary, setRewardSummary] = React.useState(null);
   const [pointsInput, setPointsInput] = React.useState("");
@@ -199,6 +214,38 @@ export default function SeatLayout() {
     () => supportsAccessibleSeats(seats),
     [seats]
   );
+  const heatmap = React.useMemo(
+    () => computeSeatHeatmap(seatGroups, (seat) => seatPresentation(seat).unavailable),
+    [seatGroups]
+  );
+  const concession = React.useMemo(
+    () => computeConcessionCart(foodCart),
+    [foodCart]
+  );
+
+  React.useEffect(() => {
+    try {
+      if (concession.count > 0) {
+        sessionStorage.setItem(`cinepass_fb_${id}`, JSON.stringify(foodCart));
+      } else {
+        sessionStorage.removeItem(`cinepass_fb_${id}`);
+      }
+    } catch {
+      // Storage may be unavailable in restricted contexts.
+    }
+  }, [id, foodCart, concession.count]);
+
+  const updateFoodQty = (itemId, nextQty) => {
+    const safeQty = Math.min(10, Math.max(0, Math.floor(Number(nextQty || 0))));
+    setFoodCart((prev) => {
+      const next = { ...prev };
+      if (safeQty <= 0) delete next[itemId];
+      else next[itemId] = safeQty;
+      return next;
+    });
+  };
+
+  const clearFoodCart = () => setFoodCart({});
 
   const screenLabel =
     show?.screenNumber ||
@@ -510,6 +557,7 @@ export default function SeatLayout() {
 
     try {
       setBooking(true);
+      setConfirmPhase("locking");
 
       /*
        * Re-validate the show and the selected seats immediately before
@@ -593,10 +641,26 @@ export default function SeatLayout() {
       pendingBookingId = orderData.bookingId;
       activeBookingId.current = pendingBookingId;
 
+      // Brief tactile success micro-interaction before opening the payment modal.
+      setConfirmPhase("confirmed");
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      await new Promise((resolve) =>
+        setTimeout(resolve, prefersReducedMotion ? 120 : 520)
+      );
+      setConfirmPhase("paying");
+
       // Open Razorpay payment window.
       const result = await openCheckout(orderData);
 
       if (result.success) {
+        setFoodCart({});
+        try {
+          sessionStorage.removeItem(`cinepass_fb_${id}`);
+        } catch {
+          // ignore
+        }
         navigate("/My-Bookings", {
           state: { refresh: true },
         });
@@ -628,6 +692,7 @@ export default function SeatLayout() {
       }
     } finally {
       setBooking(false);
+      setConfirmPhase("idle");
     }
   };
 
@@ -636,6 +701,8 @@ export default function SeatLayout() {
   const zoomOut = () =>
     setZoom((value) => Math.max(0.6, Math.round((value - 0.1) * 10) / 10));
   const resetZoom = () => setZoom(1);
+  const setZoomPreset = (value) =>
+    setZoom(Math.min(1.4, Math.max(0.6, Math.round(value * 10) / 10)));
 
   if (loading) {
     return (
@@ -860,13 +927,64 @@ export default function SeatLayout() {
 
             <div className="premium-map-toolbar">
               <p>Select up to 5 seats. Tap a highlighted seat to add or remove it.</p>
-              <SeatZoomControls
-                zoom={zoom}
-                onZoomIn={zoomIn}
-                onZoomOut={zoomOut}
-                onReset={resetZoom}
-              />
+              <div className="premium-map-toolbar__actions">
+                <button
+                  type="button"
+                  aria-pressed={showHeatmap}
+                  onClick={() => setShowHeatmap((value) => !value)}
+                  className={`premium-toolbar-chip${showHeatmap ? " is-active is-heatmap" : ""}`}
+                >
+                  <Flame size={14} aria-hidden="true" />
+                  <span>Heatmap</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFoodDrawerOpen(true)}
+                  className={`premium-toolbar-chip${concession.count > 0 ? " is-active" : ""}`}
+                >
+                  <Popcorn size={14} aria-hidden="true" />
+                  <span>Snacks</span>
+                  {concession.count > 0 && (
+                    <em className="premium-toolbar-chip__badge">{concession.count}</em>
+                  )}
+                </button>
+                <SeatZoomControls
+                  zoom={zoom}
+                  onZoomIn={zoomIn}
+                  onZoomOut={zoomOut}
+                  onReset={resetZoom}
+                  onSetZoom={setZoomPreset}
+                />
+              </div>
             </div>
+
+            {showHeatmap && (
+              <div
+                className="premium-heatmap-legend"
+                role="status"
+                aria-label="Auditorium occupancy heatmap legend"
+              >
+                <span className="premium-heatmap-legend__title">
+                  <Flame size={13} aria-hidden="true" />
+                  {heatmap.occupancyPct}% occupied ({heatmap.bookedSeats}/{heatmap.totalSeats})
+                </span>
+                <div className="premium-heatmap-legend__scale">
+                  <span>
+                    <i className="is-cool" aria-hidden="true" />
+                    Open zone
+                  </span>
+                  <span>
+                    <i className="is-warm" aria-hidden="true" />
+                    Popular
+                  </span>
+                  <span>
+                    <i className="is-hot" aria-hidden="true" />
+                    High demand
+                  </span>
+                </div>
+              </div>
+            )}
+
             <p className="premium-map-mobile-hint" aria-hidden="true">
               Swipe left or right to view every seat. Tap a seat to select it.
             </p>
@@ -876,7 +994,10 @@ export default function SeatLayout() {
               tabIndex="0"
               aria-label="Cinema seat map. Scroll horizontally on smaller screens."
             >
-              <div className="premium-stage" style={{ "--seat-scale": zoom }}>
+              <div
+                className={`premium-stage${showHeatmap ? " is-heatmap-active" : ""}`}
+                style={{ "--seat-scale": zoom }}
+              >
                 <CinemaScreen screenLabel={screenLabel} />
 
                 {seats.length === 0 ? (
@@ -894,7 +1015,14 @@ export default function SeatLayout() {
                       />
                       {group.rows.map(({ row, items }) => (
                         <div className="premium-row" key={`${group.key}-${row}`}>
-                          <span className="premium-row__label" aria-hidden="true">{row}</span>
+                          <span className="premium-row__label" aria-hidden="true">
+                            {row}
+                            {showHeatmap && (
+                              <small className="premium-row__occ">
+                                {heatmap.rowOccupancy.get(row) ?? 0}%
+                              </small>
+                            )}
+                          </span>
                           <div className="premium-row__seats">
                             {items.map(({ seat, index, label }) => {
                               const active = selected.some((item) => item.id === seat.id);
@@ -902,6 +1030,7 @@ export default function SeatLayout() {
                               const recommended = recommendedSeatIds.includes(seat.id);
                               const state = presentation.unavailable ? "booked" : active ? "selected" : "available";
                               const disabled = presentation.unavailable || booking || availability?.bookable === false;
+                              const heatmapZone = showHeatmap ? heatmap.seatZones.get(seat.id) || "cool" : null;
 
                               return (
                                 <Seat
@@ -910,6 +1039,7 @@ export default function SeatLayout() {
                                   label={label}
                                   state={state}
                                   recommended={recommended}
+                                  heatmapZone={heatmapZone}
                                   disabled={disabled}
                                   price={resolveSeatPrice(seat, show)}
                                   category={resolveSeatCategory(seat) || "Regular"}
@@ -944,13 +1074,28 @@ export default function SeatLayout() {
             onCouponChange={(event) => setCouponInput(event.target.value)}
             onProceed={book}
             booking={booking}
+            confirmPhase={confirmPhase}
             disabled={proceedDisabled}
             isAuthenticated={isAuthenticated}
             screenLabel={screenLabel}
             audioFormat={audioFormat}
+            foodItems={concession.items}
+            foodCount={concession.count}
+            foodTotal={concession.total}
+            onOpenFoodDrawer={() => setFoodDrawerOpen(true)}
           />
         </div>
       </div>
+
+      <FoodBeverageDrawer
+        open={foodDrawerOpen}
+        onClose={() => setFoodDrawerOpen(false)}
+        cart={foodCart}
+        onChangeQty={updateFoodQty}
+        onClear={clearFoodCart}
+        foodCount={concession.count}
+        foodTotal={concession.total}
+      />
     </main>
   );
 }

@@ -5,9 +5,15 @@ import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
 import com.razorpay.Utils;
+import com.srh.cinepass.config.ResilienceConfig;
+
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
 import org.json.JSONObject;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +25,19 @@ public class RazorpayService {
 
     @Value("${razorpay.key-secret:}")
     private String keySecret;
+
+    private CircuitBreaker circuitBreaker;
+
+    @Autowired(required = false)
+    public void setCircuitBreakerRegistry(CircuitBreakerRegistry registry) {
+        if (registry != null) {
+            this.circuitBreaker = registry.circuitBreaker(ResilienceConfig.BREAKER_RAZORPAY);
+        }
+    }
+
+    void setCircuitBreaker(CircuitBreaker circuitBreaker) {
+        this.circuitBreaker = circuitBreaker;
+    }
 
     private RazorpayClient getClient() throws RazorpayException {
 
@@ -48,9 +67,32 @@ public class RazorpayService {
         orderRequest.put("currency", "INR");
         orderRequest.put("receipt", receipt);
 
-        Order order = getClient().orders.create(orderRequest);
-
-        return order.toJson();
+        if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
+            throw new RazorpayException(
+                    "Payment gateway is temporarily unavailable. Please try again shortly.");
+        }
+        long start = circuitBreaker == null ? 0L : circuitBreaker.getCurrentTimestamp();
+        try {
+            Order order = getClient().orders.create(orderRequest);
+            if (circuitBreaker != null) {
+                circuitBreaker.onResult(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        order);
+            }
+            return order.toJson();
+        } catch (CallNotPermittedException ex) {
+            throw new RazorpayException(
+                    "Payment gateway is temporarily unavailable. Please try again shortly.");
+        } catch (RazorpayException ex) {
+            if (circuitBreaker != null) {
+                circuitBreaker.onError(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        ex);
+            }
+            throw ex;
+        }
     }
 
     // Verify Razorpay's payment signature on the backend.
@@ -81,7 +123,29 @@ public class RazorpayService {
     public void verifyPaymentCaptured(String paymentId)
             throws RazorpayException {
 
-        com.razorpay.Payment payment = getClient().payments.fetch(paymentId);
+        if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
+            throw new RazorpayException(
+                    "Payment gateway is temporarily unavailable. Please try again shortly.");
+        }
+        long start = circuitBreaker == null ? 0L : circuitBreaker.getCurrentTimestamp();
+        com.razorpay.Payment payment;
+        try {
+            payment = getClient().payments.fetch(paymentId);
+            if (circuitBreaker != null) {
+                circuitBreaker.onResult(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        payment);
+            }
+        } catch (RazorpayException ex) {
+            if (circuitBreaker != null) {
+                circuitBreaker.onError(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        ex);
+            }
+            throw ex;
+        }
 
         String status = payment.get("status");
 

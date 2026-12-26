@@ -21,6 +21,7 @@ import {
   isReleasedMovie,
   isUpcomingMovie,
 } from "../lib/movieMedia";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 
 const CATEGORIES = [
   { id: "all", label: "All Trailers" },
@@ -140,7 +141,8 @@ export default function Trailers() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [records]);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const debouncedQuery = useDebouncedValue(query, 300);
+  const normalizedQuery = debouncedQuery.trim().toLowerCase();
 
   const filtered = React.useMemo(
     () =>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiFetch } from "../lib/api";
+import { apiFetch, resolveApiBase } from "../lib/api";
 
 function mockResponse(status, body) {
   return {
@@ -15,6 +15,21 @@ function mockResponse(status, body) {
     json: async () => body,
   };
 }
+
+describe("resolveApiBase", () => {
+  it("falls back to same-origin for placeholder and unreachable defaults", () => {
+    expect(resolveApiBase("")).toBe("");
+    expect(resolveApiBase("https://YOUR-RENDER-SERVICE.onrender.com")).toBe("");
+    expect(resolveApiBase("http://localhost:8080")).toBe("");
+    expect(resolveApiBase("https://api.example.com")).toBe("");
+  });
+
+  it("preserves valid custom API base URLs without trailing slashes", () => {
+    expect(resolveApiBase("https://srh-cinepass.onrender.com/")).toBe(
+      "https://srh-cinepass.onrender.com"
+    );
+  });
+});
 
 describe("apiFetch authentication handling", () => {
   beforeEach(() => {
@@ -36,6 +51,9 @@ describe("apiFetch authentication handling", () => {
 
     const [, options] = fetchMock.mock.calls[0];
     expect(options.headers.get("Authorization")).toBe("Bearer token-123");
+    expect(options.headers.get("X-Requested-With")).toBe("XMLHttpRequest");
+    expect(options.credentials).toBe("include");
+    expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("clears a stale token after an authenticated 401", async () => {

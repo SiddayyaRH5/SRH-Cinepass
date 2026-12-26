@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, Star } from "lucide-react";
 import { formatDate, formatLanguage } from "../lib/formatters";
 
-export default function MovieCard({ movie, index = 0, reason = "", className = "" }) {
+function MovieCard({ movie, index = 0, reason = "", className = "" }) {
   const poster = movie.posterUrl || movie.poster_path;
+  const [imageError, setImageError] = React.useState(false);
   const rating = Number(
     movie.rating ?? movie.vote_average ?? 0
   );
@@ -67,12 +68,15 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
             bg-[var(--surface-soft)]
           "
         >
-          {poster ? (
+          {poster && !imageError ? (
             <img
               src={poster}
               alt={title}
+              width={300}
+              height={450}
               loading="lazy"
               decoding="async"
+              onError={() => setImageError(true)}
               className="
                 absolute
                 inset-0
@@ -333,3 +337,5 @@ export default function MovieCard({ movie, index = 0, reason = "", className = "
     </Link>
   );
 }
+
+export default React.memo(MovieCard);

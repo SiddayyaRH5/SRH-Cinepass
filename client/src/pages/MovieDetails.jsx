@@ -334,6 +334,24 @@ export default function MovieDetails() {
 
   const interactionMutation = useMutation({
     mutationFn: (payload) => recordMovieInteraction(payload),
+    onMutate: async (payload) => {
+      await queryClient.cancelQueries({ queryKey: interactionKey });
+      const previous = queryClient.getQueryData(interactionKey);
+      if (previous) {
+        const next = { ...previous };
+        if (payload.type === "LIKE") {
+          next.liked = Boolean(payload.active);
+          if (next.liked) next.disliked = false;
+        } else if (payload.type === "DISLIKE") {
+          next.disliked = Boolean(payload.active);
+          if (next.disliked) next.liked = false;
+        } else if (payload.type === "WATCHLIST") {
+          next.inWatchlist = Boolean(payload.active);
+        }
+        queryClient.setQueryData(interactionKey, next);
+      }
+      return { previous };
+    },
     onSuccess: (state) => {
       queryClient.setQueryData(interactionKey, state);
 
@@ -347,7 +365,10 @@ export default function MovieDetails() {
         queryKey: queryKeys.recommendations.watchlist(user?.id),
       });
     },
-    onError: (error) => {
+    onError: (error, _payload, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(interactionKey, context.previous);
+      }
       toast.error(error?.message || "Unable to update this movie.");
     },
   });

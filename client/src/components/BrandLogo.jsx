@@ -45,11 +45,14 @@ export default function BrandLogo({
       data-variant={variant}
       className={`cine-logo-frame inline-flex shrink-0 items-center justify-center overflow-hidden ${size.frame} ${className}`}
     >
-      <img
-        src={LOGO_SRC}
-        alt={alt}
-        className={`block h-auto max-w-full object-contain ${size.image}`}
-      />
+      <picture className="contents">
+        <source srcSet="/assets/srh-cinepass-logo.webp" type="image/webp" />
+        <img
+          src={LOGO_SRC}
+          alt={alt}
+          className={`block h-auto max-w-full object-contain ${size.image}`}
+        />
+      </picture>
       <span className="cine-logo-sweep" aria-hidden="true" />
     </span>
   );

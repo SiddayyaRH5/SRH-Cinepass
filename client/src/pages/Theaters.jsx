@@ -1,14 +1,44 @@
 import React from "react";
 import {
+  AlertCircle,
+  Armchair,
   Building2,
   ChevronRight,
   MapPin,
-  Armchair,
+  RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { getTheatresByLocation } from "../lib/api";
 import { useLocationContext } from "../lib/LocationContext";
-import Loading from "../components/Loading";
+
+function TheatreGridSkeleton({ count = 4 }) {
+  return (
+    <div
+      className="grid gap-4 md:grid-cols-2 md:gap-5"
+      role="status"
+      aria-label="Loading theatres"
+    >
+      {Array.from({ length: count }).map((_, idx) => (
+        <div
+          key={idx}
+          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
+        >
+          <div className="flex items-center gap-4">
+            <div className="cine-skeleton h-12 w-12 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="cine-skeleton h-5 w-2/3 rounded-md" />
+              <div className="cine-skeleton h-3 w-1/3 rounded-md" />
+            </div>
+          </div>
+          <div className="mt-5 flex items-center justify-between border-t border-[var(--border)] pt-4 sm:mt-6">
+            <div className="cine-skeleton h-3 w-20 rounded-md" />
+            <div className="cine-skeleton h-3 w-24 rounded-md" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Theaters() {
   const { selectedLocation } = useLocationContext();
@@ -16,6 +46,7 @@ export default function Theaters() {
   const [data, setData] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [retryCount, setRetryCount] = React.useState(0);
 
   const navigate = useNavigate();
 
@@ -28,25 +59,30 @@ export default function Theaters() {
       setData([]);
       setLoading(false);
       setError("");
-      return;
+      return undefined;
     }
 
+    let active = true;
     setLoading(true);
     setError("");
 
     getTheatresByLocation(selectedLocation.id)
       .then((d) => {
+        if (!active) return;
         setData(Array.isArray(d) ? d : []);
       })
       .catch((e) => {
-        setError(
-          e.message || "Unable to load theatres"
-        );
+        if (!active) return;
+        setError(e.message || "Unable to load theatres");
       })
       .finally(() => {
-        setLoading(false);
+        if (active) setLoading(false);
       });
-  }, [selectedLocation]);
+
+    return () => {
+      active = false;
+    };
+  }, [selectedLocation, retryCount]);
 
   return (
     <main
@@ -180,10 +216,10 @@ export default function Theaters() {
         ) : loading ? (
 
           /* ==================================================
-             LOADING
+             LOADING SKELETON
           ================================================== */
 
-          <Loading label="Finding theatres..." />
+          <TheatreGridSkeleton count={4} />
 
         ) : error ? (
 
@@ -192,18 +228,34 @@ export default function Theaters() {
           ================================================== */
 
           <div
+            role="alert"
             className="
+              flex
+              flex-col
+              items-center
+              gap-4
               rounded-2xl
               border
-              border-red-400/20
-              bg-red-400/5
+              border-red-400/25
+              bg-red-400/[.07]
               p-10
               text-center
               text-sm
-              text-red-300
+              text-red-200
             "
           >
-            {error}
+            <span className="flex items-center gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRetryCount((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-300/35 px-4 py-2 text-xs font-medium text-red-100 transition hover:bg-red-300/10"
+            >
+              <RefreshCw size={13} />
+              Try again
+            </button>
           </div>
 
         ) : data.length ? (

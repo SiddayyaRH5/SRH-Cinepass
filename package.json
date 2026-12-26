@@ -1,0 +1,16 @@
+{
+  "name": "srh-cinepass",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "npm --prefix client run build",
+    "start": "node server.mjs",
+    "lint": "npm --prefix client run lint",
+    "postinstall": "npm --prefix client install --no-audit --no-fund"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

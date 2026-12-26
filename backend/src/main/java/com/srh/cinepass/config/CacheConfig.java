@@ -1,77 +1,76 @@
 package com.srh.cinepass.config;
 
-import java.time.Duration;
-
-import com.github.benmanes.caffeine.cache.Caffeine;
-import org.springframework.cache.CacheManager;
+import com.srh.cinepass.cache.CacheInvalidationService;
+import com.srh.cinepass.cache.CacheMetrics;
+import com.srh.cinepass.cache.HybridCacheManager;
+import com.srh.cinepass.cache.RedisCacheBackend;
+import com.srh.cinepass.cache.RedisCircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.annotation.EnableCaching;
-import org.springframework.cache.caffeine.CaffeineCache;
-import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.Arrays;
-import java.util.List;
+import org.springframework.context.annotation.Primary;
 
 /**
- * Centralized cache configuration.
+ * Centralized hybrid cache configuration (L1 Caffeine + optional L2 Redis).
  *
- * <p>Uses Caffeine as the cache provider. Each cache has its own TTL and
- * maximum size, tuned for the data it holds:</p>
+ * <p>Exposes exactly one {@link org.springframework.cache.CacheManager} bean
+ * ({@link HybridCacheManager}) so Spring caching annotations ({@code @Cacheable},
+ * {@code @CacheEvict}) transparently benefit from instance-local L1 speed,
+ * optional shared L2 Redis distribution, transaction-aware {@code afterCommit()}
+ * invalidation, and Pub/Sub cross-instance synchronization.</p>
+ *
+ * <p>Approved public catalogue caches only:</p>
  * <ul>
- *   <li><b>movies</b> — public movie catalogue (3 min TTL, 500 entries).</li>
- *   <li><b>movie-details</b> — individual movie details (5 min TTL, 1000 entries).</li>
- *   <li><b>theatres</b> — public theatre listings (5 min TTL, 200 entries).</li>
- *   <li><b>showtimes</b> — show listings by movie/date (60 s TTL, 500 entries).</li>
+ *   <li><b>movies</b> — public movie catalogue (L2 4m / L1 2m write, 1m access, 500 max).</li>
+ *   <li><b>movie-details</b> — individual movie details (L2 7m / L1 3m write, 2m access, 1000 max).</li>
+ *   <li><b>genres</b> — recommendation genre/language options (L2 45m / L1 15m write, 10m access, 100 max).</li>
+ *   <li><b>theatres</b> — public theatre listings (L2 7m / L1 3m write, 2m access, 300 max).</li>
+ *   <li><b>showtimes</b> — show schedules by movie/theatre/date (L2 45s / L1 20s write, 15s access, 800 max).</li>
+ *   <li><b>reviews</b> — aggregate published review summaries (L2 2m / L1 45s write, 30s access, 1000 max).</li>
  * </ul>
  *
- * <p>Redis can be enabled by adding {@code spring-boot-starter-data-redis} to
- * the classpath and setting {@code spring.cache.type=redis} plus the Redis
- * connection properties. When Redis is not configured, Caffeine is used
- * automatically so local development works without any external service.</p>
+ * <p>Never cache live seat availability, seat locks, booking state, payment
+ * verification, Razorpay webhooks, refunds, tickets, or authorization decisions.</p>
  */
 @Configuration
 @EnableCaching
+@EnableConfigurationProperties(CacheProperties.class)
 public class CacheConfig {
 
     @Bean
-    public CacheManager cacheManager() {
-        return new CaffeineCacheManager(
-                "movies", "movie-details", "theatres", "showtimes") {
+    public CacheMetrics cacheMetrics(ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        return new CacheMetrics(meterRegistryProvider);
+    }
 
-            @Override
-            protected CaffeineCache createCaffeineCache(String name) {
-                Caffeine<Object, Object> builder = Caffeine.newBuilder()
-                        .recordStats();
+    @Bean
+    public RedisCircuitBreaker redisCircuitBreaker(CacheProperties properties) {
+        CacheProperties.Redis redis = properties.getRedis();
+        return new RedisCircuitBreaker(
+                redis.getCircuitBreakerFailureThreshold(),
+                redis.getCircuitBreakerOpenDuration());
+    }
 
-                switch (name) {
-                    case "movies":
-                        return new CaffeineCache(name, builder
-                                .maximumSize(500)
-                                .expireAfterWrite(Duration.ofMinutes(3))
-                                .build());
-                    case "movie-details":
-                        return new CaffeineCache(name, builder
-                                .maximumSize(1000)
-                                .expireAfterWrite(Duration.ofMinutes(5))
-                                .build());
-                    case "theatres":
-                        return new CaffeineCache(name, builder
-                                .maximumSize(200)
-                                .expireAfterWrite(Duration.ofMinutes(5))
-                                .build());
-                    case "showtimes":
-                        return new CaffeineCache(name, builder
-                                .maximumSize(500)
-                                .expireAfterWrite(Duration.ofSeconds(60))
-                                .build());
-                    default:
-                        return new CaffeineCache(name, builder
-                                .maximumSize(300)
-                                .expireAfterWrite(Duration.ofMinutes(3))
-                                .build());
-                }
-            }
-        };
+    @Bean
+    public CacheInvalidationService cacheInvalidationService(
+            ObjectProvider<RedisCacheBackend> redisBackendProvider,
+            CacheMetrics cacheMetrics) {
+        return new CacheInvalidationService(redisBackendProvider.getIfAvailable(), cacheMetrics);
+    }
+
+    @Bean
+    @Primary
+    public HybridCacheManager cacheManager(
+            CacheProperties properties,
+            ObjectProvider<RedisCacheBackend> redisBackendProvider,
+            CacheInvalidationService cacheInvalidationService,
+            CacheMetrics cacheMetrics) {
+        return new HybridCacheManager(
+                properties,
+                redisBackendProvider.getIfAvailable(),
+                cacheInvalidationService,
+                cacheMetrics);
     }
 }

@@ -297,4 +297,155 @@ describe("SeatLayout rewards", () => {
     expect(screen.getByRole("button", { name: /reset zoom, currently 110 percent/i })).toHaveTextContent("110%");
     expect(screen.getByRole("button", { name: /Seat A1, selected/i })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("cycles through quick zoom presets without losing seat selection", async () => {
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+
+    // Default 100% (Std) -> Close (130%)
+    const presetBtn = screen.getByRole("button", { name: /quick zoom preset/i });
+    expect(presetBtn).toHaveTextContent("Std");
+
+    await user.click(presetBtn);
+    expect(screen.getByRole("button", { name: /reset zoom, currently 130 percent/i })).toHaveTextContent("130%");
+    expect(presetBtn).toHaveTextContent("Close");
+
+    // Close (130%) -> Fit (60%)
+    await user.click(presetBtn);
+    expect(screen.getByRole("button", { name: /reset zoom, currently 60 percent/i })).toHaveTextContent("60%");
+    expect(presetBtn).toHaveTextContent("Fit");
+
+    // Fit (60%) -> Std (100%)
+    await user.click(presetBtn);
+    expect(screen.getByRole("button", { name: /reset zoom, currently 100 percent/i })).toHaveTextContent("100%");
+    expect(presetBtn).toHaveTextContent("Std");
+
+    expect(screen.getByRole("button", { name: /Seat A1, selected/i })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows a success confirmation micro-interaction before opening the payment gateway", async () => {
+    const openSpy = vi.fn();
+    window.Razorpay = class MockRazorpay {
+      constructor() {}
+      on() {}
+      open() {
+        openSpy();
+      }
+    };
+
+    apiFetch.mockResolvedValue({
+      bookingId: 99,
+      orderId: "order_test_99",
+      keyId: "rzp_test_key",
+      amount: 25000,
+      currency: "INR",
+    });
+
+    try {
+      renderSeatLayout(true);
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /Seat A1, available/i }));
+      await user.click(screen.getByRole("button", { name: /proceed to payment/i }));
+
+      expect(await screen.findByText(/Seats confirmed! Opening payment/i)).toBeInTheDocument();
+      expect(screen.getByText("Locked")).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      delete window.Razorpay;
+    }
+  });
+
+  it("toggles the auditorium occupancy heatmap and displays live occupancy density", async () => {
+    getSeats.mockResolvedValue([
+      { id: 1, seatNumber: "A1", booked: true },
+      { id: 2, seatNumber: "A2", booked: false },
+      { id: 3, seatNumber: "A3", booked: true },
+      { id: 4, seatNumber: "A4", booked: false },
+    ]);
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    const toggle = await screen.findByRole("button", { name: /heatmap/i });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/occupied/i)).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/50% occupied \(2\/4\)/i)).toBeInTheDocument();
+
+    const availableSeat = screen.getByRole("button", { name: /Seat A2, available/i });
+    expect(availableSeat).toHaveAttribute("data-heatmap");
+    expect(screen.getByRole("button", { name: /Seat A1, booked/i })).not.toHaveAttribute("data-heatmap");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/occupied/i)).not.toBeInTheDocument();
+  });
+
+  it("opens the food and beverage drawer, adds snacks, and syncs the summary", async () => {
+    sessionStorage.clear();
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /add snacks/i }));
+    expect(screen.getByRole("dialog", { name: /food & beverages/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Popcorn" }));
+    await user.click(screen.getByRole("button", { name: /add cheesy caramel popcorn/i }));
+    await user.click(screen.getByRole("tab", { name: "Drinks" }));
+    await user.click(screen.getByRole("button", { name: /add chilled cola/i }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(screen.queryByRole("dialog", { name: /food & beverages/i })).not.toBeInTheDocument();
+    const summary = screen.getByLabelText("Booking summary");
+    expect(summary).toHaveTextContent(/Cheesy Caramel Popcorn/i);
+    expect(summary).toHaveTextContent(/Chilled Cola/i);
+    expect(summary).toHaveTextContent(/2 items/i);
+    expect(summary).toHaveTextContent(/at counter/i);
+    sessionStorage.clear();
+  });
+
+  it("filters food and beverage items using Vegan and Gluten-Free dietary pills", async () => {
+    sessionStorage.clear();
+    renderSeatLayout(true);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /add snacks/i }));
+    const veganPill = screen.getByRole("button", { name: /^Vegan$/i });
+    const gfPill = screen.getByRole("button", { name: /^Gluten-Free$/i });
+
+    expect(veganPill).toHaveAttribute("aria-pressed", "false");
+    expect(gfPill).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(veganPill);
+    expect(veganPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Chilled Cola")).toBeInTheDocument();
+    expect(screen.getByText("Sparkling Fresh Lime")).toBeInTheDocument();
+    expect(screen.getByText("Crispy Veg Puffs (2 pcs)")).toBeInTheDocument();
+    expect(screen.queryByText("Loaded Cheese Nachos")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cheesy Caramel Popcorn")).not.toBeInTheDocument();
+
+    await user.click(gfPill);
+    expect(gfPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Chilled Cola")).toBeInTheDocument();
+    expect(screen.getByText("Sparkling Fresh Lime")).toBeInTheDocument();
+    expect(screen.queryByText("Crispy Veg Puffs (2 pcs)")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Popcorn" }));
+    expect(
+      screen.getByText(/No snacks match your selected dietary filters/i)
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /reset dietary filters/i }));
+    expect(veganPill).toHaveAttribute("aria-pressed", "false");
+    expect(gfPill).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Cheesy Caramel Popcorn")).toBeInTheDocument();
+    sessionStorage.clear();
+  });
 });

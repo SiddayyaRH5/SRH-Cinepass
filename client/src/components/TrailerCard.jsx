@@ -53,6 +53,8 @@ export default function TrailerCard({ movie, onPlay, index = 0 }) {
           <img
             src={imageSrc}
             alt={`${title} trailer thumbnail`}
+            width={480}
+            height={270}
             loading="lazy"
             decoding="async"
             onError={handleImageError}

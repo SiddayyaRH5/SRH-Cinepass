@@ -49,3 +49,20 @@ services:
         sync: false
       - key: TMDB_SYNC_KEY
         sync: false
+      # Horizontal scaling: enable shared Redis L2 cache + shared rate limiting
+      # before increasing Render instance count above 1.
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        sync: false
+      - key: REDIS_PASSWORD
+        sync: false
+      - key: REDIS_SSL_ENABLED
+        value: "true"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAMESITE
+        value: "None"
+

@@ -195,7 +195,11 @@ function Shell() {
 
 
       <div className={showMobileBottomNav ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}>
-      <Suspense fallback={<div className="min-h-screen bg-[#05070b]" />}>
+      <Suspense fallback={<div className="min-h-screen bg-[var(--page)]" aria-busy="true" />}>
+      <div
+        key={admin ? "/admin" : owner ? "/owner" : staff ? "/staff" : pathname}
+        className="cine-route-enter"
+      >
       <Routes>
 
         {/* =====================================================
@@ -560,6 +564,7 @@ function Shell() {
         />
 
       </Routes>
+      </div>
       </Suspense>
 
       {/* CUSTOMER FOOTER — auth pages render the compact AuthFooter instead */}

@@ -1,7 +1,23 @@
 
-const API_BASE = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
-).replace(/\/+$/, "");
+export function resolveApiBase(raw = import.meta.env.VITE_API_BASE_URL) {
+  const trimmed = String(raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes("your-render-service") ||
+    lower.includes("example.com") ||
+    lower.includes("placeholder") ||
+    lower === "http://localhost:8080" ||
+    lower === "http://127.0.0.1:8080"
+  ) {
+    return "";
+  }
+
+  return trimmed;
+}
+
+const API_BASE = resolveApiBase();
 
 export const apiUrl = (path) => `${API_BASE}${path}`;
 
@@ -36,6 +52,9 @@ export async function apiFetch(path, options = {}) {
   const token = localStorage.getItem("cinepassToken");
 
   const headers = new Headers(options.headers || {});
+  if (!headers.has("X-Requested-With")) {
+    headers.set("X-Requested-With", "XMLHttpRequest");
+  }
 
   if (
     options.body &&
@@ -52,10 +71,35 @@ export async function apiFetch(path, options = {}) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(apiUrl(path), {
-    ...options,
-    headers,
-  });
+  const { timeoutMs = 15000, signal: externalSignal, ...fetchOptions } = options;
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId =
+    timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  let response;
+  try {
+    response = await fetch(apiUrl(path), {
+      ...fetchOptions,
+      credentials: fetchOptions.credentials ?? "include",
+      headers,
+      signal: controller.signal,
+    });
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
 
   if (response.status === 204) {
     if (!response.ok) {

@@ -185,6 +185,7 @@ function FeaturedCenterCard({ movie }) {
             alt={title}
             className="cp-feat-img"
             loading="eager"
+            fetchPriority="high"
           />
         ) : (
           <span className="cp-feat-fallback">{title}</span>
@@ -458,12 +459,17 @@ export default function Home() {
           CINEMATIC HERO — LEFT promo, RIGHT featured movie carousel
       ============================================================ */}
       <section className="home-hero relative overflow-hidden pt-[var(--cine-nav-offset)] pb-10 sm:pb-14">
-        <img
-          src="/backgroundImage.png"
-          alt=""
-          aria-hidden="true"
-          className="home-hero__backdrop absolute inset-0 h-full w-full object-cover"
-        />
+        <picture>
+          <source srcSet="/backgroundImage.webp" type="image/webp" />
+          <img
+            src="/backgroundImage.png"
+            alt=""
+            aria-hidden="true"
+            loading="eager"
+            fetchPriority="high"
+            className="home-hero__backdrop absolute inset-0 h-full w-full object-cover"
+          />
+        </picture>
         <div className="home-hero__overlay home-hero__overlay--horizontal absolute inset-0" />
         <div className="home-hero__overlay home-hero__overlay--vertical absolute inset-0" />
         <div

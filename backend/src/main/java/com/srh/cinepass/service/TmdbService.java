@@ -11,6 +11,11 @@ import com.srh.cinepass.repository.MovieRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.srh.cinepass.config.ResilienceConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -93,6 +98,14 @@ public class TmdbService {
     private final Cache<Long, TmdbMovieDetails> detailsCache;
     private final Cache<Long, List<TmdbCastMember>> creditsCache;
     private final Cache<Long, String> videosCache;
+    private CircuitBreaker circuitBreaker;
+
+    @Autowired(required = false)
+    public void setCircuitBreakerRegistry(CircuitBreakerRegistry registry) {
+        if (registry != null) {
+            this.circuitBreaker = registry.circuitBreaker(ResilienceConfig.BREAKER_TMDB);
+        }
+    }
 
     public TmdbService(
             MovieRepository movieRepository,
@@ -1063,19 +1076,37 @@ public class TmdbService {
      */
     private JsonNode getJson(String url) {
 
+        if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
+            log.warn("TMDB circuit breaker open; skipping outbound request");
+            return null;
+        }
+
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + tmdbAccessToken);
         headers.set("Accept", "application/json");
 
         HttpEntity<String> entity = new HttpEntity<>(headers);
+        long start = circuitBreaker == null ? 0L : circuitBreaker.getCurrentTimestamp();
 
         try {
             ResponseEntity<JsonNode> response =
                     restTemplate.exchange(url, HttpMethod.GET, entity, JsonNode.class);
 
+            if (circuitBreaker != null) {
+                circuitBreaker.onResult(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        response);
+            }
             return response.getBody();
 
         } catch (Exception ex) {
+            if (circuitBreaker != null) {
+                circuitBreaker.onError(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        ex);
+            }
             // The message may contain the URL but never the token.
             log.warn("TMDB request failed: {}", ex.getMessage());
             return null;

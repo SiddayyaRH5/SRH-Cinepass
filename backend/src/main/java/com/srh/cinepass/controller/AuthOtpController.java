@@ -44,6 +44,15 @@ public class AuthOtpController {
     private final EmailOtpService emailOtpService;
     private final ActionRateLimiter rateLimiter;
 
+    @org.springframework.beans.factory.annotation.Value("${app.auth.cookie.enabled:true}")
+    private boolean cookieEnabled = true;
+
+    @org.springframework.beans.factory.annotation.Value("${app.auth.cookie.secure:true}")
+    private boolean cookieSecure = true;
+
+    @org.springframework.beans.factory.annotation.Value("${app.auth.cookie.same-site:None}")
+    private String cookieSameSite = "None";
+
     public AuthOtpController(
             EmailOtpService emailOtpService,
             ActionRateLimiter rateLimiter) {
@@ -73,11 +82,21 @@ public class AuthOtpController {
             @RequestBody VerifyOtpRequest request,
             HttpServletRequest httpRequest) {
 
-        rateLimiter.checkLogin(
+        rateLimiter.checkOtp(
                 verificationIdentity(request.getEmail(), httpRequest));
 
-        return ResponseEntity.ok(
-                emailOtpService.verifyRegistration(request));
+        LoginResponse response = emailOtpService.verifyRegistration(request);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+        if (cookieEnabled && response.getToken() != null && !response.getToken().isBlank()) {
+            builder.header(
+                    org.springframework.http.HttpHeaders.SET_COOKIE,
+                    AuthController.buildSessionCookieHeader(
+                            response.getToken(),
+                            cookieSecure,
+                            cookieSameSite,
+                            java.time.Duration.ofHours(24)));
+        }
+        return builder.body(response);
     }
 
     @PostMapping("/signup/resend")
@@ -85,7 +104,7 @@ public class AuthOtpController {
             @RequestBody EmailRequest request,
             HttpServletRequest httpRequest) {
 
-        rateLimiter.checkSignup(remoteAddress(httpRequest));
+        rateLimiter.checkOtp(verificationIdentity(request.getEmail(), httpRequest));
 
         String correlationId = UUID.randomUUID().toString();
         emailOtpService.resendRegistration(request.getEmail(), correlationId);
@@ -103,7 +122,7 @@ public class AuthOtpController {
             @RequestBody EmailRequest request,
             HttpServletRequest httpRequest) {
 
-        rateLimiter.checkSignup(remoteAddress(httpRequest));
+        rateLimiter.checkOtp(verificationIdentity(request.getEmail(), httpRequest));
 
         String correlationId = UUID.randomUUID().toString();
         emailOtpService.requestPasswordReset(request.getEmail(), correlationId);
@@ -117,7 +136,7 @@ public class AuthOtpController {
             @RequestBody PasswordResetVerifyRequest request,
             HttpServletRequest httpRequest) {
 
-        rateLimiter.checkLogin(
+        rateLimiter.checkOtp(
                 verificationIdentity(request.getEmail(), httpRequest));
 
         emailOtpService.resetPassword(request);

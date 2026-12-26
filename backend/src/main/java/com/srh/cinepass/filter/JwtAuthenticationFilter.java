@@ -6,9 +6,9 @@ import com.srh.cinepass.service.JwtService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -23,6 +23,9 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter
         extends OncePerRequestFilter {
+
+    public static final String SESSION_COOKIE_NAME = "cinepass_session";
+    public static final String AUTH_VIA_COOKIE_ATTR = "srh.cinepass.authViaCookie";
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
@@ -42,21 +45,32 @@ public class JwtAuthenticationFilter
             FilterChain filterChain)
             throws ServletException, IOException {
 
+        String token = null;
+        boolean viaCookie = false;
+
         String authorizationHeader = request.getHeader("Authorization");
+        if (authorizationHeader != null &&
+                authorizationHeader.startsWith("Bearer ")) {
+            String candidate = authorizationHeader.substring(7).trim();
+            if (!candidate.isEmpty()) {
+                token = candidate;
+            }
+        }
 
-        // No Authorization header
-        if (authorizationHeader == null ||
-                !authorizationHeader.startsWith("Bearer ")) {
+        if (token == null) {
+            String cookieToken = extractSessionCookie(request);
+            if (cookieToken != null && !cookieToken.isBlank()) {
+                token = cookieToken;
+                viaCookie = true;
+            }
+        }
 
+        if (token == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-
-            // Remove "Bearer "
-            String token = authorizationHeader.substring(7);
-
             // Get email from JWT
             String email = jwtService.extractEmail(token);
 
@@ -70,6 +84,7 @@ public class JwtAuthenticationFilter
                         .orElse(null);
 
                 if (user != null &&
+                        user.getDeletedAt() == null &&
                         jwtService.isTokenValid(
                                 token,
                                 user.getEmail(),
@@ -87,15 +102,31 @@ public class JwtAuthenticationFilter
                             .getContext()
                             .setAuthentication(
                                     authentication);
+
+                    if (viaCookie) {
+                        request.setAttribute(AUTH_VIA_COOKIE_ATTR, Boolean.TRUE);
+                    }
                 }
             }
 
         } catch (Exception e) {
-
             // Invalid token.
             // Continue without authentication.
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private String extractSessionCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (SESSION_COOKIE_NAME.equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 }

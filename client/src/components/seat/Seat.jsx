@@ -7,6 +7,7 @@ export default function Seat({
   label,
   state,
   recommended = false,
+  heatmapZone = null,
   disabled = false,
   price,
   category,
@@ -16,9 +17,19 @@ export default function Seat({
   const title = [
     seatTooltip(seat, { price, category, state }),
     recommended ? "AI recommended" : "",
+    heatmapZone && state === "available"
+      ? heatmapZone === "hot"
+        ? "High demand zone"
+        : heatmapZone === "warm"
+          ? "Popular zone"
+          : "Open zone"
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const heatClass =
+    heatmapZone && state === "available" ? ` premium-chair--heat-${heatmapZone}` : "";
 
   return (
     <button
@@ -27,11 +38,12 @@ export default function Seat({
       onClick={onSelect}
       aria-pressed={state === "selected"}
       aria-label={`Seat ${label}, ${state}${recommended ? ", AI recommended" : ""}`}
+      data-heatmap={heatmapZone && state === "available" ? heatmapZone : undefined}
       title={title}
       style={{ "--seat-delay": `${delay}ms` }}
       className={`premium-chair premium-chair--${state}${
         recommended ? " premium-chair--recommended" : ""
-      }`}
+      }${heatClass}`}
     >
       <span className="premium-chair__back" aria-hidden="true" />
       <span className="premium-chair__base" aria-hidden="true" />

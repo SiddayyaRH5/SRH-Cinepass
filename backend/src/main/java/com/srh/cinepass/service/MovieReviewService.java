@@ -1,8 +1,12 @@
 package com.srh.cinepass.service;
 
+import com.srh.cinepass.cache.CacheInvalidationService;
 import com.srh.cinepass.dto.MovieReviewDtos.*;
 import com.srh.cinepass.entity.*;
 import com.srh.cinepass.repository.*;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -34,6 +38,7 @@ public class MovieReviewService {
     private final ShowEndTimeCalculator endTimeCalculator;
     private final ActionRateLimiter rateLimiter;
     private final Clock clock;
+    private final CacheInvalidationService cacheInvalidationService;
 
     public MovieReviewService(
             MovieReviewRepository reviewRepository,
@@ -48,6 +53,26 @@ public class MovieReviewService {
             ShowEndTimeCalculator endTimeCalculator,
             ActionRateLimiter rateLimiter,
             Clock clock) {
+        this(reviewRepository, voteRepository, reportRepository, historyRepository,
+                movieRepository, bookingRepository, admissionRepository, cancellationUnitRepository,
+                userRepository, endTimeCalculator, rateLimiter, clock, null);
+    }
+
+    @Autowired
+    public MovieReviewService(
+            MovieReviewRepository reviewRepository,
+            MovieReviewVoteRepository voteRepository,
+            MovieReviewReportRepository reportRepository,
+            MovieReviewModerationHistoryRepository historyRepository,
+            MovieRepository movieRepository,
+            BookingRepository bookingRepository,
+            TicketAdmissionRepository admissionRepository,
+            BookingCancellationUnitRepository cancellationUnitRepository,
+            UserRepository userRepository,
+            ShowEndTimeCalculator endTimeCalculator,
+            ActionRateLimiter rateLimiter,
+            Clock clock,
+            ObjectProvider<CacheInvalidationService> cacheInvalidationServiceProvider) {
         this.reviewRepository = reviewRepository;
         this.voteRepository = voteRepository;
         this.reportRepository = reportRepository;
@@ -60,9 +85,12 @@ public class MovieReviewService {
         this.endTimeCalculator = endTimeCalculator;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
+        this.cacheInvalidationService = cacheInvalidationServiceProvider == null
+                ? null : cacheInvalidationServiceProvider.getIfAvailable();
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(value = "reviews", key = "'summary:' + #movieId", unless = "#result == null")
     public ReviewSummary summary(Long movieId) {
         requireMovie(movieId);
         MovieReviewSummaryProjection overall = reviewRepository.summarizePublished(movieId);
@@ -197,6 +225,9 @@ public class MovieReviewService {
         review.setStatus("REMOVED");
         reviewRepository.save(review);
         recordModeration(review, user, previousStatus, "REMOVED", "Author removed review");
+        if (PUBLISHED.equals(previousStatus)) {
+            evictSummaryCache(review.getMovieId());
+        }
     }
 
     @Transactional
@@ -263,7 +294,16 @@ public class MovieReviewService {
         review.setStatus(request.status());
         MovieReview saved = reviewRepository.save(review);
         recordModeration(saved, admin, previousStatus, request.status(), trimToNull(request.reason()));
+        if (PUBLISHED.equals(previousStatus) || PUBLISHED.equals(request.status())) {
+            evictSummaryCache(saved.getMovieId());
+        }
         return toViews(List.of(saved), admin.getId(), true).get(0);
+    }
+
+    private void evictSummaryCache(Long movieId) {
+        if (cacheInvalidationService != null && movieId != null) {
+            cacheInvalidationService.evictKey("reviews", "summary:" + movieId);
+        }
     }
 
     @Transactional(readOnly = true)

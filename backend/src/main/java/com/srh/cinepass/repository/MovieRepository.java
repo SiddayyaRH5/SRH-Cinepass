@@ -69,6 +69,18 @@ public interface MovieRepository extends JpaRepository<Movie, Long> {
             """)
     List<Movie> findActiveMovies(@Param("active") MovieStatus active);
 
+    /** Paginated customer-facing catalogue with optional case-insensitive title search. */
+    @Query("""
+            SELECT m FROM Movie m
+            WHERE (m.status IS NULL OR m.status = :active)
+              AND (:search IS NULL OR LOWER(m.title) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY m.id ASC
+            """)
+    Page<Movie> findActiveMoviesPage(
+            @Param("active") MovieStatus active,
+            @Param("search") String search,
+            Pageable pageable);
+
     /**
      * Every movie that is still in the active lifecycle state, used by the
      * retirement job.

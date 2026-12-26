@@ -76,6 +76,8 @@ export default function MovieGallery({ movie }) {
             <img
               src={image.src}
               alt={image.alt}
+              width={image.label === "Poster" ? 300 : 640}
+              height={image.label === "Poster" ? 450 : 360}
               loading="lazy"
               decoding="async"
               className="cine-gallery-tile__image"

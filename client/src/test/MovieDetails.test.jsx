@@ -521,6 +521,62 @@ describe("Movie details booking flow", () => {
     });
   });
 
+  it("optimistically toggles like immediately and rolls back if the request fails", async () => {
+    localStorage.setItem("cinepassToken", "test-token");
+    localStorage.setItem(
+      "cinepassUser",
+      JSON.stringify({
+        id: 11,
+        name: "Optimistic Viewer",
+        email: "opt@example.com",
+        role: "USER",
+      })
+    );
+
+    getMovieInteractionState.mockResolvedValue({
+      movieId: 1,
+      liked: false,
+      disliked: false,
+      inWatchlist: false,
+      viewCount: 1,
+    });
+
+    let rejectLike;
+    recordMovieInteraction.mockImplementation((payload) => {
+      if (payload.type === "LIKE") {
+        return new Promise((_resolve, reject) => {
+          rejectLike = reject;
+        });
+      }
+      return Promise.resolve({
+        movieId: 1,
+        liked: false,
+        disliked: false,
+        inWatchlist: false,
+        viewCount: 1,
+      });
+    });
+
+    const user = userEvent.setup();
+    renderMovie();
+
+    await screen.findByText(/Viewed 1 time/i);
+    await user.click(screen.getByRole("button", { name: "Like Interstellar" }));
+
+    // Immediately flips before the network request settles.
+    expect(
+      await screen.findByRole("button", { name: "Remove like from Interstellar" })
+    ).toBeInTheDocument();
+
+    // Server rejects: rolls back cleanly to unliked state.
+    rejectLike(new Error("Network error"));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Like Interstellar" })
+      ).toBeInTheDocument();
+    });
+  });
+
   it("tracks a detail view once for a signed-in customer", async () => {
     localStorage.setItem("cinepassToken", "test-token");
     localStorage.setItem(

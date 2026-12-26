@@ -12,6 +12,7 @@ import com.srh.cinepass.service.RecommendationService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -85,6 +86,7 @@ public class RecommendationController {
     }
 
     @GetMapping("/genres")
+    @Cacheable(value = "genres", key = "'options'", unless = "#result == null")
     public RecommendationOptionsView genres() {
         return recommendationService.options();
     }

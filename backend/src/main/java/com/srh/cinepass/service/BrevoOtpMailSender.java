@@ -1,9 +1,13 @@
 package com.srh.cinepass.service;
 
+import com.srh.cinepass.config.ResilienceConfig;
 import com.srh.cinepass.entity.OtpPurpose;
 import com.srh.cinepass.exception.OtpException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +39,7 @@ public class BrevoOtpMailSender implements OtpMailSender {
     private final String apiKey;
     private final String mailFrom;
     private final String mailFromName;
+    private CircuitBreaker circuitBreaker;
 
     public BrevoOtpMailSender(
             @Qualifier("brevoOtpRestTemplate") RestTemplate restTemplate,
@@ -48,6 +53,13 @@ public class BrevoOtpMailSender implements OtpMailSender {
         this.mailFromName = mailFromName;
     }
 
+    @Autowired(required = false)
+    public void setCircuitBreakerRegistry(CircuitBreakerRegistry registry) {
+        if (registry != null) {
+            this.circuitBreaker = registry.circuitBreaker(ResilienceConfig.BREAKER_BREVO);
+        }
+    }
+
     @Override
     public void send(OtpMailMessage message) {
         if (apiKey == null || apiKey.isBlank()) {
@@ -59,6 +71,11 @@ public class BrevoOtpMailSender implements OtpMailSender {
                     "OTP sender email is not configured");
         }
 
+        if (circuitBreaker != null && !circuitBreaker.tryAcquirePermission()) {
+            throw OtpException.serviceUnavailable(
+                    "Email delivery is temporarily unavailable. Please retry shortly.");
+        }
+        long start = circuitBreaker == null ? 0L : circuitBreaker.getCurrentTimestamp();
         try {
             Map<String, Object> request = brevoRequest(message);
             HttpHeaders headers = brevoHeaders();
@@ -75,11 +92,32 @@ public class BrevoOtpMailSender implements OtpMailSender {
 
             if (!response.getStatusCode().is2xxSuccessful()) {
                 log.warn("Brevo API returned HTTP error for purpose {}", message.purpose());
+                if (circuitBreaker != null) {
+                    circuitBreaker.onError(
+                            circuitBreaker.getCurrentTimestamp() - start,
+                            circuitBreaker.getTimestampUnit(),
+                            new RuntimeException("Brevo HTTP " + response.getStatusCode().value()));
+                }
                 throw OtpException.serviceUnavailable(
                         "Verification email could not be sent via Brevo");
             }
 
+            if (circuitBreaker != null) {
+                circuitBreaker.onResult(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        response);
+            }
+
+        } catch (OtpException e) {
+            throw e;
         } catch (RestClientException e) {
+            if (circuitBreaker != null) {
+                circuitBreaker.onError(
+                        circuitBreaker.getCurrentTimestamp() - start,
+                        circuitBreaker.getTimestampUnit(),
+                        e);
+            }
             log.warn("Brevo API communication failure for purpose {}: {}",
                     message.purpose(), e.getClass().getSimpleName());
             throw OtpException.serviceUnavailable(

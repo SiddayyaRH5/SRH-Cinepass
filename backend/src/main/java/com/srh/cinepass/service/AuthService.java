@@ -165,6 +165,12 @@ public class AuthService {
             );
         }
 
+        // Transparently migrate legacy BCrypt hashes to Argon2id after login succeeds.
+        if (passwordEncoder.upgradeEncoding(user.getPassword())) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+            userRepository.save(user);
+        }
+
         return issueSession(user);
     }
 }

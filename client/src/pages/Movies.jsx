@@ -1,11 +1,12 @@
 import React from "react";
-import { AlertCircle, ChevronDown, Filter, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Filter, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { getMovies } from "../lib/api";
 import { queryKeys } from "../lib/queryKeys";
 import MovieCard from "../components/MovieCard";
-import Loading from "../components/Loading";
+import { MovieGridSkeleton } from "../components/MovieCardSkeleton";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 
 const SORT_OPTIONS = [
   { value: "latest", label: "Latest" },
@@ -90,6 +91,8 @@ export default function Movies() {
   const [minRating, setMinRating] = React.useState(Number(params.get("rating") || 0));
   const [availability, setAvailability] = React.useState(params.get("availability") || "all");
   const [sortBy, setSortBy] = React.useState(params.get("sort") || "latest");
+  const [page, setPage] = React.useState(Math.max(1, Number(params.get("page") || 1)));
+  const PAGE_SIZE = 12;
 
   const [drawerOpen, setDrawerOpen] = React.useState(false);
 
@@ -106,9 +109,11 @@ export default function Movies() {
   const loading = isLoading;
   const error = isError ? (queryError?.message || "Unable to load movies.") : "";
 
+  const debouncedQuery = useDebouncedValue(query, 350);
+
   React.useEffect(() => {
     const next = {};
-    if (query) next.search = query;
+    if (debouncedQuery) next.search = debouncedQuery;
     if (genre !== "All") next.genre = genre;
     if (language !== "All") next.language = language;
     if (year !== "All") next.year = year;
@@ -116,7 +121,7 @@ export default function Movies() {
     if (availability !== "all") next.availability = availability;
     if (sortBy !== "latest") next.sort = sortBy;
     setParams(next, { replace: true });
-  }, [query, genre, language, year, minRating, availability, sortBy, setParams]);
+  }, [debouncedQuery, genre, language, year, minRating, availability, sortBy, setParams]);
 
   const genres = React.useMemo(() => {
     const set = new Set();
@@ -159,7 +164,7 @@ export default function Movies() {
   const filtered = React.useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
     let result = movies.filter((m) => {
-      const title = (m.title || "").toLowerCase().includes(query.toLowerCase());
+      const title = (m.title || "").toLowerCase().includes(debouncedQuery.toLowerCase());
       if (!title) return false;
 
       // Hide movies without a valid poster path. If no poster field exists at all
@@ -219,7 +224,18 @@ export default function Movies() {
     });
 
     return result;
-  }, [movies, query, genre, language, year, minRating, availability, sortBy]);
+  }, [movies, debouncedQuery, genre, language, year, minRating, availability, sortBy]);
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [debouncedQuery, genre, language, year, minRating, availability, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedMovies = React.useMemo(
+    () => filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filtered, safePage]
+  );
 
   const activeChips = [];
   if (query) activeChips.push({ label: `Search: ${query}`, clear: () => setQuery("") });
@@ -240,6 +256,7 @@ export default function Movies() {
     setMinRating(0);
     setAvailability("all");
     setSortBy("latest");
+    setPage(1);
   };
 
   const hasActiveFilters = activeChips.length > 0 || sortBy !== "latest";
@@ -406,7 +423,7 @@ export default function Movies() {
 
         {/* Results */}
         {loading ? (
-          <Loading label="Loading movies..." />
+          <MovieGridSkeleton count={10} />
         ) : error ? (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-400/25 bg-red-400/[.07] px-4 py-3 text-sm text-red-200">
             <span className="flex items-center gap-2">
@@ -428,11 +445,47 @@ export default function Movies() {
               {filtered.length} movie{filtered.length !== 1 ? "s" : ""} found
             </div>
             {filtered.length > 0 ? (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-                {filtered.map((m, i) => (
-                  <MovieCard key={m.id ?? m._id} movie={m} index={i} />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+                  {paginatedMovies.map((m, i) => (
+                    <MovieCard key={m.id ?? m._id} movie={m} index={i} />
+                  ))}
+                </div>
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Movie catalogue pagination"
+                    className="mt-8 flex items-center justify-center gap-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage((p) => Math.max(1, p - 1));
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      disabled={safePage <= 1}
+                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/10 bg-white/[.04] px-3 text-xs font-medium text-white/80 transition hover:border-cyan-300/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft size={14} />
+                      Previous
+                    </button>
+                    <span className="text-xs text-white/50">
+                      Page {safePage} of {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage((p) => Math.min(totalPages, p + 1));
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      disabled={safePage >= totalPages}
+                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/10 bg-white/[.04] px-3 text-xs font-medium text-white/80 transition hover:border-cyan-300/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                      <ChevronRight size={14} />
+                    </button>
+                  </nav>
+                )}
+              </>
             ) : (
               <div className="rounded-3xl border border-white/10 bg-white/[.03] p-16 text-center text-white/40">
                 No movies match your search or filters.

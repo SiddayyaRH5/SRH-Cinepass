@@ -6,9 +6,12 @@ import com.srh.cinepass.exception.RateLimitExceededException;
 import com.srh.cinepass.service.ActionRateLimiter;
 import com.srh.cinepass.service.SocialAuthService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.Map;
 
 @RestController
@@ -17,6 +20,15 @@ public class SocialAuthController {
 
     private final SocialAuthService socialAuthService;
     private final ActionRateLimiter rateLimiter;
+
+    @Value("${app.auth.cookie.enabled:true}")
+    private boolean cookieEnabled = true;
+
+    @Value("${app.auth.cookie.secure:true}")
+    private boolean cookieSecure = true;
+
+    @Value("${app.auth.cookie.same-site:None}")
+    private String cookieSameSite = "None";
 
     public SocialAuthController(SocialAuthService socialAuthService, ActionRateLimiter rateLimiter) {
         this.socialAuthService = socialAuthService;
@@ -28,7 +40,17 @@ public class SocialAuthController {
         rateLimiter.checkLogin("oauth-google|" + remoteAddress(httpRequest));
         try {
             LoginResponse response = socialAuthService.loginWithGoogle(request);
-            return ResponseEntity.ok(response);
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+            if (cookieEnabled && response.getToken() != null && !response.getToken().isBlank()) {
+                builder.header(
+                        HttpHeaders.SET_COOKIE,
+                        AuthController.buildSessionCookieHeader(
+                                response.getToken(),
+                                cookieSecure,
+                                cookieSameSite,
+                                Duration.ofHours(24)));
+            }
+            return builder.body(response);
         } catch (SocialAuthService.AccountLinkRequiredException e) {
             return ResponseEntity.status(409).body(Map.of(
                     "code", "ACCOUNT_LINK_REQUIRED",

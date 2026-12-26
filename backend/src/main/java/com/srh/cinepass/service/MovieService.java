@@ -6,6 +6,8 @@ import com.srh.cinepass.entity.MovieStatus;
 import com.srh.cinepass.repository.MovieRepository;
 import com.srh.cinepass.repository.ShowRepository;
 import org.springframework.cache.CacheManager;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,9 +38,23 @@ public class MovieService {
      * shows and their history and remain reachable through the direct movie
      * detail endpoint.</p>
      */
+    public static final int MAX_PAGE_SIZE = 50;
+
     @Transactional(readOnly = true)
     public List<Movie> getAllMovies() {
         return movieRepository.findActiveMovies(MovieStatus.ACTIVE);
+    }
+
+    /** Paginated active catalogue capped at {@link #MAX_PAGE_SIZE} items per page. */
+    @Transactional(readOnly = true)
+    public Page<Movie> getMoviesPage(int page, int size, String search) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        String normalizedSearch = (search == null || search.isBlank()) ? null : search.trim();
+        return movieRepository.findActiveMoviesPage(
+                MovieStatus.ACTIVE,
+                normalizedSearch,
+                PageRequest.of(safePage, safeSize));
     }
 
     /**
@@ -54,15 +70,17 @@ public class MovieService {
     @Transactional(readOnly = true)
     public Optional<Movie> getMovieById(Long id) {
         var cache = cacheManager.getCache("movie-details");
-        var cached = cache.get(id, Movie.class);
-        if (cached != null) {
-            return Optional.of(cached);
+        if (cache != null) {
+            var cached = cache.get(id, Movie.class);
+            if (cached != null) {
+                return Optional.of(cached);
+            }
         }
 
         var movie = movieRepository.findById(id);
         // Only cache non-archived movies. Archived movies should not be
         // served from the cache, and should return 404 from the controller.
-        if (movie.isPresent() && movie.get().getStatus() != MovieStatus.ARCHIVED) {
+        if (cache != null && movie.isPresent() && movie.get().getStatus() != MovieStatus.ARCHIVED) {
             cache.put(id, movie.get());
         }
         return movie;

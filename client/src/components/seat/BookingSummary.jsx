@@ -1,10 +1,12 @@
 import {
   ArrowRight,
   CalendarDays,
+  Check,
   Clock3,
   Info,
   MapPin,
   Monitor,
+  Popcorn,
   Ticket,
 } from "lucide-react";
 
@@ -43,11 +45,18 @@ export default function BookingSummary({
   onCouponChange,
   onProceed,
   booking,
+  confirmPhase = "idle",
   disabled,
   isAuthenticated,
   screenLabel,
   audioFormat,
+  foodItems = [],
+  foodCount = 0,
+  foodTotal = 0,
+  onOpenFoodDrawer,
 }) {
+  const isConfirmed = confirmPhase === "confirmed";
+  const isLocking = confirmPhase === "locking";
   const theatre = show?.theatre || {};
   const city = theatre?.location?.city || theatre?.location?.name || "";
   const payable = preview?.valid ? preview.payableAmount : total;
@@ -97,8 +106,16 @@ export default function BookingSummary({
         )}
       </div>
 
-      <div className="premium-summary__seats">
-        <span>Selected seats</span>
+      <div className={`premium-summary__seats${isConfirmed ? " is-confirmed" : ""}`}>
+        <span>
+          Selected seats
+          {isConfirmed && (
+            <span className="premium-summary__locked-chip" role="status">
+              <Check size={11} strokeWidth={3} aria-hidden="true" />
+              Locked
+            </span>
+          )}
+        </span>
         <strong aria-live="polite">
           {selected.length
             ? selected.map(seatDisplayLabel).join(", ")
@@ -145,6 +162,43 @@ export default function BookingSummary({
           <dd>{money(payable)}</dd>
         </div>
       </dl>
+
+      {onOpenFoodDrawer && (
+        <section className="premium-fb-summary" aria-label="Food and beverage pre-order">
+          <div className="premium-fb-summary__row">
+            <div className="premium-fb-summary__label">
+              <Popcorn size={15} aria-hidden="true" />
+              <div>
+                <strong>Snacks &amp; Drinks</strong>
+                <span>
+                  {foodCount > 0
+                    ? `${foodCount} ${foodCount === 1 ? "item" : "items"} · ${money(foodTotal)} at counter`
+                    : "Pre-order for counter pickup"}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="premium-fb-summary__btn"
+              onClick={onOpenFoodDrawer}
+            >
+              {foodCount > 0 ? "Edit" : "Add snacks"}
+            </button>
+          </div>
+          {foodItems.length > 0 && (
+            <ul className="premium-fb-summary__items">
+              {foodItems.map((item) => (
+                <li key={item.id}>
+                  <span>
+                    {item.qty}× {item.name}
+                  </span>
+                  <span>{money(item.lineTotal)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {isAuthenticated && rewardSummary && (
         <section
@@ -194,12 +248,22 @@ export default function BookingSummary({
         disabled={disabled}
         onClick={onProceed}
         aria-busy={booking}
-        className="premium-pay-button"
+        data-confirm-phase={confirmPhase}
+        className={`premium-pay-button${isConfirmed ? " is-confirmed" : ""}`}
       >
-        {booking ? (
+        {isConfirmed ? (
+          <span className="premium-pay-success" role="status" aria-live="polite">
+            <span className="premium-pay-success__badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="premium-pay-success__check">
+                <path d="M5 13l4.5 4.5L19 7" />
+              </svg>
+            </span>
+            Seats confirmed! Opening payment...
+          </span>
+        ) : booking ? (
           <>
             <span className="premium-spinner" aria-hidden="true" />
-            Processing secure payment...
+            {isLocking ? "Confirming your seats..." : "Processing secure payment..."}
           </>
         ) : (
           <>
