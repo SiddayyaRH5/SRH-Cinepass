@@ -78,7 +78,7 @@ public class EmailOtpChallenge {
     @Column(name = "registration_role", length = 20)
     private String registrationRole;
 
-    @Column(name = "registration_password_hash", length = 100)
+    @Column(name = "registration_password_hash", length = 255)
     private String registrationPasswordHash;
 
     @Column(name = "expires_at", nullable = false)

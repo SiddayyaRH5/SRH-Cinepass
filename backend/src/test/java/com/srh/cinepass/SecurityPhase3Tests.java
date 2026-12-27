@@ -27,6 +27,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 class SecurityPhase3Tests {
@@ -61,7 +62,7 @@ class SecurityPhase3Tests {
         JwtService jwtService = mock(JwtService.class);
 
         when(repo.findByEmail("user@example.com")).thenReturn(Optional.of(user));
-        when(jwtService.generateToken(eq("user@example.com"), any())).thenReturn("jwt-token");
+        when(jwtService.generateToken(eq("user@example.com"), anyLong())).thenReturn("jwt-token");
 
         AuthService authService = new AuthService(repo, encoder, jwtService);
         LoginRequest req = new LoginRequest();

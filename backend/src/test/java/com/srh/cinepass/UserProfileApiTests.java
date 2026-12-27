@@ -155,7 +155,7 @@ class UserProfileApiTests extends com.srh.cinepass.support.TicketTestSupport {
                         .header("Authorization", oldToken))
                 .andExpect(status().isUnauthorized());
 
-        login(customer.getEmail(), "Password123!").andExpect(status().isBadRequest());
+        login(customer.getEmail(), "Password123!").andExpect(status().isUnauthorized());
         login(customer.getEmail(), "BrandNew123!").andExpect(status().isOk());
     }
 
@@ -202,7 +202,7 @@ class UserProfileApiTests extends com.srh.cinepass.support.TicketTestSupport {
         mockMvc.perform(MockMvcRequestBuilders.get(PROFILE)
                         .header("Authorization", oldToken))
                 .andExpect(status().isUnauthorized());
-        login(originalEmail, "Password123!").andExpect(status().isBadRequest());
+        login(originalEmail, "Password123!").andExpect(status().isUnauthorized());
 
         // Another account is untouched.
         assertThat(userRepository.findById(other.getId()).orElseThrow().getDeletedAt()).isNull();

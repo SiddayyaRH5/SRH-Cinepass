@@ -76,7 +76,8 @@ class Phase33AInfrastructureTests {
                 "025_user_social_identities.sql",
                 "026_notification_centre.sql",
                 "027_movie_vibe_votes.sql",
-                "028_movie_vibe_review_text.sql");
+                "028_movie_vibe_review_text.sql",
+                "029_widen_email_otp_registration_hash.sql");
 
         assertThat(read("database", "migrations", "010_cancellations_and_refunds.sql"))
                 .contains("CREATE TABLE IF NOT EXISTS booking_cancellation_units");

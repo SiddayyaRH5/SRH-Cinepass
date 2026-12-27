@@ -211,7 +211,7 @@ class OtpConfigurationTests {
                             environmentValues.getOrDefault("MAIL_FROM", "")));
             assertThat(context.getEnvironment().getProperty("app.mail.from.name"))
                     .isEqualTo(environmentValues.getOrDefault(
-                            "MAIL_FROM_NAME", "SRH CodeVerse"));
+                            "MAIL_FROM_NAME", "SRH CinePass"));
             assertThat(context.getEnvironment().getProperty("app.otp.hash-secret"))
                     .isEqualTo(environmentValues.getOrDefault("OTP_HASH_SECRET", ""));
             assertThat(context).hasSingleBean(OtpMailSender.class);

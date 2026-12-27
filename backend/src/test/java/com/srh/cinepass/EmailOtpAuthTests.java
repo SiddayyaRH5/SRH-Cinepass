@@ -85,7 +85,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
         assertThat(challenge.getSendCount()).isEqualTo(1);
         assertThat(challenge.getOtpHash()).hasSize(64);
         assertThat(challenge.getRegistrationPasswordHash())
-                .startsWith("$2")
+                .startsWith("{argon2id}$argon2id$")
                 .isNotEqualTo("Password123!");
 
         OtpMailMessage mail = lastMail();
@@ -421,7 +421,7 @@ class EmailOtpAuthTests extends TicketTestSupport {
                         .content(json(Map.of(
                                 "email", user.getEmail(),
                                 "password", "Password123!"))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnauthorized());
 
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

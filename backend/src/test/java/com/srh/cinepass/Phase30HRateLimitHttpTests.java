@@ -31,7 +31,7 @@ class Phase30HRateLimitHttpTests extends TicketTestSupport {
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                             .contentType(MediaType.APPLICATION_JSON).content(body))
-                    .andExpect(MockMvcResultMatchers.status().isBadRequest());
+                    .andExpect(MockMvcResultMatchers.status().isUnauthorized());
         }
         mockMvc.perform(MockMvcRequestBuilders.post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))

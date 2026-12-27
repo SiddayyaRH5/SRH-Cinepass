@@ -46,7 +46,8 @@ class Phase30FMigrationInventoryTests {
                 "025_user_social_identities.sql",
                 "026_notification_centre.sql",
                 "027_movie_vibe_votes.sql",
-                "028_movie_vibe_review_text.sql");
+                "028_movie_vibe_review_text.sql",
+                "029_widen_email_otp_registration_hash.sql");
     }
 
     @Test
