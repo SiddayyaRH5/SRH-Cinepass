@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import {
   CupSoda,
   Leaf,
@@ -45,11 +46,16 @@ export default function FoodBeverageDrawer({
 
   React.useEffect(() => {
     if (!open) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKey = (event) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -71,7 +77,7 @@ export default function FoodBeverageDrawer({
     return true;
   });
 
-  return (
+  const drawerContent = (
     <div
       className="premium-fb-backdrop"
       role="presentation"
@@ -285,4 +291,8 @@ export default function FoodBeverageDrawer({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(drawerContent, document.body)
+    : drawerContent;
 }
